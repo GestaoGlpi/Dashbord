@@ -1,0 +1,347 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Identidade PontesTur — verde institucional #2D6A2E */
+:root {
+  --brand: #2d6a2e;
+  --brand-strong: #1e4f20;
+  --brand-soft: #e8f3e8;
+  --brand-foreground: #ffffff;
+  --brand-glow: rgba(45, 106, 46, 0.18);
+  --accent: #c9a227;
+
+  --background: #f4f6f3;
+  --background-2: #eaf1e8;
+  --foreground: #111a13;
+  --card: #ffffff;
+  --card-foreground: #111a13;
+  --muted: #f0f3ee;
+  --muted-foreground: #5f6d62;
+  --border: #e1e7de;
+  --input: #d6ddd3;
+  --ring: #2d6a2e;
+  --sidebar: #0f2412;
+  --sidebar-foreground: #d7e7d7;
+  --sidebar-muted: #8fae91;
+  --sidebar-active: rgba(255, 255, 255, 0.1);
+
+  --success: #2e7d32;
+  --success-soft: #e6f4e7;
+  --danger: #d32f2f;
+  --danger-soft: #fdecec;
+  --warning: #b7791f;
+  --warning-soft: #fdf4e3;
+
+  --chart-1: #2d6a2e;
+  --chart-2: #5aa65d;
+  --chart-3: #c9a227;
+  --chart-4: #3b82a6;
+  --chart-5: #8b5cf6;
+  --chart-6: #e07a4f;
+  --chart-7: #14b8a6;
+  --chart-8: #94a3b8;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 18, 0.04), 0 4px 16px -4px rgba(16, 24, 18, 0.06);
+  --shadow-hover: 0 2px 4px rgba(16, 24, 18, 0.05), 0 14px 32px -8px rgba(16, 24, 18, 0.14);
+}
+
+.dark {
+  --brand: #5fb463;
+  --brand-strong: #82cc86;
+  --brand-soft: #18301a;
+  --brand-foreground: #08130a;
+  --brand-glow: rgba(95, 180, 99, 0.2);
+  --accent: #e3c14f;
+
+  --background: #0b110c;
+  --background-2: #0f1a11;
+  --foreground: #e7eee7;
+  --card: #121a14;
+  --card-foreground: #e7eee7;
+  --muted: #18221a;
+  --muted-foreground: #93a395;
+  --border: #223024;
+  --input: #2c3b2e;
+  --ring: #5fb463;
+  --sidebar: #080e09;
+  --sidebar-foreground: #cfe0cf;
+  --sidebar-muted: #7b957d;
+  --sidebar-active: rgba(255, 255, 255, 0.07);
+
+  --success: #66bb6a;
+  --success-soft: #132a15;
+  --danger: #f26b6b;
+  --danger-soft: #331617;
+  --warning: #f0b450;
+  --warning-soft: #33280f;
+
+  --chart-1: #5fb463;
+  --chart-2: #9ad89c;
+  --chart-3: #e3c14f;
+  --chart-4: #60a5c8;
+  --chart-5: #a78bfa;
+  --chart-6: #f0946b;
+  --chart-7: #2dd4bf;
+  --chart-8: #7c8a96;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px -4px rgba(0, 0, 0, 0.4);
+  --shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.35), 0 16px 36px -8px rgba(0, 0, 0, 0.6);
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-accent: var(--accent);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-hover: var(--shadow-hover);
+
+  --animate-fade-in: fade-in 0.35s ease-out both;
+  --animate-slide-up: slide-up 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-scale-in: scale-in 0.18s ease-out both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes slide-in-right {
+    from {
+      transform: translateX(40px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: -400px 0;
+    }
+    to {
+      background-position: 400px 0;
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background:
+      radial-gradient(1200px 500px at 85% -10%, var(--brand-glow), transparent 60%),
+      radial-gradient(900px 400px at -10% 110%, var(--brand-glow), transparent 60%),
+      linear-gradient(180deg, var(--background) 0%, var(--background-2) 100%);
+    background-attachment: fixed;
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: var(--brand-glow);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.surface {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.lift {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--border) 50%, var(--muted) 100%);
+  background-size: 800px 100%;
+  animation: var(--animate-shimmer);
+  border-radius: 0.5rem;
+}
+
+.stagger > * {
+  animation: var(--animate-slide-up);
+}
+.stagger > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.stagger > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.stagger > *:nth-child(4) {
+  animation-delay: 120ms;
+}
+.stagger > *:nth-child(5) {
+  animation-delay: 160ms;
+}
+.stagger > *:nth-child(6) {
+  animation-delay: 200ms;
+}
+.stagger > *:nth-child(7) {
+  animation-delay: 240ms;
+}
+.stagger > *:nth-child(8) {
+  animation-delay: 280ms;
+}
+
+.recharts-wrapper,
+.recharts-surface {
+  outline: none !important;
+}
+.recharts-sector,
+.recharts-rectangle {
+  transition: opacity 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Modo TV                                                             */
+/* ------------------------------------------------------------------ */
+.tv-mode {
+  font-size: 1.05rem;
+}
+.tv-mode .tv-hide {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Impressão / PDF                                                      */
+/* ------------------------------------------------------------------ */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .no-print,
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .print-avoid-break,
+  .recharts-wrapper {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .print-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8mm !important;
+  }
+  .print-grid > * {
+    grid-column: span 1 / span 1 !important;
+  }
+  .print-grid > .print-full {
+    grid-column: 1 / -1 !important;
+  }
+  .surface,
+  .shadow,
+  .shadow-sm {
+    box-shadow: none !important;
+  }
+}

@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { validateReadOnlySql } from "../sql-guard";
+
+describe("SQL somente leitura", () => {
+  it.each([
+    "SELECT id FROM glpi_tickets",
+    "with x as (select 1 as a) select a from x",
+    "SELECT name FROM glpi_tickets WHERE name LIKE '%delete%';",
+    "SELECT REPLACE(name, 'a', 'b') FROM glpi_tickets",
+  ])("aceita: %s", (sql) => expect(validateReadOnlySql(sql).ok).toBe(true));
+
+  it.each([
+    ["", /Informe/],
+    ["DELETE FROM glpi_tickets", /SELECT ou WITH/],
+    ["SELECT 1; DROP TABLE glpi_tickets", /Apenas uma/],
+    ["SELECT * INTO OUTFILE '/tmp/x' FROM glpi_tickets", /não permitido/],
+    ["SELECT SLEEP(10)", /SLEEP/],
+    ["SELECT * FROM glpi_tickets FOR UPDATE", /UPDATE|Bloqueios/],
+    ["SELECT /*! DROP */ 1", /executáveis/],
+    ["SELECT @@version", /Variáveis/],
+  ])("rejeita: %s", (sql, msg) => {
+    const r = validateReadOnlySql(sql);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(msg);
+  });
+});

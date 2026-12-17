@@ -1,0 +1,31 @@
+import { useCallback, useEffect, useState } from "react";
+import { getCurrentUser, onAuthChange, type CurrentUser } from "@/lib/access";
+
+/** Conta e papel de acesso atuais, com nova verificação periódica a cada 30 s. */
+export function useAccess() {
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await getCurrentUser());
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const off = onAuthChange(() => void refresh());
+    const timer = setInterval(() => void refresh(), 30_000);
+    const onStorage = (e: StorageEvent) => e.key === "pontestur.session" && void refresh();
+    window.addEventListener("storage", onStorage);
+    return () => {
+      off();
+      clearInterval(timer);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [refresh]);
+
+  return { user, loading, refresh, isAdmin: user?.role === "admin", hasAccess: !!user?.role };
+}

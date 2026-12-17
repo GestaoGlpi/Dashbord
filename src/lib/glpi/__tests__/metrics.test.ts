@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyLatePct,
+  computeKpis,
+  filterTickets,
+  isLate,
+  previousPeriodFilters,
+} from "../metrics";
+import { ALL, EMPTY_FILTERS, type Ticket } from "../types";
+
+const base: Ticket = {
+  id: 1,
+  title: "x",
+  openedAt: "2026-11-10T10:00:00.000Z",
+  firstResponseMin: 10,
+  solutionHours: 5,
+  status: "Solucionado",
+  team: "Sistemas",
+  technician: "Ana",
+  category: "Rede",
+  client: "Hotel Sol",
+};
+const REF = "2026-12-01T00:00:00.000Z";
+
+describe("SLA", () => {
+  it("solucionado fora do SLA acima de 24 h", () => {
+    expect(isLate({ ...base, solutionHours: 24 }, REF)).toBe(false);
+    expect(isLate({ ...base, solutionHours: 24.5 }, REF)).toBe(true);
+  });
+  it("aberto fora do SLA pela data de referência", () => {
+    const open = {
+      ...base,
+      status: "Em aberto" as const,
+      solutionHours: null,
+      openedAt: "2026-11-30T12:00:00.000Z",
+    };
+    expect(isLate(open, REF)).toBe(false);
+    expect(isLate(open, "2026-12-01T12:00:01.000Z")).toBe(true);
+  });
+});
+
+describe("computeKpis", () => {
+  const list: Ticket[] = [
+    { ...base, id: 1, solutionHours: 2, reopened: false },
+    { ...base, id: 2, solutionHours: 30, reopened: true },
+    { ...base, id: 3, status: "Em aberto", solutionHours: null, firstResponseMin: 30 },
+  ];
+  const k = computeKpis(list, REF);
+  it("SLA usa solucionados como denominador", () => {
+    expect(k.solved).toBe(2);
+    expect(k.slaPct).toBe(50);
+  });
+  it("média de solução só com solução informada", () => expect(k.avgSolutionHours).toBe(16));
+  it("abertos e fora do SLA", () => {
+    expect(k.open).toBe(1);
+    expect(k.late).toBe(2);
+  });
+  it("reabertura só sobre histórico conhecido", () => {
+    expect(k.reopenCoverage).toBe(2);
+    expect(k.reopenPct).toBe(50);
+  });
+  it("sem histórico => null", () => expect(computeKpis([base], REF).reopenPct).toBeNull());
+});
+
+describe("classificação por categoria", () => {
+  it.each([
+    [31, "Crítico"],
+    [30, "Estável"],
+    [16, "Estável"],
+    [15, "Eficiente"],
+  ])("%d%% => %s", (pct, cls) => expect(classifyLatePct(pct)).toBe(cls));
+});
+
+describe("períodos", () => {
+  it("filtra por meses, equipe e cliente", () => {
+    const list = [
+      base,
+      { ...base, id: 2, openedAt: "2026-10-10T10:00:00Z" },
+      { ...base, id: 3, team: "Infra" },
+    ];
+    expect(filterTickets(list, { ...EMPTY_FILTERS, months: ["2026-11"] }).map((t) => t.id)).toEqual(
+      [1, 3],
+    );
+    expect(filterTickets(list, { ...EMPTY_FILTERS, team: "Infra" }).map((t) => t.id)).toEqual([3]);
+    expect(filterTickets(list, { ...EMPTY_FILTERS, client: ALL }).length).toBe(3);
+  });
+  it("período anterior de meses", () => {
+    expect(
+      previousPeriodFilters({ ...EMPTY_FILTERS, months: ["2026-11", "2026-12"] })?.months,
+    ).toEqual(["2026-09", "2026-10"]);
+    expect(previousPeriodFilters({ ...EMPTY_FILTERS, months: ["2026-01"] })?.months).toEqual([
+      "2025-12",
+    ]);
+  });
+  it("período anterior de dias", () => {
+    expect(
+      previousPeriodFilters({ ...EMPTY_FILTERS, range: { start: "2026-12-01", end: "2026-12-10" } })
+        ?.range,
+    ).toEqual({
+      start: "2026-11-21",
+      end: "2026-11-30",
+    });
+  });
+});
