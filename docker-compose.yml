@@ -1,7 +1,7 @@
 # ===========================================================================
 # Ambiente de TESTE local: painel + banco GLPI fictício.
 #   docker compose up -d --build
-#   Painel:  http://localhost:3000
+#   Painel:  http://localhost:3080   (outra porta: set APP_PORT=4000 antes do comando)
 #   Adminer: http://localhost:8080  (opcional, para olhar o banco fictício)
 # Não use estas senhas nem ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS em produção.
 # ===========================================================================
@@ -11,7 +11,8 @@ services:
   app:
     build: .
     ports:
-      - "127.0.0.1:3000:3000"
+      # 3080 para não conflitar com serviços comuns na 3000 (ex.: Metabase, Grafana)
+      - "127.0.0.1:${APP_PORT:-3080}:3000"
     environment:
       # Fase sem banco da aplicação: libera as funções de servidor (apenas para teste local)
       ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS: "true"

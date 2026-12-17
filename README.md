@@ -60,7 +60,9 @@ docker compose --profile ferramentas up -d
 
 **Roteiro de teste**
 
-1. Abra http://localhost:3000 e crie a primeira conta (vira administradora).
+1. Abra http://localhost:3080 e crie a primeira conta (vira administradora).
+   A porta 3080 evita conflito com Metabase/Grafana, que usam a 3000. Para usar outra, defina
+   `APP_PORT` antes do `docker compose up` (CMD: `set APP_PORT=4000`).
 2. **Configurações → Importação CSV** → escolha `docker/dados-ficticios/chamados-ficticios.csv`.
    Isso alimenta os KPIs e os gráficos automáticos.
 3. **Configurações → Conexão SQL direta** → Host `glpi-db`, Porta `3306`, Banco `glpi`,
@@ -76,7 +78,7 @@ docker compose down -v
 ```
 
 As contas, painéis e configurações ficam no navegador (fase sem banco da aplicação). Para recomeçar
-do zero no painel, limpe os dados do site `localhost:3000` no navegador.
+do zero no painel, limpe os dados do site `localhost:3080` no navegador.
 
 > Ambiente **somente para teste local**: as portas ficam presas a `127.0.0.1`, as senhas são públicas
 > e `ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS=true` está ligado. Não use esta configuração em produção.
