@@ -1,0 +1,9 @@
+node_modules
+dist
+.output
+.tanstack
+.data
+.git
+.env
+*.log
+coverage

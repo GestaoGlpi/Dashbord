@@ -1,0 +1,70 @@
+# ===========================================================================
+# Ambiente de TESTE local: painel + banco GLPI fictício.
+#   docker compose up -d --build
+#   Painel:  http://localhost:3000
+#   Adminer: http://localhost:8080  (opcional, para olhar o banco fictício)
+# Não use estas senhas nem ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS em produção.
+# ===========================================================================
+name: pontestur-glpi
+
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Fase sem banco da aplicação: libera as funções de servidor (apenas para teste local)
+      ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS: "true"
+      CRON_SECRET: "segredo-de-teste-local"
+      DATA_DIR: /data
+    volumes:
+      - app-data:/data
+    depends_on:
+      glpi-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  glpi-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: root-teste
+      MARIADB_DATABASE: glpi
+      TZ: America/Sao_Paulo
+    command: ["--default-time-zone=-03:00"]
+    volumes:
+      - ./docker/glpi-db:/docker-entrypoint-initdb.d:ro
+      - glpi-db-data:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3307:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Chama o endereço de agendamento de relatórios a cada 5 minutos
+  cron:
+    image: curlimages/curl:8.11.1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          sleep 300
+          curl -s -X POST -H "Authorization: Bearer segredo-de-teste-local" http://app:3000/api/public/jobs/reports; echo
+        done
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:5
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: glpi-db
+    profiles: ["ferramentas"]
+
+volumes:
+  app-data:
+  glpi-db-data:

@@ -37,6 +37,50 @@ dados de exemplo (fictícios). Para dados reais, use **Configurações → Impor
 
 Variáveis de ambiente: veja `.env.example`.
 
+## Testar com Docker e um banco GLPI fictício
+
+Requer Docker com Compose. O ambiente sobe três serviços:
+
+| Serviço                | O que é                                                     | Endereço              |
+| ---------------------- | ----------------------------------------------------------- | --------------------- |
+| `app`                  | O painel em modo produção                                   | http://localhost:3000 |
+| `glpi-db`              | MariaDB com tabelas do GLPI e ~3.000 chamados **fictícios** | `localhost:3307`      |
+| `cron`                 | Chama o agendamento de relatórios a cada 5 min              | —                     |
+| `adminer` _(opcional)_ | Tela web para olhar o banco                                 | http://localhost:8080 |
+
+```bash
+docker compose up -d --build
+```
+
+Para incluir o Adminer (login: servidor `glpi-db`, usuário `painel_leitura`, senha `leitura123`, banco `glpi`):
+
+```bash
+docker compose --profile ferramentas up -d
+```
+
+**Roteiro de teste**
+
+1. Abra http://localhost:3000 e crie a primeira conta (vira administradora).
+2. **Configurações → Importação CSV** → escolha `docker/dados-ficticios/chamados-ficticios.csv`.
+   Isso alimenta os KPIs e os gráficos automáticos.
+3. **Configurações → Conexão SQL direta** → Host `glpi-db`, Porta `3306`, Banco `glpi`,
+   Usuário `painel_leitura`, Senha `leitura123` → **Testar conexão** → **Salvar conexão**.
+4. **Meus Painéis → Novo painel → Adicionar gráfico → Consulta SQL Direta** e cole uma das
+   consultas de `docker/consultas-exemplo.sql`.
+
+O banco é gerado na primeira subida, com datas relativas àquele dia. Para recriá-lo do zero
+(apaga o volume do banco e os dados do painel no servidor):
+
+```bash
+docker compose down -v
+```
+
+As contas, painéis e configurações ficam no navegador (fase sem banco da aplicação). Para recomeçar
+do zero no painel, limpe os dados do site `localhost:3000` no navegador.
+
+> Ambiente **somente para teste local**: as portas ficam presas a `127.0.0.1`, as senhas são públicas
+> e `ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS=true` está ligado. Não use esta configuração em produção.
+
 ## Destaques da interface
 
 - Barra lateral recolhível, cabeçalho com filtros (período, equipe, cliente) e menu de exportação.
