@@ -40,7 +40,9 @@ services:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
-      retries: 30
+      retries: 60
+      # a primeira subida gera os dados fictícios e pode demorar em máquinas mais lentas
+      start_period: 180s
     restart: unless-stopped
 
   # Chama o endereço de agendamento de relatórios a cada 5 minutos
