@@ -33,7 +33,7 @@ import { ScheduleSection } from "./ScheduleSection";
 import { SectionTitle, useDashboard } from "./shared";
 
 const SOURCE_LABELS: Record<Dataset["source"], string> = {
-  sample: "Dados de exemplo (fictícios)",
+  none: "Nenhum chamado carregado",
   csv: "Importação CSV",
   "glpi-sql": "Banco do GLPI",
   "glpi-api": "API REST GLPI",
@@ -79,7 +79,7 @@ export function SettingsTab() {
           <Info
             label="Origem"
             value={
-              <Badge variant={dataset.source === "sample" ? "warning" : "default"}>
+              <Badge variant={dataset.source === "none" ? "warning" : "default"}>
                 {SOURCE_LABELS[dataset.source]}
               </Badge>
             }
@@ -92,8 +92,8 @@ export function SettingsTab() {
         {!isSharedDataset && (
           <CardContent>
             <Notice variant="warning">
-              Nenhum conjunto carregado: o painel está usando dados gerados de exemplo, que não
-              representam o atendimento real.
+              Nenhum chamado carregado. Conecte o banco do GLPI (Conexão SQL direta → Indicadores
+              direto do banco do GLPI), sincronize a API ou importe um CSV.
             </Notice>
           </CardContent>
         )}
@@ -208,7 +208,7 @@ function CsvImportSection() {
             onClick={() => setConfirmReset(true)}
             disabled={!isSharedDataset}
           >
-            <RotateCcw /> Voltar aos dados de exemplo
+            <RotateCcw /> Remover chamados carregados
           </Button>
         </div>
       </CardContent>
@@ -216,8 +216,8 @@ function CsvImportSection() {
         open={confirmReset}
         onOpenChange={setConfirmReset}
         destructive
-        title="Voltar aos dados de exemplo?"
-        description="O conjunto de chamados compartilhado será removido e o painel passará a exibir dados fictícios."
+        title="Remover os chamados carregados?"
+        description="A lista de chamados compartilhada será apagada do painel (os painéis e configurações continuam). Carregue de novo pelo banco do GLPI, pela API ou por CSV."
         confirmLabel="Remover conjunto"
         onConfirm={() => reset.mutateAsync()}
       />

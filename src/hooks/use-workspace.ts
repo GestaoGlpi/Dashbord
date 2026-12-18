@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteDocument, readDocument, writeDocument, type DocumentKey } from "@/lib/workspace";
-import { generateSampleDataset } from "@/lib/glpi/sample";
 import type { Dataset } from "@/lib/glpi/types";
 
 export const docQueryKey = (key: DocumentKey) => ["workspace", key] as const;
@@ -34,15 +33,19 @@ export function useDeleteDoc(key: DocumentKey) {
   });
 }
 
-let sampleCache: Dataset | null = null;
-
-/** Conjunto de dados compartilhado; sem conjunto carregado, usa dados de exemplo (fictícios). */
+/** Conjunto de dados compartilhado; sem conjunto carregado, a lista de chamados fica vazia. */
 export function useDataset() {
   const q = useWorkspaceDoc<Dataset>("dataset");
   const dataset = useMemo<Dataset>(() => {
     if (q.data?.data) return q.data.data;
-    sampleCache ??= generateSampleDataset();
-    return sampleCache;
+    return {
+      source: "none",
+      label: "Nenhum chamado carregado",
+      referenceDate: new Date().toISOString(),
+      coverageStart: null,
+      syncedAt: null,
+      tickets: [],
+    };
   }, [q.data]);
   return { dataset, isShared: !!q.data?.data, isLoading: q.isLoading, refetch: q.refetch };
 }

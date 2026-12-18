@@ -31,7 +31,7 @@ export interface Ticket {
   dueAt?: string | null;
 }
 
-export type DatasetSource = "sample" | "csv" | "glpi-api" | "glpi-sql";
+export type DatasetSource = "none" | "csv" | "glpi-api" | "glpi-sql";
 
 export interface Dataset {
   source: DatasetSource;

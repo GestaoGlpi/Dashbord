@@ -16,5 +16,6 @@
 ## Próximos passos sugeridos
 
 - [ ] Validar com o GLPI real (banco e API) e o SMTP da empresa
+- [x] Remoção dos dados fictícios (painel e Docker)
 - [ ] Publicar atrás de HTTPS na rede interna
 - [ ] Login único com a conta Microsoft/Google da empresa (SSO)

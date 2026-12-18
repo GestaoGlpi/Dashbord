@@ -10,55 +10,50 @@ entram, e a conta só é ativada após a confirmação do e-mail. A primeira con
 seguintes entram como visualizadoras (configurável). Detalhes em [AGENTS.md](AGENTS.md) e
 [roadmap.md](roadmap.md).
 
-## Testar com Docker (recomendado)
+## Rodar com Docker (recomendado)
 
 Requer Docker com Compose. Sobem estes serviços:
 
-| Serviço                | O que é                                                                             | Endereço              |
-| ---------------------- | ----------------------------------------------------------------------------------- | --------------------- |
-| `app`                  | O painel (banco da aplicação no volume `app-data`)                                  | http://localhost:3080 |
-| `glpi-db`              | MariaDB com tabelas do GLPI e ~3.000 chamados **fictícios** (com SLA e reaberturas) | `localhost:3307`      |
-| `mailpit`              | Caixa de e-mail de teste: confirmação de conta, senha, relatórios e alertas         | http://localhost:8025 |
-| `cron`                 | A cada 5 min: sincronização automática, relatórios agendados e alertas              | —                     |
-| `adminer` _(opcional)_ | Tela web para olhar o banco fictício                                                | http://localhost:8080 |
+| Serviço                | O que é                                                                     | Endereço              |
+| ---------------------- | --------------------------------------------------------------------------- | --------------------- |
+| `app`                  | O painel (banco da aplicação no volume `app-data`)                          | http://localhost:3080 |
+| `mailpit`              | Caixa de e-mail de teste: confirmação de conta, senha, relatórios e alertas | http://localhost:8025 |
+| `cron`                 | A cada 5 min: sincronização automática, relatórios agendados e alertas      | —                     |
+| `adminer` _(opcional)_ | Tela web para consultar bancos MySQL/MariaDB                                | http://localhost:8081 |
 
 ```bash
 docker compose up -d --build
 ```
 
-Para incluir o Adminer (servidor `glpi-db`, usuário `painel_leitura`, senha `leitura123`, banco `glpi`):
+Para incluir o Adminer:
 
 ```bash
 docker compose --profile ferramentas up -d
 ```
 
-**Roteiro de teste**
+**Primeiros passos**
 
 1. Abra http://localhost:3080, clique em **Criar conta** e use um e-mail `@pontestur.com.br`.
-2. Abra o Mailpit (http://localhost:8025), abra o e-mail de confirmação e clique no link.
-3. **Configurações → Conexão SQL direta**: Host `glpi-db`, Porta `3306`, Banco `glpi`,
-   Usuário `painel_leitura`, Senha `leitura123` → **Salvar conexão**.
+2. Abra o Mailpit (http://localhost:8025) e clique no link do e-mail de confirmação.
+3. **Configurações → Conexão SQL direta**: informe o banco do GLPI (MySQL/MariaDB) com um usuário
+   somente leitura. Para um banco que roda no **seu computador** (inclusive em outro contêiner com a
+   porta publicada), use o host `host.docker.internal`.
 4. **Configurações → Indicadores direto do banco do GLPI** → **Carregar do banco agora**
    (opcional: ligue a atualização automática).
 5. **Meus Painéis → Novo painel → Adicionar gráfico**: modelos prontos, SQL (veja
    `docker/consultas-exemplo.sql`) ou JSON (PowerDash).
-6. **Configurações → Alertas**: crie um alerta com o e-mail `suporte@pontestur.com.br` e clique em
-   **Testar**. A mensagem aparece no Mailpit.
 
-Quem usou a versão anterior (dados salvos no navegador) pode ir em **Configurações → Backup e
-migração → Trazer para o servidor** para não perder os painéis.
+Sem chamados carregados, os indicadores ficam vazios: o painel não usa dados fictícios.
 
-Para apagar tudo e recomeçar (banco fictício, contas e painéis):
+Para recomeçar do zero (apaga contas, painéis e configurações):
 
 ```bash
 docker compose down -v
 ```
 
-O banco fictício é gerado na primeira subida, com datas relativas àquele dia.
-
-> Ambiente **de teste local**: portas presas a `127.0.0.1` e senhas públicas no arquivo. Para uso real,
-> troque `CRON_SECRET`, aponte `SMTP_*` para o servidor de e-mail da empresa, ajuste `APP_URL` e
-> `ALLOWED_EMAIL_DOMAINS`, e publique atrás de HTTPS.
+> Ambiente local: portas presas a `127.0.0.1`. Para uso real, troque `CRON_SECRET`, aponte `SMTP_*`
+> para o servidor de e-mail da empresa, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
+> de HTTPS.
 
 ## Configuração (variáveis de ambiente)
 

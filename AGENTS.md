@@ -32,6 +32,7 @@ Postgres/MySQL, reimplementar as funções de `db.server.ts` e as consultas dos 
 
 - SLA: prazo do GLPI (`time_to_resolve` → `dueAt`) quando existir; senão 24 h fixas. KPI usa
   solucionados como denominador; o relatório agendado usa todos.
+- Sem chamados carregados, a lista fica vazia (não há dados fictícios).
 - Reabertura (banco do GLPI): solução recusada (`glpi_itilsolutions.status = 4`) ou mais de uma solução.
   Sem histórico ⇒ "indisponível" (zero não prova ausência).
 - Primeira resposta ausente/inválida ⇒ 30 min.

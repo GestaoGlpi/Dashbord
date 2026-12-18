@@ -1,9 +1,9 @@
 # ===========================================================================
-# Painel GLPI PontesTur — ambiente local com banco GLPI fictício.
+# Painel GLPI PontesTur — ambiente local.
 #   docker compose up -d --build
 #   Painel:   http://localhost:3080   (outra porta: set APP_PORT=4000 antes do comando)
 #   E-mails:  http://localhost:8025   (Mailpit: caixa de entrada de teste)
-#   Adminer:  http://localhost:8080   (opcional: docker compose --profile ferramentas up -d)
+#   Adminer:  http://localhost:8081   (opcional: docker compose --profile ferramentas up -d)
 # Senhas deste arquivo são de TESTE. Em produção, troque-as e use o SMTP real.
 # ===========================================================================
 name: pontestur-glpi
@@ -33,32 +33,12 @@ services:
       NODE_OPTIONS: "--disable-warning=ExperimentalWarning"
     volumes:
       - app-data:/data
+    # Permite conectar a bancos que rodam no seu computador (ex.: o MariaDB do GLPI) pelo host "host.docker.internal"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      glpi-db:
-        condition: service_healthy
       mailpit:
         condition: service_started
-    restart: unless-stopped
-
-  glpi-db:
-    image: mariadb:11.4
-    environment:
-      MARIADB_ROOT_PASSWORD: root-teste
-      MARIADB_DATABASE: glpi
-      TZ: America/Sao_Paulo
-    command: ["--default-time-zone=-03:00"]
-    volumes:
-      - ./docker/glpi-db:/docker-entrypoint-initdb.d:ro
-      - glpi-db-data:/var/lib/mysql
-    ports:
-      - "127.0.0.1:3307:3306"
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 5s
-      timeout: 5s
-      retries: 60
-      # a primeira subida gera os dados fictícios e pode demorar em máquinas mais lentas
-      start_period: 180s
     restart: unless-stopped
 
   # Caixa de e-mail de teste: todos os e-mails enviados pelo painel aparecem em http://localhost:8025
@@ -85,11 +65,12 @@ services:
   adminer:
     image: adminer:5
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8080"
     environment:
-      ADMINER_DEFAULT_SERVER: glpi-db
+      ADMINER_DEFAULT_SERVER: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     profiles: ["ferramentas"]
 
 volumes:
   app-data:
-  glpi-db-data:

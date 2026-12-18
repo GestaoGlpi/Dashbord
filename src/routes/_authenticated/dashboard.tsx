@@ -128,7 +128,7 @@ const TABS: {
 ];
 
 const SOURCE_LABEL = {
-  sample: "Dados de exemplo",
+  none: "Sem chamados",
   csv: "Importação CSV",
   "glpi-api": "API GLPI",
   "glpi-sql": "Banco GLPI",
@@ -806,7 +806,7 @@ function Dashboard() {
                     {!isShared && !tvMode && (
                       <Notice
                         variant="warning"
-                        title="Exibindo dados de exemplo (fictícios)"
+                        title="Nenhum chamado carregado"
                         className="no-print"
                         action={
                           isAdmin && tab !== "settings" ? (
@@ -816,9 +816,9 @@ function Dashboard() {
                           ) : undefined
                         }
                       >
-                        Nenhum conjunto de chamados foi carregado.{" "}
+                        Os indicadores ficam vazios até os chamados serem carregados.{" "}
                         {isAdmin
-                          ? "Importe um CSV ou sincronize a API GLPI."
+                          ? "Conecte o banco do GLPI em Configurações (ou use a API ou um CSV)."
                           : "Aguarde um administrador carregar os dados."}
                       </Notice>
                     )}
