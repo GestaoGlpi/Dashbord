@@ -16,14 +16,23 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Download, ExternalLink, Link2, ListTree, Play } from "lucide-react";
+import {
+  Braces,
+  Download,
+  ExternalLink,
+  Link2,
+  ListTree,
+  Play,
+  Plus,
+  Variable,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/label";
 import { Input, Textarea } from "@/components/ui/input";
 import { Notice, Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { downloadCsv } from "@/lib/glpi/csv";
-import { fetchJsonSource } from "@/lib/glpi/json-source.functions";
+import { previewJsonFn, runJsonWidgetFn } from "@/lib/glpi/json-source.functions";
 import {
   detectTicketColumns,
   maskUrl,
@@ -32,7 +41,11 @@ import {
   validateJsonUrl,
 } from "@/lib/glpi/json-source";
 import { glpiTicketUrl } from "@/lib/glpi/operations";
-import { runReadOnlySql } from "@/lib/glpi/sql.functions";
+import { runReadOnlySql, runWidgetSql } from "@/lib/glpi/sql.functions";
+import { usedParams, type DashboardParams } from "@/lib/glpi/sql-params";
+import { newId } from "@/lib/glpi/widgets";
+import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
+import type { JsonSourceEntry } from "@/lib/glpi/json-source";
 import { validateReadOnlySql, SQL_MAX_ROWS } from "@/lib/glpi/sql-guard";
 import {
   SQL_CHART_LABELS,
@@ -321,9 +334,6 @@ export function TabularResultView({
   );
 }
 
-/** Compatibilidade: nome antigo usado pelo editor SQL. */
-export const SqlResultView = TabularResultView;
-
 function LoadingBody({ height, text }: { height: number; text: string }) {
   return (
     <ChartBody height={height}>
@@ -334,25 +344,48 @@ function LoadingBody({ height, text }: { height: number; text: string }) {
   );
 }
 
+function ErrorBody({ height, error }: { height: number; error: unknown }) {
+  return (
+    <ChartBody height={height}>
+      <CenterMessage tone="danger">{(error as Error)?.message ?? String(error)}</CenterMessage>
+    </ChartBody>
+  );
+}
+
+/** Somente as variáveis usadas entram na chave de cache (evita reconsultas desnecessárias). */
+function pickParams(text: string, params: DashboardParams): Partial<DashboardParams> {
+  const out: Partial<DashboardParams> = {};
+  for (const n of usedParams(text)) out[n] = params[n];
+  // URLs: variáveis podem estar codificadas fora de aspas
+  for (const n of ["inicio", "fim", "equipe", "cliente"] as const)
+    if (text.includes(`{${n}}`)) out[n] = params[n];
+  return out;
+}
+
 /**
- * Gráfico SQL salvo. Não recebe automaticamente período/equipe/cliente do painel.
- * Números de chamado em colunas reconhecidas viram links para o GLPI.
+ * Gráfico SQL salvo. Executado no servidor a partir do gráfico salvo (visualizadores
+ * não enviam SQL). Variáveis {inicio}, {fim}, {equipe} e {cliente} recebem os filtros do painel.
  */
-export function SqlWidgetView({ widget, height }: { widget: SqlWidget; height: number }) {
-  const run = useServerFn(runReadOnlySql);
+export function SqlWidgetView({
+  widget,
+  panelId,
+  height,
+}: {
+  widget: SqlWidget;
+  panelId: string;
+  height: number;
+}) {
+  const { params } = useDashboard();
+  const run = useServerFn(runWidgetSql);
+  const p = pickParams(widget.sql, params);
   const q = useQuery({
-    queryKey: ["sql", widget.id, widget.sql],
-    queryFn: () => run({ data: { sql: widget.sql } }),
+    queryKey: ["sql", panelId, widget.id, widget.sql, p],
+    queryFn: () => run({ data: { panelId, widgetId: widget.id, params: p } }),
     staleTime: 5 * 60_000,
     retry: false,
   });
   if (q.isLoading) return <LoadingBody height={height} text="Executando consulta…" />;
-  if (q.error)
-    return (
-      <ChartBody height={height}>
-        <CenterMessage tone="danger">{(q.error as Error).message}</CenterMessage>
-      </ChartBody>
-    );
+  if (q.error) return <ErrorBody height={height} error={q.error} />;
   return (
     <TabularResultView
       result={q.data!}
@@ -364,36 +397,28 @@ export function SqlWidgetView({ widget, height }: { widget: SqlWidget; height: n
   );
 }
 
-/** Base dos links de chamados de uma fonte JSON: a origem da própria URL (ex.: o GLPI do PowerDash). */
-function jsonOrigin(url: string) {
-  const v = validateJsonUrl(url);
-  return v.ok ? v.url.origin : "";
-}
-
-/** Gráfico de fonte JSON externa (ex.: PowerDash), atualizado a cada 5 minutos. */
-export function JsonWidgetView({ widget, height }: { widget: JsonWidget; height: number }) {
-  const fetchJson = useServerFn(fetchJsonSource);
+/** Gráfico de fonte JSON (ex.: PowerDash). A URL e o token ficam no servidor; atualiza a cada 5 minutos. */
+export function JsonWidgetView({
+  widget,
+  panelId,
+  height,
+}: {
+  widget: JsonWidget;
+  panelId: string;
+  height: number;
+}) {
+  const { params } = useDashboard();
+  const run = useServerFn(runJsonWidgetFn);
+  // as variáveis podem estar nas URLs da biblioteca (invisíveis aqui): envia todas
   const q = useQuery({
-    queryKey: ["json", widget.id, widget.url],
-    queryFn: () => fetchJson({ data: { url: widget.url } }),
+    queryKey: ["json", panelId, widget.id, widget.sourceIds, widget.url, widget.valueIndex, params],
+    queryFn: () => run({ data: { panelId, widgetId: widget.id, params } }),
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
     retry: 1,
-    enabled: !!widget.url,
   });
-  if (!widget.url)
-    return (
-      <ChartBody height={height}>
-        <CenterMessage>Informe a URL do JSON nas configurações do gráfico.</CenterMessage>
-      </ChartBody>
-    );
   if (q.isLoading) return <LoadingBody height={height} text="Buscando dados…" />;
-  if (q.error)
-    return (
-      <ChartBody height={height}>
-        <CenterMessage tone="danger">{(q.error as Error).message}</CenterMessage>
-      </ChartBody>
-    );
+  if (q.error) return <ErrorBody height={height} error={q.error} />;
   return (
     <TabularResultView
       result={q.data!}
@@ -401,7 +426,7 @@ export function JsonWidgetView({ widget, height }: { widget: JsonWidget; height:
       height={height}
       labelColumn={widget.labelColumn}
       valueColumns={widget.valueColumns}
-      ticketBaseUrl={jsonOrigin(widget.url)}
+      ticketBaseUrl={q.data!.origin ?? undefined}
       emptyMessage="A fonte não retornou linhas."
     />
   );
@@ -457,6 +482,53 @@ function ChartColumnFields({
   );
 }
 
+function VariablesHelp({ kind }: { kind: "sql" | "url" }) {
+  const { params } = useDashboard();
+  const show = (v: string | null) => (v == null ? "NULL (todos)" : v);
+  return (
+    <details className="rounded-xl border bg-muted/40 p-3 text-xs">
+      <summary className="flex cursor-pointer items-center gap-1.5 font-medium">
+        <Variable className="h-3.5 w-3.5 text-brand" /> Variáveis de filtro do painel
+      </summary>
+      <div className="mt-2 space-y-2 text-muted-foreground">
+        <p>
+          {kind === "sql" ? (
+            <>
+              Use sem aspas; o valor é enviado com segurança ao banco. Ex.:{" "}
+              <code>
+                WHERE t.date BETWEEN {"{inicio}"} AND {"{fim}"}
+              </code>{" "}
+              e{" "}
+              <code>
+                AND ({"{equipe}"} IS NULL OR g.name = {"{equipe}"})
+              </code>
+              .
+            </>
+          ) : (
+            <>
+              Use na URL, se a fonte aceitar filtros. Ex.:{" "}
+              <code>
+                …&amp;de={"{inicio}"}&amp;ate={"{fim}"}
+              </code>{" "}
+              (datas AAAA-MM-DD; vazio quando “todos”).
+            </>
+          )}
+        </p>
+        <table className="w-full">
+          <tbody>
+            {(["inicio", "fim", "equipe", "cliente"] as const).map((n) => (
+              <tr key={n}>
+                <td className="pr-3 font-mono text-foreground">{`{${n}}`}</td>
+                <td>valor atual: {show(params[n])}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
 /** Editor SQL com prévia (prévia de consultas livres restrita ao administrador). */
 export function SqlEditor({
   value,
@@ -465,18 +537,19 @@ export function SqlEditor({
   value: SqlWidget;
   onChange: (w: SqlWidget) => void;
 }) {
+  const { params } = useDashboard();
   const run = useServerFn(runReadOnlySql);
   const [preview, setPreview] = React.useState<TabularResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const guard = validateReadOnlySql(value.sql);
+  const guard = validateReadOnlySql(value.sql.replace(/\{(inicio|fim|equipe|cliente)\}/g, "?"));
 
   const execute = async () => {
     setError(null);
     if (!guard.ok) return setError(guard.error);
     setBusy(true);
     try {
-      setPreview(await run({ data: { sql: value.sql } }));
+      setPreview(await run({ data: { sql: value.sql, params: pickParams(value.sql, params) } }));
     } catch (e: any) {
       setPreview(null);
       setError(e?.message ?? String(e));
@@ -488,9 +561,9 @@ export function SqlEditor({
   return (
     <div className="space-y-4">
       <Notice title="Consulta SQL direta (somente leitura)">
-        Uma única consulta iniciada por SELECT ou WITH, executada em transação somente leitura, com
-        limite de 30 s e até {SQL_MAX_ROWS} linhas retornadas. Período, equipe e cliente do painel{" "}
-        <b>não</b> são aplicados automaticamente — inclua-os na SQL se necessário.
+        Uma única consulta iniciada por SELECT ou WITH, em transação somente leitura, com limite de
+        30 s e até {SQL_MAX_ROWS} linhas retornadas. Para acompanhar o período, a equipe e o cliente
+        do painel, use as variáveis abaixo.
       </Notice>
       <Field label="SQL">
         <Textarea
@@ -501,6 +574,7 @@ export function SqlEditor({
         />
       </Field>
       {!guard.ok && value.sql.trim() && <p className="text-xs text-danger">{guard.error}</p>}
+      <VariablesHelp kind="sql" />
       <ChartColumnFields
         value={value}
         columns={preview?.columns ?? []}
@@ -537,7 +611,7 @@ export function SqlEditor({
   );
 }
 
-/** Editor de fonte JSON (ex.: PowerDash). */
+/** Editor de gráfico JSON: escolhe fontes da biblioteca (uma ou várias, combinadas). */
 export function JsonEditor({
   value,
   onChange,
@@ -545,85 +619,196 @@ export function JsonEditor({
   value: JsonWidget;
   onChange: (w: JsonWidget) => void;
 }) {
-  const fetchJson = useServerFn(fetchJsonSource);
-  const [preview, setPreview] = React.useState<
-    (TabularResult & { name: string | null; comment: string | null }) | null
+  const { params } = useDashboard();
+  const preview = useServerFn(previewJsonFn);
+  const lib = useWorkspaceDoc<{ items: JsonSourceEntry[] }>("json_sources");
+  const saveLib = useSaveDoc<{ items: JsonSourceEntry[] }>("json_sources");
+  const sources = lib.data?.data?.items ?? [];
+  const [result, setResult] = React.useState<
+    (TabularResult & { name: string | null; comment: string | null; origin: string | null }) | null
   >(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const urlCheck = value.url.trim() ? validateJsonUrl(value.url) : null;
+  const [newName, setNewName] = React.useState("");
+  const [newUrl, setNewUrl] = React.useState("");
+  const selected = value.sourceIds ?? [];
+  const legacy = !selected.length && !!value.url;
 
-  const load = async () => {
+  const load = async (ids = selected) => {
     setError(null);
-    if (!urlCheck?.ok) return setError(urlCheck ? urlCheck.error : "Informe a URL.");
+    if (!ids.length && !value.url) return setError("Selecione ao menos uma fonte.");
     setBusy(true);
     try {
-      const r = await fetchJson({ data: { url: value.url.trim() } });
-      setPreview(r);
-      // usa o nome da fonte como título quando o título ainda é o padrão
+      const r = await preview({
+        data: {
+          sourceIds: ids,
+          url: ids.length ? undefined : value.url,
+          valueIndex: value.valueIndex ?? 0,
+          params,
+        },
+      });
+      setResult(r);
       if (r.name && ["", "Fonte JSON", "Novo gráfico", "Consulta SQL"].includes(value.title.trim()))
-        onChange({ ...value, url: value.url.trim(), title: r.name });
+        onChange({ ...value, sourceIds: ids, title: r.name });
     } catch (e: any) {
-      setPreview(null);
+      setResult(null);
       setError(e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const ticketCols = preview ? detectTicketColumns(preview) : [];
+  const toggle = (id: string) => {
+    const ids = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+    onChange({ ...value, sourceIds: ids, url: "" });
+    setResult(null);
+  };
+
+  const addSource = async () => {
+    const v = validateJsonUrl(newUrl);
+    if (!v.ok) return setError(v.error);
+    const entry: JsonSourceEntry = {
+      id: newId("src"),
+      name: newName.trim() || v.url.host,
+      url: newUrl.trim(),
+    };
+    await saveLib.mutateAsync({ items: [...sources, entry] });
+    setNewName("");
+    setNewUrl("");
+    const ids = [...selected, entry.id];
+    onChange({ ...value, sourceIds: ids, url: "" });
+    void load(ids);
+  };
 
   return (
     <div className="space-y-4">
       <Notice title="Fonte JSON (ex.: PowerDash do GLPI)">
-        Cole a URL de um JSON, como{" "}
-        <code>…/plugins/powerdash/front/ajax/graphic.json.php?token=…</code>. A busca é feita pelo
-        servidor da aplicação e atualizada a cada 5 minutos. Colunas com números de chamado viram
-        links para o GLPI. A URL contém o token de acesso: trate-a como senha.
+        Escolha uma ou mais fontes da biblioteca. Com várias fontes de mesmo formato (por exemplo,
+        um JSON por técnico), o gráfico as combina lado a lado. As URLs e os tokens ficam guardados
+        no servidor; visualizadores veem só os dados. Colunas com números de chamado viram links
+        para o GLPI.
       </Notice>
-      <Field label="URL do JSON">
-        <div className="flex gap-2">
+
+      <Field
+        label={`Fontes da biblioteca (${selected.length} selecionada${selected.length === 1 ? "" : "s"})`}
+      >
+        {lib.isLoading ? (
+          <Spinner />
+        ) : sources.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {sources.map((s) => {
+              const on = selected.includes(s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => toggle(s.id)}
+                  title={maskUrl(s.url)}
+                  className={
+                    on
+                      ? "inline-flex items-center gap-1.5 rounded-full border border-brand bg-brand px-3 py-1 text-xs text-brand-foreground shadow-sm"
+                      : "inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs hover:border-brand/50 hover:bg-brand-soft"
+                  }
+                >
+                  <Braces className="h-3 w-3" /> {s.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            A biblioteca está vazia. Cadastre a primeira fonte abaixo.
+          </p>
+        )}
+      </Field>
+      {legacy && (
+        <Notice variant="warning" title="Gráfico com URL avulsa">
+          Este gráfico usa uma URL salva diretamente nele. Cadastre-a na biblioteca e selecione-a
+          para que o token fique só no servidor.
+        </Notice>
+      )}
+
+      <details className="rounded-xl border p-3" open={!sources.length}>
+        <summary className="flex cursor-pointer items-center gap-1.5 text-sm font-medium">
+          <Plus className="h-4 w-4 text-brand" /> Cadastrar nova fonte na biblioteca
+        </summary>
+        <div className="mt-3 grid gap-2 md:grid-cols-[1fr_2fr_auto]">
           <Input
-            value={value.url}
-            placeholder="https://glpi.suaempresa.com.br/plugins/powerdash/front/ajax/graphic.json.php?token=…"
-            onChange={(e) => onChange({ ...value, url: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void load())}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Nome (ex.: Ariene)"
+            maxLength={80}
+          />
+          <Input
+            value={newUrl}
+            onChange={(e) => setNewUrl(e.target.value)}
+            placeholder="https://…/plugins/powerdash/front/ajax/graphic.json.php?token=…"
             spellCheck={false}
             autoComplete="off"
           />
           <Button
             type="button"
             variant="secondary"
-            onClick={load}
-            disabled={busy || !value.url.trim()}
+            onClick={addSource}
+            disabled={!newUrl.trim() || saveLib.isPending}
           >
-            {busy ? <Spinner /> : <Download />} Carregar
+            <Plus /> Adicionar
           </Button>
         </div>
-      </Field>
-      {urlCheck && !urlCheck.ok && <p className="text-xs text-danger">{urlCheck.error}</p>}
+      </details>
+
       <ChartColumnFields
         value={value}
-        columns={preview?.columns ?? []}
-        inferred={inferColumns(preview ?? undefined, value.labelColumn, value.valueColumns)}
+        columns={result?.columns ?? []}
+        inferred={inferColumns(result ?? undefined, value.labelColumn, value.valueColumns)}
         onChange={(p) => onChange({ ...value, ...p })}
       />
+      {selected.length > 1 && (
+        <Field
+          label="Ao combinar: coluna numérica de cada fonte"
+          hint="Posição da coluna (1 = primeira coluna numérica de cada JSON)."
+        >
+          <Input
+            type="number"
+            min={1}
+            max={50}
+            className="w-28"
+            value={(value.valueIndex ?? 0) + 1}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                valueIndex: Math.max(0, Math.trunc(Number(e.target.value) || 1) - 1),
+              })
+            }
+          />
+        </Field>
+      )}
+      <VariablesHelp kind="url" />
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => load()}
+        disabled={busy || (!selected.length && !value.url)}
+      >
+        {busy ? <Spinner /> : <Download />} Carregar prévia
+      </Button>
+
       {error && (
         <Notice variant="danger" title="Não foi possível carregar">
           {error}
         </Notice>
       )}
-      {preview && (
+      {result && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {preview.name && <span className="font-medium text-foreground">{preview.name}</span>}
+            {result.name && <span className="font-medium text-foreground">{result.name}</span>}
             <span>
-              {preview.rows.length} linha(s) · {preview.columns.length} coluna(s) ·{" "}
-              {preview.elapsedMs} ms
+              {result.rows.length} linha(s) · {result.columns.length} coluna(s) · {result.elapsedMs}{" "}
+              ms
             </span>
-            {ticketCols.length > 0 && (
+            {detectTicketColumns(result).length > 0 && (
               <span className="inline-flex items-center gap-1 text-brand">
-                <Link2 className="h-3 w-3" /> chamados em: {ticketCols.join(", ")}
+                <Link2 className="h-3 w-3" /> chamados em: {detectTicketColumns(result).join(", ")}
               </span>
             )}
             <button
@@ -632,26 +817,25 @@ export function JsonEditor({
               onClick={() =>
                 downloadCsv(
                   "fonte-json.csv",
-                  preview.columns,
-                  preview.rows.map((r) => preview.columns.map((c) => r[c])),
+                  result.columns,
+                  result.rows.map((r) => result.columns.map((c) => r[c])),
                 )
               }
             >
               <Download className="h-3 w-3" /> CSV
             </button>
           </div>
-          {preview.comment && <p className="text-xs text-muted-foreground">{preview.comment}</p>}
+          {result.comment && <p className="text-xs text-muted-foreground">{result.comment}</p>}
           <div className="rounded-xl border bg-background/50 p-3">
             <TabularResultView
-              result={preview}
+              result={result}
               chart={value.chart}
               height={Math.min(value.height, 420)}
               labelColumn={value.labelColumn}
               valueColumns={value.valueColumns}
-              ticketBaseUrl={jsonOrigin(value.url)}
+              ticketBaseUrl={result.origin ?? undefined}
             />
           </div>
-          <p className="text-[11px] text-muted-foreground">Fonte: {maskUrl(value.url)}</p>
         </div>
       )}
     </div>

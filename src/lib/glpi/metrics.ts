@@ -16,10 +16,18 @@ export function isSolved(t: Ticket): boolean {
 
 /**
  * Fora do SLA:
- * - solucionado: solução acima de 24 h;
- * - não solucionado: tempo entre abertura e data de referência acima de 24 h.
+ * - com prazo do GLPI (dueAt): solução depois do prazo, ou prazo vencido na data de referência;
+ * - sem prazo: regra fixa de 24 h (solucionado acima de 24 h; aberto há mais de 24 h).
  */
 export function isLate(t: Ticket, referenceDate: string | Date): boolean {
+  if (t.dueAt) {
+    const due = new Date(t.dueAt).getTime();
+    if (Number.isFinite(due)) {
+      if (isSolved(t))
+        return new Date(t.openedAt).getTime() + (t.solutionHours as number) * HOUR_MS > due;
+      return new Date(referenceDate).getTime() > due;
+    }
+  }
   if (isSolved(t)) return (t.solutionHours as number) > SLA_HOURS;
   return hoursBetween(t.openedAt, referenceDate) > SLA_HOURS;
 }

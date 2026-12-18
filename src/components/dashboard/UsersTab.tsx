@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  KeyRound,
   Pencil,
   RefreshCw,
   Search,
@@ -20,10 +21,12 @@ import { Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import {
+  createResetLink,
   deleteUser,
   listUsers,
   manageAccess,
   updateDisplayName,
+  verifyUserEmail,
   type Role,
   type UserSummary,
 } from "@/lib/access";
@@ -140,7 +143,29 @@ export function UsersTab() {
                       </div>
                     )}
                   </TD>
-                  <TD>{u.email}</TD>
+                  <TD>
+                    <div>{u.email}</div>
+                    <div className="mt-0.5 flex flex-wrap gap-1">
+                      {u.emailVerified ? (
+                        <Badge variant="success">e-mail confirmado</Badge>
+                      ) : (
+                        <button
+                          className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning hover:underline"
+                          title="Confirmar manualmente"
+                          onClick={async () => {
+                            await verifyUserEmail(u.id);
+                            toast.success("E-mail confirmado.");
+                            await reload();
+                          }}
+                        >
+                          e-mail não confirmado · confirmar
+                        </button>
+                      )}
+                      {!u.allowedDomain && (
+                        <Badge variant="danger">fora do domínio permitido</Badge>
+                      )}
+                    </div>
+                  </TD>
                   <TD className="min-w-44">
                     <Select
                       aria-label="Perfil"
@@ -154,7 +179,26 @@ export function UsersTab() {
                     />
                   </TD>
                   <TD className="whitespace-nowrap">{fmtDateTime(u.createdAt)}</TD>
-                  <TD className="text-right">
+                  <TD className="whitespace-nowrap text-right">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title="Gerar link de redefinição de senha"
+                      onClick={async () => {
+                        try {
+                          const { link } = await createResetLink(u.id);
+                          await navigator.clipboard.writeText(link).catch(() => undefined);
+                          toast.success(
+                            "Link de redefinição copiado (vale 24 h). Envie à pessoa por um canal seguro.",
+                            { description: link, duration: 15000 },
+                          );
+                        } catch (e: any) {
+                          toast.error(e?.message);
+                        }
+                      }}
+                    >
+                      <KeyRound />
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"

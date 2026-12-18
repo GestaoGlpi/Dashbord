@@ -96,3 +96,46 @@ describe("fonte JSON", () => {
     );
   });
 });
+
+import { combineTables } from "../json-source";
+
+describe("combinação de fontes", () => {
+  const a = normalizeJsonPayload({
+    name: "Ana",
+    data: [
+      { semana: "S1", atendidos_ana: 10, pct: "5%" },
+      { semana: "S2", atendidos_ana: 12, pct: "6%" },
+    ],
+  });
+  const b = normalizeJsonPayload({
+    name: "Bruno",
+    data: [
+      { semana: "S1", atendidos_bruno: 7, pct: "3%" },
+      { semana: "S3", atendidos_bruno: 4, pct: "2%" },
+    ],
+  });
+  it("alinha pelo rótulo e usa a N-ésima coluna numérica", () => {
+    const t = combineTables(
+      [
+        { name: "Ana", table: a },
+        { name: "Bruno", table: b },
+      ],
+      0,
+    );
+    expect(t.columns).toEqual(["semana", "Ana", "Bruno"]);
+    expect(t.rows).toEqual([
+      { semana: "S1", Ana: 10, Bruno: 7 },
+      { semana: "S2", Ana: 12 },
+      { semana: "S3", Bruno: 4 },
+    ]);
+    expect(
+      combineTables(
+        [
+          { name: "Ana", table: a },
+          { name: "Bruno", table: b },
+        ],
+        1,
+      ).rows[0],
+    ).toEqual({ semana: "S1", Ana: 5, Bruno: 3 });
+  });
+});

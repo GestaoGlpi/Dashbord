@@ -1,19 +1,20 @@
 # Roadmap
 
-## Entregue (fase 1 — sem banco)
+## Entregue
 
-- [x] Painel com abas Meus Painéis, Pesquisa, Comparar, Configurações, Usuários, Atividades
-- [x] Indicadores e regras de SLA, reabertura, períodos e comparação
-- [x] Painéis personalizados (público/privado), assistente de métricas, 7 modelos, SQL direta
-- [x] Detalhamento de chamados (CSV/Excel/link GLPI), filtro cruzado, arrastar e soltar, paleta de comandos
-- [x] Importação CSV, sincronização API REST GLPI (completa e incremental)
-- [x] Exportações Excel/CSV/PDF, envio Slack/Teams, agendamentos + endpoint de cron
-- [x] Modo TV, tema claro/escuro, impressão, responsivo
-- [x] Testes de regras (69)
+- [x] Painéis, pesquisa, comparação, detalhamento, exportações, Modo TV, tema claro/escuro
+- [x] Banco da aplicação (SQLite) e login no servidor, restrito ao domínio `@pontestur.com.br`
+- [x] Confirmação de e-mail e recuperação de senha por e-mail; link de redefinição pelo administrador
+- [x] Backup (exportar/importar) e migração dos dados antigos do navegador
+- [x] Indicadores direto do banco do GLPI, com sincronização automática no servidor
+- [x] Reaberturas reais (soluções recusadas) e prazo do SLA do próprio GLPI
+- [x] Variáveis de filtro (`{inicio}`, `{fim}`, `{equipe}`, `{cliente}`) em SQL e JSON
+- [x] Relatórios agendados por e-mail (SMTP) e webhook
+- [x] Alertas automáticos (SLA estourado, chamado antigo, fila acima do limite) por Teams/Slack/e-mail
+- [x] Biblioteca de fontes JSON (PowerDash) com combinação de fontes e links de chamados
 
-## Pendente
+## Próximos passos sugeridos
 
-- [ ] Banco de dados e autenticação no servidor (ver AGENTS.md)
-- [ ] Envio de e-mail automático (domínio de envio)
-- [ ] Serviço externo chamando `POST /api/public/jobs/reports` a cada 5 min
-- [ ] Validação com GLPI real (API e SQL) no ambiente publicado
+- [ ] Validar com o GLPI real (banco e API) e o SMTP da empresa
+- [ ] Publicar atrás de HTTPS na rede interna
+- [ ] Login único com a conta Microsoft/Google da empresa (SSO)

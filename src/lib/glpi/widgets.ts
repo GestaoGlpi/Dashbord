@@ -75,6 +75,11 @@ export interface SqlWidget extends WidgetBase {
 export interface JsonWidget extends WidgetBase {
   kind: "json";
   chart: SqlChartType;
+  /** Fontes da biblioteca (Configurações → Fontes JSON). Várias = gráfico combinado. */
+  sourceIds?: string[];
+  /** Ao combinar fontes: posição da coluna numérica usada de cada fonte. */
+  valueIndex?: number;
+  /** URL avulsa (gráficos antigos); novos gráficos usam a biblioteca. */
   url: string;
   labelColumn?: string;
   valueColumns?: string[];

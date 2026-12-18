@@ -23,9 +23,15 @@ export interface Ticket {
   reopened?: boolean | null;
   /** Data de última modificação no GLPI (usada na atualização incremental). */
   updatedAt?: string | null;
+  /**
+   * Prazo de solução definido pelo SLA do GLPI (time_to_resolve, ISO). Quando
+   * presente, substitui a regra fixa de 24 h — o GLPI já considera calendário
+   * e horário comercial ao calcular esse prazo.
+   */
+  dueAt?: string | null;
 }
 
-export type DatasetSource = "sample" | "csv" | "glpi-api";
+export type DatasetSource = "sample" | "csv" | "glpi-api" | "glpi-sql";
 
 export interface Dataset {
   source: DatasetSource;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { loadApiConfig, syncFromGlpi } from "@/lib/glpi/sync";
+import { runSqlSyncFn } from "@/lib/glpi/sync.functions";
 import { writeDocument, recordActivity } from "@/lib/workspace";
 import type { Dataset } from "@/lib/glpi/types";
 
@@ -49,6 +50,12 @@ export function useDashboardRefresh(opts: {
           await writeDocument("dataset", next);
           await recordActivity("glpi_api_sync", next.label ?? null, { incremental: true, fetched });
           if (!silent) toast.success(`Sincronizado: ${fetched} chamado(s) novo(s)/alterado(s).`);
+        } else if (isAdmin && isShared && dataset.source === "glpi-sql") {
+          const r = await runSqlSyncFn({ data: { mode: "incremental" } });
+          if (!silent)
+            toast.success(
+              `Sincronizado com o banco do GLPI: ${r.fetched} chamado(s) novo(s)/alterado(s).`,
+            );
         } else if (!silent) {
           toast.success("Dados atualizados.");
         }

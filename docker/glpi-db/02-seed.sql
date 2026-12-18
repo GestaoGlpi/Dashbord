@@ -68,7 +68,9 @@ SELECT
   RAND(s.seq * 31) AS r_fr,
   RAND(s.seq * 37) AS r_title,
   RAND(s.seq * 41) AS r_tech,
-  RAND(s.seq * 43) AS r_close
+  RAND(s.seq * 43) AS r_close,
+  RAND(s.seq * 47) AS r_prio,
+  RAND(s.seq * 53) AS r_reopen
 FROM seq_1_to_3000 s;
 
 CREATE TEMPORARY TABLE tmp_t2 AS
@@ -82,7 +84,7 @@ WHERE t.opened <= NOW();
 
 INSERT INTO glpi_tickets
   (id, entities_id, name, date, solvedate, closedate, date_mod, date_creation, status, content,
-   urgency, impact, priority, type, itilcategories_id, takeintoaccount_delay_stat, solve_delay_stat, is_deleted)
+   urgency, impact, priority, type, itilcategories_id, time_to_resolve, takeintoaccount_delay_stat, solve_delay_stat, is_deleted)
 SELECT
   10000 + t.n,
   t.ent,
@@ -97,13 +99,17 @@ SELECT
   t.opened,
   IF(solved, IF(t.r_close > 0.4, 6, 5), 1 + FLOOR(t.r_close * 4)),
   'Chamado fictício gerado para testes.',
-  3, 3, 3, IF(t.r_ok > 0.7, 2, 1),
+  3, 3, prio, IF(t.r_ok > 0.7, 2, 1),
   t.cat,
+  -- prazo do SLA conforme a prioridade: alta 8 h, média 24 h, baixa 48 h
+  t.opened + INTERVAL CASE WHEN prio >= 4 THEN 8 WHEN prio = 3 THEN 24 ELSE 48 END HOUR,
   t.fr_sec,
   IF(solved, ROUND(t.sol_h * 3600), 0),
   IF(t.r_tech > 0.995, 1, 0)
 FROM (
-  SELECT x.*, (x.opened + INTERVAL ROUND(x.sol_h * 3600) SECOND <= NOW() AND x.r_ok > 0.04) AS solved
+  SELECT x.*,
+         (x.opened + INTERVAL ROUND(x.sol_h * 3600) SECOND <= NOW() AND x.r_ok > 0.04) AS solved,
+         CASE WHEN x.r_prio < 0.15 THEN 4 WHEN x.r_prio < 0.75 THEN 3 ELSE 2 END AS prio
   FROM tmp_t2 x
 ) t;
 
@@ -127,6 +133,18 @@ SELECT 10000 + n,
   2
 FROM tmp_t2
 WHERE r_tech > 0.03; -- ~3% sem técnico atribuído
+
+-- Soluções: ~7% dos solucionados tiveram uma solução recusada antes (reabertura)
+INSERT INTO glpi_itilsolutions (itemtype, items_id, content, date_creation, status)
+SELECT 'Ticket', t.id, 'Solução recusada pelo requerente (fictício).',
+       t.date + INTERVAL GREATEST(1, ROUND(TIMESTAMPDIFF(SECOND, t.date, t.solvedate) / 2)) SECOND, 4
+  FROM glpi_tickets t JOIN tmp_t2 x ON t.id = 10000 + x.n
+ WHERE t.status IN (5, 6) AND x.r_reopen < 0.07;
+
+INSERT INTO glpi_itilsolutions (itemtype, items_id, content, date_creation, status)
+SELECT 'Ticket', t.id, 'Solução aplicada (fictício).', t.solvedate, IF(t.status = 6, 3, 2)
+  FROM glpi_tickets t
+ WHERE t.status IN (5, 6);
 
 DROP TEMPORARY TABLE tmp_t2;
 DROP TEMPORARY TABLE tmp_t;

@@ -1,55 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { readJson, writeJson } from "../server/file-store.server";
-import { assertServerAccess } from "../server/guard.server";
+import { requireUser } from "../server/auth.server";
+import { isMailConfigured } from "../server/config.server";
+import { audit, getDb, readDoc } from "../server/db.server";
+import { processAlerts, sendReportNow } from "../server/jobs.server";
+import { sendMail } from "../server/mail.server";
+import { postWebhook } from "../server/webhook.server";
 import type { ReportRun, ReportSchedule } from "./schedule";
-import type { Ticket } from "./types";
 
-/** Hosts reconhecidos para webhooks de Slack e Microsoft Teams. */
-export function webhookKind(url: string): "slack" | "teams" | null {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return null;
-  }
-  if (u.protocol !== "https:") return null;
-  const h = u.hostname.toLowerCase();
-  if (h === "hooks.slack.com") return "slack";
-  if (
-    h.endsWith(".webhook.office.com") ||
-    h.endsWith(".logic.azure.com") ||
-    h.endsWith(".powerplatform.com") ||
-    h.endsWith(".powerautomate.com")
-  )
-    return "teams";
-  return null;
-}
-
-export async function postWebhook(url: string, title: string, text: string) {
-  const kind = webhookKind(url);
-  if (!kind)
-    throw new Error("Webhook não reconhecido: use uma URL HTTPS do Slack ou do Microsoft Teams.");
-  const body =
-    kind === "slack"
-      ? { text }
-      : {
-          "@type": "MessageCard",
-          "@context": "https://schema.org/extensions",
-          summary: title,
-          themeColor: "2D6A2E",
-          title,
-          text: text.replace(/\n/g, "<br>"),
-        };
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`O destino respondeu ${res.status}.`);
-  return kind;
-}
+export { webhookKind } from "./webhook";
 
 /** Envio manual de resumo a Slack/Teams (pelo servidor). */
 export const sendReportWebhook = createServerFn({ method: "POST" })
@@ -61,47 +20,119 @@ export const sendReportWebhook = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    assertServerAccess("admin");
+    const me = requireUser("admin");
     const kind = await postWebhook(data.url, data.title, data.text);
+    audit(me.id, me.label, "report_sent", data.title, { kind });
     return { ok: true as const, kind };
   });
 
-// ---------------------------------------------------------------------------
-// Fonte de dados do serviço de agendamento (fase sem banco)
-// ---------------------------------------------------------------------------
-
-export interface ReportSource {
-  schedules: ReportSchedule[];
-  tickets: Ticket[];
-  updatedAt: string;
-}
-
-export const REPORT_SOURCE_FILE = "report-source";
-export const REPORT_RUNS_FILE = "report-runs";
-
-/**
- * Publica no servidor os agendamentos e os chamados dos últimos 30 dias para
- * que o endereço de cron consiga gerar os relatórios sem o navegador aberto.
- */
-export const publishReportSource = createServerFn({ method: "POST" })
-  .validator((d: { schedules: ReportSchedule[]; tickets: Ticket[] }) => {
-    if (!d || !Array.isArray(d.schedules) || !Array.isArray(d.tickets))
-      throw new Error("Dados inválidos.");
-    return d;
-  })
+/** Envio manual de resumo por e-mail (pelo servidor, via SMTP). */
+export const sendReportEmail = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      to: z.array(z.string().email()).min(1).max(50),
+      title: z.string().max(200),
+      text: z.string().max(20_000),
+    }),
+  )
   .handler(async ({ data }) => {
-    assertServerAccess("admin");
-    const from = Date.now() - 31 * 86_400_000;
-    const tickets = data.tickets.filter((t) => new Date(t.openedAt).getTime() >= from);
-    await writeJson(REPORT_SOURCE_FILE, {
-      schedules: data.schedules,
-      tickets,
-      updatedAt: new Date().toISOString(),
+    const me = requireUser("admin");
+    await sendMail({ to: data.to, subject: data.title, text: data.text });
+    audit(me.id, me.label, "report_sent", data.title, {
+      kind: "email",
+      recipients: data.to.length,
     });
-    return { ok: true as const, tickets: tickets.length };
+    return { ok: true as const };
   });
 
-export const listReportRuns = createServerFn({ method: "GET" }).handler(async () => {
-  assertServerAccess("admin");
-  return (await readJson<ReportRun[]>(REPORT_RUNS_FILE)) ?? [];
+export const getMailStatus = createServerFn({ method: "GET" }).handler(async () => {
+  requireUser("viewer");
+  return { configured: isMailConfigured() };
 });
+
+export const listReportRuns = createServerFn({ method: "GET" }).handler(
+  async (): Promise<ReportRun[]> => {
+    requireUser("admin");
+    const rows = getDb()
+      .prepare("SELECT * FROM report_runs ORDER BY created_at DESC LIMIT 200")
+      .all() as {
+      id: string;
+      schedule_id: string;
+      schedule_name: string | null;
+      occurrence: string;
+      created_at: string;
+      recipients: string;
+      status: ReportRun["status"];
+      message: string | null;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      scheduleId: r.schedule_id,
+      scheduleName: r.schedule_name ?? "",
+      occurrence: r.occurrence,
+      createdAt: r.created_at,
+      recipients: JSON.parse(r.recipients) as string[],
+      status: r.status,
+      message: r.message ?? "",
+    }));
+  },
+);
+
+/** Envia agora um agendamento salvo (webhook e/ou e-mail). */
+export const sendScheduleNow = createServerFn({ method: "POST" })
+  .validator(z.object({ scheduleId: z.string().max(100) }))
+  .handler(async ({ data }) => {
+    const me = requireUser("admin");
+    const s = (readDoc<{ items: ReportSchedule[] }>("report_schedules")?.data?.items ?? []).find(
+      (x) => x.id === data.scheduleId,
+    );
+    if (!s) throw new Error("Agendamento não encontrado. Salve-o antes de enviar.");
+    const r = await sendReportNow(s);
+    audit(me.id, me.label, "report_sent", s.name, { manual: true, status: r.status });
+    return r;
+  });
+
+// ---------------------------------------------------------------------------
+// Alertas
+// ---------------------------------------------------------------------------
+
+export const listAlertEvents = createServerFn({ method: "GET" }).handler(async () => {
+  requireUser("admin");
+  return getDb()
+    .prepare(
+      "SELECT id, created_at AS createdAt, rule_id AS ruleId, rule_name AS ruleName, status, message FROM alert_events ORDER BY id DESC LIMIT 200",
+    )
+    .all() as {
+    id: number;
+    createdAt: string;
+    ruleId: string;
+    ruleName: string;
+    status: string;
+    message: string;
+  }[];
+});
+
+/** Testa uma regra salva agora (ignora o histórico de avisos já enviados). */
+export const testAlertRule = createServerFn({ method: "POST" })
+  .validator(z.object({ ruleId: z.string().max(100) }))
+  .handler(async ({ data }) => {
+    const me = requireUser("admin");
+    const res = await processAlerts(new Date(), data.ruleId, true);
+    audit(me.id, me.label, "alert_test", data.ruleId);
+    return (
+      res[0] ?? {
+        rule: "",
+        status: "skipped",
+        message: "Nenhum chamado atende à regra neste momento.",
+      }
+    );
+  });
+
+/** Zera o histórico de avisos de uma regra (os chamados voltam a ser avisados). */
+export const resetAlertState = createServerFn({ method: "POST" })
+  .validator(z.object({ ruleId: z.string().max(100) }))
+  .handler(async ({ data }) => {
+    requireUser("admin");
+    getDb().prepare("DELETE FROM alert_state WHERE rule_id = ?").run(data.ruleId);
+    return { ok: true as const };
+  });

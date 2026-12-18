@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { importTicketsFromCsv, parseCsv, toCsv } from "../csv";
 import { executiveSummaryRows } from "../executive-export";
 import { glpiTicketUrl, paginate } from "../operations";
-import { mapGlpiRow } from "../glpi-api.functions";
+import { mapGlpiRow } from "../glpi-mapping";
 
 describe("link GLPI", () => {
   it("aceita HTTP/HTTPS e usa o ID", () => {
@@ -93,5 +93,62 @@ describe("Excel executivo", () => {
       periodLabel: "dez/26",
     });
     expect(rows.find((r) => r[0] === "Reabertura")?.[1]).toMatch(/Indisponível/);
+  });
+});
+
+import { mapSqlRow } from "../glpi-mapping";
+
+describe("mapeamento do banco do GLPI", () => {
+  const row = {
+    id: 501,
+    name: "Sem rede",
+    date: "2026-11-10 08:00:00",
+    solvedate: "2026-11-10 12:30:00",
+    date_mod: "2026-11-10 12:30:00",
+    status: 6,
+    takeintoaccount_delay_stat: 1200,
+    time_to_resolve: "2026-11-10 12:00:00",
+    team: "Sistemas",
+    technician: "Ana Ribeiro",
+    category: "Rede",
+    client: "Hotel Sol",
+    requester: "RH",
+    refused_solutions: 1,
+    solutions: 2,
+  };
+  it("converte linha, reabertura e prazo do SLA", () => {
+    const t = mapSqlRow(row)!;
+    expect(t).toMatchObject({
+      id: 501,
+      status: "Solucionado",
+      solutionHours: 4.5,
+      firstResponseMin: 20,
+      reopened: true,
+      team: "Sistemas",
+    });
+    expect(t.openedAt).toBe("2026-11-10T11:00:00.000Z");
+    expect(t.dueAt).toBe("2026-11-10T15:00:00.000Z");
+  });
+  it("sem SLA do GLPI e sem técnico", () => {
+    const t = mapSqlRow(
+      {
+        ...row,
+        status: 2,
+        solvedate: null,
+        time_to_resolve: null,
+        technician: "",
+        refused_solutions: 0,
+        solutions: 0,
+      },
+      "-03:00",
+      false,
+    )!;
+    expect(t).toMatchObject({
+      status: "Em aberto",
+      solutionHours: null,
+      technician: "Não atribuído",
+      reopened: false,
+      dueAt: null,
+    });
   });
 });

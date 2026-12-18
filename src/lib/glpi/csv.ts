@@ -59,7 +59,9 @@ const normalize = (h: string) =>
 
 /** Aliases de colunas em português e inglês. */
 export const COLUMN_ALIASES: Record<
-  keyof Omit<Ticket, "status" | "solutionHours" | "reopened" | "updatedAt"> | "solvedAt" | "status",
+  | keyof Omit<Ticket, "status" | "solutionHours" | "reopened" | "updatedAt" | "dueAt">
+  | "solvedAt"
+  | "status",
   string[]
 > = {
   id: ["id", "numero", "n", "chamado", "ticket", "ticket id", "numero do chamado"],

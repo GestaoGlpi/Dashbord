@@ -23,7 +23,11 @@ import {
 } from "@/lib/glpi/sync";
 import type { Dataset } from "@/lib/glpi/types";
 import { recordActivity } from "@/lib/workspace";
+import { AlertsSection } from "./AlertsSection";
+import { BackupSection } from "./BackupSection";
 import { DbConnectionSection } from "./DbConnectionSection";
+import { JsonSourcesSection } from "./JsonSourcesSection";
+import { SqlSyncSection } from "./SqlSyncSection";
 import { RefreshSettings } from "./RefreshSettings";
 import { ScheduleSection } from "./ScheduleSection";
 import { SectionTitle, useDashboard } from "./shared";
@@ -31,6 +35,7 @@ import { SectionTitle, useDashboard } from "./shared";
 const SOURCE_LABELS: Record<Dataset["source"], string> = {
   sample: "Dados de exemplo (fictícios)",
   csv: "Importação CSV",
+  "glpi-sql": "Banco do GLPI",
   "glpi-api": "API REST GLPI",
 };
 
@@ -40,8 +45,32 @@ export function SettingsTab() {
     <div className="space-y-6">
       <SectionTitle
         title="Configurações"
-        description="Fontes de dados, conexões com o GLPI, atualização e agendamentos."
+        description="Fontes de dados, conexões com o GLPI, atualização, relatórios, alertas e backup."
       />
+      <nav className="no-print flex flex-wrap gap-1.5">
+        {[
+          ["sec-sql", "Conexão SQL"],
+          ["sec-banco", "Indicadores do banco"],
+          ["sec-outras", "CSV e API"],
+          ["sec-json", "Fontes JSON"],
+          ["sec-atualizacao", "Atualização"],
+          ["sec-relatorios", "Relatórios"],
+          ["sec-alertas", "Alertas"],
+          ["sec-backup", "Backup"],
+        ].map(([id, label]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+            className="rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground transition hover:border-brand/50 hover:bg-brand-soft hover:text-brand"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
       <Card>
         <CardHeader>
           <CardTitle>Fonte atual das métricas automáticas</CardTitle>
@@ -69,13 +98,31 @@ export function SettingsTab() {
           </CardContent>
         )}
       </Card>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div id="sec-sql" className="scroll-mt-40">
+        <DbConnectionSection />
+      </div>
+      <div className="scroll-mt-40">
+        <SqlSyncSection />
+      </div>
+      <div id="sec-outras" className="grid scroll-mt-40 gap-6 xl:grid-cols-2">
         <CsvImportSection />
         <GlpiApiSection />
       </div>
-      <DbConnectionSection />
-      <RefreshSettings />
-      <ScheduleSection />
+      <div className="scroll-mt-40">
+        <JsonSourcesSection />
+      </div>
+      <div id="sec-atualizacao" className="scroll-mt-40">
+        <RefreshSettings />
+      </div>
+      <div id="sec-relatorios" className="scroll-mt-40">
+        <ScheduleSection />
+      </div>
+      <div className="scroll-mt-40">
+        <AlertsSection />
+      </div>
+      <div className="scroll-mt-40">
+        <BackupSection />
+      </div>
     </div>
   );
 }

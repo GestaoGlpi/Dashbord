@@ -4,6 +4,7 @@ import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Sparkline } from "@/components/ui/sparkline";
 import type { CurrentUser } from "@/lib/access";
 import type { GroupBy } from "@/lib/glpi/widgets";
+import type { DashboardParams } from "@/lib/glpi/sql-params";
 import type { DashboardFilters, Dataset, Ticket } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,8 @@ export interface DashboardContextValue {
   glpiBaseUrl: string;
   tvMode: boolean;
   options: { teams: string[]; categories: string[]; clients: string[]; technicians: string[] };
+  /** Variáveis de filtro para SQL/JSON ({inicio}, {fim}, {equipe}, {cliente}). */
+  params: DashboardParams;
   crossFilters: CrossFilter[];
   addCrossFilter: (f: CrossFilter) => void;
   removeCrossFilter: (index: number) => void;

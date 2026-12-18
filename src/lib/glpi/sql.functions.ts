@@ -1,32 +1,19 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { readJson, writeJson } from "../server/file-store.server";
-import { assertServerAccess } from "../server/guard.server";
+import { requireUser } from "../server/auth.server";
+import { audit, readSetting, writeSetting } from "../server/db.server";
 import {
-  SQL_CONNECT_TIMEOUT_MS,
-  SQL_MAX_ROWS,
-  SQL_QUERY_TIMEOUT_MS,
-  validateReadOnlySql,
-} from "./sql-guard";
+  connectGlpi,
+  GLPI_DB_SETTING,
+  runReadOnly,
+  type GlpiDbConfig,
+  type SqlResult,
+} from "../server/glpi-sql.server";
+import { findAccessibleWidget } from "../server/widgets.server";
+import { bindParams } from "./sql-params";
+import { SQL_QUERY_TIMEOUT_MS } from "./sql-guard";
 
-/**
- * Conexão SQL direta (MySQL/MariaDB) ao banco GLPI, somente leitura.
- * Integração separada da sincronização da lista de chamados.
- *
- * Fase atual: configuração guardada em arquivo privado do servidor (.data/glpi-db.json).
- * Com o banco integrado, migrar para a tabela privada de configuração.
- */
-
-interface DbConfig {
-  host: string;
-  port: number;
-  database: string;
-  username: string;
-  password: string;
-  updatedAt: string;
-}
-
-const CONFIG_FILE = "glpi-db";
+export type { SqlCell, SqlResult } from "../server/glpi-sql.server";
 
 const configInput = z.object({
   host: z.string().trim().min(1, "Informe o host.").max(255),
@@ -37,32 +24,20 @@ const configInput = z.object({
   password: z.string().max(200).optional().default(""),
 });
 
-async function connect(cfg: Omit<DbConfig, "updatedAt">) {
-  const mysql = await import("mysql2/promise");
-  return mysql.createConnection({
-    host: cfg.host,
-    port: cfg.port,
-    database: cfg.database,
-    user: cfg.username,
-    password: cfg.password,
-    connectTimeout: SQL_CONNECT_TIMEOUT_MS,
-    multipleStatements: false,
-    dateStrings: true,
-    supportBigNumbers: true,
-    bigNumberStrings: false,
-  });
-}
-
-async function loadConfig(): Promise<DbConfig> {
-  const cfg = await readJson<DbConfig>(CONFIG_FILE);
-  if (!cfg) throw new Error("Conexão SQL não configurada.");
-  return cfg;
-}
+const paramsInput = z
+  .object({
+    inicio: z.string().max(30).nullable(),
+    fim: z.string().max(30).nullable(),
+    equipe: z.string().max(200).nullable(),
+    cliente: z.string().max(200).nullable(),
+  })
+  .partial()
+  .optional();
 
 /** Lê a configuração para a tela — a senha nunca é retornada. */
 export const getSqlConfig = createServerFn({ method: "GET" }).handler(async () => {
-  assertServerAccess("admin");
-  const cfg = await readJson<DbConfig>(CONFIG_FILE);
+  requireUser("admin");
+  const cfg = readSetting<GlpiDbConfig>(GLPI_DB_SETTING);
   if (!cfg) return { configured: false as const };
   return {
     configured: true as const,
@@ -78,15 +53,16 @@ export const getSqlConfig = createServerFn({ method: "GET" }).handler(async () =
 export const saveSqlConfig = createServerFn({ method: "POST" })
   .validator(configInput)
   .handler(async ({ data }) => {
-    assertServerAccess("admin");
-    const current = await readJson<DbConfig>(CONFIG_FILE);
+    const me = requireUser("admin");
+    const current = readSetting<GlpiDbConfig>(GLPI_DB_SETTING);
     const password = data.password || current?.password;
     if (!password) throw new Error("Informe a senha.");
-    await writeJson(CONFIG_FILE, {
+    writeSetting(GLPI_DB_SETTING, {
       ...data,
       password,
       updatedAt: new Date().toISOString(),
-    } satisfies DbConfig);
+    } satisfies GlpiDbConfig);
+    audit(me.id, me.label, "sql_config_updated", data.host);
     return { ok: true as const };
   });
 
@@ -94,12 +70,11 @@ export const saveSqlConfig = createServerFn({ method: "POST" })
 export const testSqlConnection = createServerFn({ method: "POST" })
   .validator(configInput.nullable())
   .handler(async ({ data }) => {
-    assertServerAccess("admin");
-    const saved = await readJson<DbConfig>(CONFIG_FILE);
-    const cfg = data
-      ? { ...data, password: data.password || saved?.password || "" }
-      : await loadConfig();
-    const conn = await connect(cfg);
+    requireUser("admin");
+    const saved = readSetting<GlpiDbConfig>(GLPI_DB_SETTING);
+    const cfg = data ? { ...data, password: data.password || saved?.password || "" } : saved;
+    if (!cfg) throw new Error("Conexão SQL não configurada.");
+    const conn = await connectGlpi(cfg);
     try {
       const [rows] = await conn.query({
         sql: "SELECT COUNT(*) AS total FROM glpi_tickets",
@@ -111,77 +86,24 @@ export const testSqlConnection = createServerFn({ method: "POST" })
     }
   });
 
-export type SqlCell = string | number | boolean | null;
-
-export interface SqlResult {
-  columns: string[];
-  rows: Record<string, SqlCell>[];
-  /** true quando o resultado foi cortado em SQL_MAX_ROWS. */
-  truncated: boolean;
-  totalRows: number;
-  elapsedMs: number;
-}
-
-/**
- * Executa uma consulta de leitura. Uma única consulta, iniciando com SELECT/WITH,
- * em transação READ ONLY, com timeout de 30 s e retorno de até 1.000 linhas.
- * O limite é aplicado ao resultado retornado — não é um LIMIT acrescentado à SQL.
- */
+/** Prévia de SQL livre — somente administradores. */
 export const runReadOnlySql = createServerFn({ method: "POST" })
-  .validator(z.object({ sql: z.string().max(20_000) }))
+  .validator(z.object({ sql: z.string().max(20_000), params: paramsInput }))
   .handler(async ({ data }): Promise<SqlResult> => {
-    // Com o banco integrado: visualizadores executam apenas a SQL salva no gráfico.
-    assertServerAccess("viewer");
-    const guard = validateReadOnlySql(data.sql);
-    if (!guard.ok) throw new Error(guard.error);
-    const cfg = await loadConfig();
-    const conn = await connect(cfg);
-    const started = Date.now();
-    try {
-      await conn.query("SET SESSION TRANSACTION READ ONLY");
-      await conn.query("START TRANSACTION READ ONLY");
-      const [rows, fields] = await conn.query({
-        sql: guard.sql,
-        timeout: SQL_QUERY_TIMEOUT_MS,
-        rowsAsArray: false,
-      });
-      await conn.query("ROLLBACK");
-      const list = Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
-      const columns = Array.isArray(fields)
-        ? fields.map((f: any) => String(f.name))
-        : Object.keys(list[0] ?? {});
-      const safe = list.slice(0, SQL_MAX_ROWS).map((r) => {
-        const o: Record<string, SqlCell> = {};
-        for (const c of columns) {
-          const v = (r as any)[c];
-          o[c] =
-            v == null
-              ? null
-              : typeof v === "bigint"
-                ? Number(v)
-                : Buffer.isBuffer(v)
-                  ? v.toString("utf8")
-                  : typeof v === "number" || typeof v === "boolean" || typeof v === "string"
-                    ? v
-                    : v instanceof Date
-                      ? v.toISOString()
-                      : JSON.stringify(v);
-        }
-        return o;
-      });
-      return {
-        columns,
-        rows: safe,
-        truncated: list.length > SQL_MAX_ROWS,
-        totalRows: list.length,
-        elapsedMs: Date.now() - started,
-      };
-    } catch (e: any) {
-      await conn.query("ROLLBACK").catch(() => undefined);
-      if (e?.code === "PROTOCOL_SEQUENCE_TIMEOUT")
-        throw new Error("Tempo limite de 30 s excedido.", { cause: e });
-      throw new Error(e?.sqlMessage ?? e?.message ?? "Falha ao executar a consulta.", { cause: e });
-    } finally {
-      await conn.end().catch(() => undefined);
-    }
+    requireUser("admin");
+    const bound = bindParams(data.sql, data.params ?? {});
+    return runReadOnly(bound.sql, bound.values);
+  });
+
+/** Executa a SQL salva de um gráfico (qualquer usuário com acesso ao painel). */
+export const runWidgetSql = createServerFn({ method: "POST" })
+  .validator(
+    z.object({ panelId: z.string().max(100), widgetId: z.string().max(100), params: paramsInput }),
+  )
+  .handler(async ({ data }): Promise<SqlResult> => {
+    const me = requireUser("viewer");
+    const widget = findAccessibleWidget(me, data.panelId, data.widgetId);
+    if (widget.kind !== "sql") throw new Error("Este gráfico não é uma consulta SQL.");
+    const bound = bindParams(widget.sql, data.params ?? {});
+    return runReadOnly(bound.sql, bound.values);
   });

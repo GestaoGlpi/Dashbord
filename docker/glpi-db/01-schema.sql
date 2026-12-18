@@ -50,6 +50,7 @@ CREATE TABLE glpi_tickets (
   priority INT NOT NULL DEFAULT 3,
   type INT NOT NULL DEFAULT 1,
   itilcategories_id INT UNSIGNED NOT NULL DEFAULT 0,
+  time_to_resolve DATETIME NULL,
   takeintoaccount_delay_stat INT NOT NULL DEFAULT 0,
   solve_delay_stat INT NOT NULL DEFAULT 0,
   close_delay_stat INT NOT NULL DEFAULT 0,
@@ -77,4 +78,15 @@ CREATE TABLE glpi_tickets_users (
   type INT NOT NULL DEFAULT 1,
   KEY tickets_id (tickets_id),
   KEY users_id (users_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Soluções. status: 1 Nenhum, 2 Aguardando aprovação, 3 Aceita, 4 Recusada (reabertura)
+CREATE TABLE glpi_itilsolutions (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  itemtype VARCHAR(100) NOT NULL,
+  items_id INT UNSIGNED NOT NULL,
+  content TEXT,
+  date_creation DATETIME,
+  status INT NOT NULL DEFAULT 1,
+  KEY item (itemtype, items_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

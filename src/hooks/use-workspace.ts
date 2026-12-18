@@ -1,25 +1,20 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { onKvChange } from "@/lib/backend/kv";
 import { deleteDocument, readDocument, writeDocument, type DocumentKey } from "@/lib/workspace";
 import { generateSampleDataset } from "@/lib/glpi/sample";
 import type { Dataset } from "@/lib/glpi/types";
 
 export const docQueryKey = (key: DocumentKey) => ["workspace", key] as const;
 
-/** Lê um documento compartilhado; reflete alterações feitas em outras abas. */
+/** Lê um documento compartilhado do servidor; recarrega ao voltar à aba e a cada 2 minutos. */
 export function useWorkspaceDoc<T>(key: DocumentKey, enabled = true) {
-  const qc = useQueryClient();
-  useEffect(() => {
-    return onKvChange((k) => {
-      if (k === `doc:${key}`) void qc.invalidateQueries({ queryKey: docQueryKey(key) });
-    });
-  }, [key, qc]);
   return useQuery({
     queryKey: docQueryKey(key),
     queryFn: async () => (await readDocument<T>(key)) ?? null,
     enabled,
     staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: key === "dataset" ? 120_000 : false,
   });
 }
 

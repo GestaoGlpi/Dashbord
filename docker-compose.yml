@@ -1,9 +1,10 @@
 # ===========================================================================
-# Ambiente de TESTE local: painel + banco GLPI fictício.
+# Painel GLPI PontesTur — ambiente local com banco GLPI fictício.
 #   docker compose up -d --build
-#   Painel:  http://localhost:3080   (outra porta: set APP_PORT=4000 antes do comando)
-#   Adminer: http://localhost:8080  (opcional, para olhar o banco fictício)
-# Não use estas senhas nem ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS em produção.
+#   Painel:   http://localhost:3080   (outra porta: set APP_PORT=4000 antes do comando)
+#   E-mails:  http://localhost:8025   (Mailpit: caixa de entrada de teste)
+#   Adminer:  http://localhost:8080   (opcional: docker compose --profile ferramentas up -d)
+# Senhas deste arquivo são de TESTE. Em produção, troque-as e use o SMTP real.
 # ===========================================================================
 name: pontestur-glpi
 
@@ -14,17 +15,29 @@ services:
       # 3080 para não conflitar com serviços comuns na 3000 (ex.: Metabase, Grafana)
       - "127.0.0.1:${APP_PORT:-3080}:3000"
     environment:
-      # Fase sem banco da aplicação: libera as funções de servidor (apenas para teste local)
-      ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS: "true"
-      CRON_SECRET: "segredo-de-teste-local"
       DATA_DIR: /data
+      # Endereço usado nos links dos e-mails (confirmação de conta, redefinição de senha)
+      APP_URL: "http://localhost:${APP_PORT:-3080}"
+      # Somente e-mails destes domínios podem criar conta e entrar (separe por vírgula)
+      ALLOWED_EMAIL_DOMAINS: "pontestur.com.br"
+      # Papel de novas contas do domínio: viewer (visualizador) ou none (aguardar liberação)
+      NEW_USERS_ROLE: "viewer"
+      # Credencial do serviço de agendamento
+      CRON_SECRET: "segredo-de-teste-local"
+      # E-mail: aqui aponta para o Mailpit (teste). Em produção, use o SMTP da empresa.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: "Painel GLPI PontesTur <painel@pontestur.com.br>"
       # Faz o servidor respeitar HTTPS_PROXY, se a sua rede exigir proxy para sair à internet
       NODE_USE_ENV_PROXY: "1"
+      NODE_OPTIONS: "--disable-warning=ExperimentalWarning"
     volumes:
       - app-data:/data
     depends_on:
       glpi-db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     restart: unless-stopped
 
   glpi-db:
@@ -48,7 +61,14 @@ services:
       start_period: 180s
     restart: unless-stopped
 
-  # Chama o endereço de agendamento de relatórios a cada 5 minutos
+  # Caixa de e-mail de teste: todos os e-mails enviados pelo painel aparecem em http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
+  # A cada 5 minutos: sincronização automática com o GLPI, relatórios agendados e alertas
   cron:
     image: curlimages/curl:8.11.1
     entrypoint: ["/bin/sh", "-c"]
@@ -56,7 +76,7 @@ services:
       - |
         while true; do
           sleep 300
-          curl -s -X POST -H "Authorization: Bearer segredo-de-teste-local" http://app:3000/api/public/jobs/reports; echo
+          curl -s -X POST -H "Authorization: Bearer segredo-de-teste-local" http://app:3000/api/public/jobs/run; echo
         done
     depends_on:
       - app

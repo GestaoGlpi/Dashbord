@@ -1,0 +1,169 @@
+import { DEFAULT_FIRST_RESPONSE_MIN } from "./csv";
+import type { Ticket } from "./types";
+
+/** Conversão de chamados do GLPI (API REST e banco) para o modelo comum. */
+
+// Campos da busca de Ticket no GLPI
+export const F = {
+  name: 1,
+  id: 2,
+  requester: 4,
+  technician: 5,
+  category: 7,
+  group: 8,
+  status: 12,
+  openedAt: 15,
+  solvedAt: 17,
+  modifiedAt: 19,
+  entity: 80,
+  takeIntoAccountDelay: 150,
+} as const;
+
+const first = (v: unknown): string => {
+  if (Array.isArray(v)) return first(v[0]);
+  if (v == null) return "";
+  return String(v)
+    .split("$#$")[0]
+    .replace(/<[^>]*>/g, "")
+    .trim();
+};
+
+const lastSegment = (v: string) => v.split(" > ").pop()!.trim();
+
+/** Datas do GLPI ("YYYY-MM-DD HH:MM:SS") interpretadas no horário de Brasília. */
+function glpiDate(v: unknown): Date | null {
+  const s = first(v);
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/);
+  if (!m) return null;
+  const d = new Date(`${m[1]}T${m[2].length === 5 ? m[2] + ":00" : m[2]}-03:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function mapGlpiRow(row: Record<string, unknown>): Ticket | null {
+  const opened = glpiDate(row[F.openedAt]);
+  const id = Number(first(row[F.id]));
+  if (!opened || !Number.isFinite(id)) return null;
+  const statusCode = Number(first(row[F.status]));
+  const solvedAt = glpiDate(row[F.solvedAt]);
+  const solved = (statusCode === 5 || statusCode === 6) && !!solvedAt;
+  const delaySec = Number(first(row[F.takeIntoAccountDelay]));
+  const entity = first(row[F.entity]);
+  return {
+    id,
+    title: first(row[F.name]) || "Chamado",
+    openedAt: opened.toISOString(),
+    // valor de substituição quando o tempo retornado não é positivo
+    firstResponseMin:
+      delaySec > 0 ? Math.round((delaySec / 60) * 10) / 10 : DEFAULT_FIRST_RESPONSE_MIN,
+    solutionHours: solved
+      ? Math.max(0, Math.round(((solvedAt!.getTime() - opened.getTime()) / 3_600_000) * 100) / 100)
+      : null,
+    status: solved ? "Solucionado" : "Em aberto",
+    team: lastSegment(first(row[F.group])) || "Sistemas",
+    technician: first(row[F.technician]) || "Não atribuído",
+    category: lastSegment(first(row[F.category])) || "Sem categoria",
+    client: lastSegment(entity) || "Sem cliente",
+    requester: first(row[F.requester]) || null,
+    // O mapeamento atual da API não carrega o histórico de reabertura.
+    reopened: null,
+    updatedAt: glpiDate(row[F.modifiedAt])?.toISOString() ?? null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Banco do GLPI (SQL direto)
+// ---------------------------------------------------------------------------
+
+/** Linha devolvida por GLPI_TICKETS_SQL. */
+export interface GlpiSqlRow {
+  id: number | string;
+  name: string | null;
+  date: string | null;
+  solvedate: string | null;
+  date_mod: string | null;
+  status: number | string;
+  takeintoaccount_delay_stat: number | string | null;
+  time_to_resolve: string | null;
+  team: string | null;
+  technician: string | null;
+  category: string | null;
+  client: string | null;
+  requester: string | null;
+  refused_solutions: number | string | null;
+  solutions: number | string | null;
+}
+
+/**
+ * Consulta de chamados para as métricas automáticas (GLPI 9.5/10).
+ * - equipe: grupo atribuído (glpi_groups_tickets.type = 2)
+ * - técnico: usuário atribuído (glpi_tickets_users.type = 2)
+ * - requerente: usuário requerente (type = 1)
+ * - reabertura: solução recusada (glpi_itilsolutions.status = 4) ou mais de uma solução
+ * - prazo do SLA: glpi_tickets.time_to_resolve
+ * Parâmetros: [desde (date), desde_mod (date_mod), ultimo_id, limite]
+ */
+export const GLPI_TICKETS_SQL = `
+SELECT t.id, t.name, t.date, t.solvedate, t.date_mod, t.status,
+       t.takeintoaccount_delay_stat, t.time_to_resolve,
+       (SELECT g.name FROM glpi_groups_tickets gt JOIN glpi_groups g ON g.id = gt.groups_id
+         WHERE gt.tickets_id = t.id AND gt.type = 2 ORDER BY gt.id LIMIT 1) AS team,
+       (SELECT TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.realname, ''))) FROM glpi_tickets_users tu
+          JOIN glpi_users u ON u.id = tu.users_id
+         WHERE tu.tickets_id = t.id AND tu.type = 2 ORDER BY tu.id LIMIT 1) AS technician,
+       c.name AS category,
+       e.name AS client,
+       (SELECT TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.realname, ''))) FROM glpi_tickets_users tu
+          JOIN glpi_users u ON u.id = tu.users_id
+         WHERE tu.tickets_id = t.id AND tu.type = 1 ORDER BY tu.id LIMIT 1) AS requester,
+       (SELECT COUNT(*) FROM glpi_itilsolutions s WHERE s.itemtype = 'Ticket' AND s.items_id = t.id AND s.status = 4) AS refused_solutions,
+       (SELECT COUNT(*) FROM glpi_itilsolutions s WHERE s.itemtype = 'Ticket' AND s.items_id = t.id) AS solutions
+  FROM glpi_tickets t
+  LEFT JOIN glpi_itilcategories c ON c.id = t.itilcategories_id
+  LEFT JOIN glpi_entities e ON e.id = t.entities_id
+ WHERE t.is_deleted = 0 AND t.date >= ? AND t.date_mod >= ? AND t.id > ?
+ ORDER BY t.id
+ LIMIT ?`;
+
+/** Datas do banco ("AAAA-MM-DD HH:MM:SS") no fuso do servidor do GLPI. */
+function dbDate(v: string | null, offset: string): Date | null {
+  if (!v || v.startsWith("0000")) return null;
+  const m = v.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+  if (!m) return null;
+  const d = new Date(`${m[1]}T${m[2]}${offset}`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * @param offset fuso do banco do GLPI (padrão Brasília, "-03:00")
+ * @param useGlpiSla usa time_to_resolve como prazo do SLA
+ */
+export function mapSqlRow(r: GlpiSqlRow, offset = "-03:00", useGlpiSla = true): Ticket | null {
+  const opened = dbDate(r.date, offset);
+  const id = Number(r.id);
+  if (!opened || !Number.isFinite(id)) return null;
+  const status = Number(r.status);
+  const solvedAt = dbDate(r.solvedate, offset);
+  const solved = (status === 5 || status === 6) && !!solvedAt;
+  const delay = Number(r.takeintoaccount_delay_stat ?? 0);
+  const due = useGlpiSla ? dbDate(r.time_to_resolve, offset) : null;
+  const refused = Number(r.refused_solutions ?? 0);
+  const solutions = Number(r.solutions ?? 0);
+  return {
+    id,
+    title: r.name?.trim() || "Chamado",
+    openedAt: opened.toISOString(),
+    firstResponseMin: delay > 0 ? Math.round((delay / 60) * 10) / 10 : DEFAULT_FIRST_RESPONSE_MIN,
+    solutionHours: solved
+      ? Math.max(0, Math.round(((solvedAt!.getTime() - opened.getTime()) / 3_600_000) * 100) / 100)
+      : null,
+    status: solved ? "Solucionado" : "Em aberto",
+    team: r.team?.trim() || "Sem equipe",
+    technician: r.technician?.trim() || "Não atribuído",
+    category: r.category?.trim() || "Sem categoria",
+    client: r.client?.trim() || "Sem cliente",
+    requester: r.requester?.trim() || null,
+    reopened: refused > 0 || solutions > 1,
+    updatedAt: dbDate(r.date_mod, offset)?.toISOString() ?? null,
+    dueAt: due?.toISOString() ?? null,
+  };
+}

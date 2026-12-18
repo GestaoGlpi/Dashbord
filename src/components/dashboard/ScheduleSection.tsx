@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CalendarClock, Plus, RefreshCw, Send, Trash2, UploadCloud } from "lucide-react";
+import { CalendarClock, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,13 +16,12 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import { fmtDateTime } from "@/lib/glpi/metrics";
 import {
+  getMailStatus,
   listReportRuns,
-  publishReportSource,
-  sendReportWebhook,
+  sendScheduleNow,
   webhookKind,
 } from "@/lib/glpi/report.functions";
 import {
-  buildScheduledSummary,
   FREQUENCY_LABELS,
   lastOccurrence,
   newSchedule,
@@ -30,8 +29,6 @@ import {
   type Frequency,
   type ReportSchedule,
 } from "@/lib/glpi/schedule";
-import { recordActivity } from "@/lib/workspace";
-import { useDashboard } from "./shared";
 
 const RUN_STATUS: Record<
   string,
@@ -46,12 +43,12 @@ const RUN_STATUS: Record<
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 export function ScheduleSection() {
-  const { allTickets, dataset } = useDashboard();
   const doc = useWorkspaceDoc<{ items: ReportSchedule[] }>("report_schedules");
   const save = useSaveDoc<{ items: ReportSchedule[] }>("report_schedules");
-  const publish = useServerFn(publishReportSource);
-  const sendNow = useServerFn(sendReportWebhook);
+  const sendNow = useServerFn(sendScheduleNow);
   const getRuns = useServerFn(listReportRuns);
+  const getMail = useServerFn(getMailStatus);
+  const mail = useQuery({ queryKey: ["mail-status"], queryFn: () => getMail() });
   const runs = useQuery({ queryKey: ["report-runs"], queryFn: () => getRuns(), retry: false });
   const items = doc.data?.data?.items ?? [];
   const [editing, setEditing] = React.useState<ReportSchedule | null>(null);
@@ -66,13 +63,6 @@ export function ScheduleSection() {
 
   const persist = async (next: ReportSchedule[]) => {
     await save.mutateAsync({ items: next });
-    try {
-      await publish({ data: { schedules: next, tickets: allTickets } });
-    } catch (e: any) {
-      toast.warning(
-        `Agendamentos salvos, mas não publicados para o serviço de agendamento: ${e?.message ?? e}`,
-      );
-    }
   };
 
   const submit = async () => {
@@ -104,16 +94,13 @@ export function ScheduleSection() {
   };
 
   const testSend = async (s: ReportSchedule) => {
-    if (!s.webhookUrl)
-      return toast.info(
-        "Este agendamento não possui webhook. O envio por e-mail ainda não está disponível.",
-      );
     setBusy(s.id);
     try {
-      const summary = buildScheduledSummary(allTickets, new Date(dataset.referenceDate), s.name);
-      await sendNow({ data: { url: s.webhookUrl, title: s.name, text: summary.text } });
-      await recordActivity("report_sent", s.name, { manual: true });
-      toast.success("Resumo enviado ao webhook.");
+      const r = await sendNow({ data: { scheduleId: s.id } });
+      if (r.status === "success") toast.success(r.message);
+      else if (r.status === "partial") toast.warning(r.message);
+      else toast.error(r.message);
+      await runs.refetch();
     } catch (e: any) {
       toast.error(`Falha: ${e?.message ?? e}`);
     } finally {
@@ -134,37 +121,21 @@ export function ScheduleSection() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <Notice variant="warning" title="Antes de usar">
-          O serviço externo de agendamento deve chamar <code>POST /api/public/jobs/reports</code>{" "}
-          com <code>Authorization: Bearer CRON_SECRET</code> (recomendado: a cada 5 minutos). O
-          envio automático por e-mail ainda não está completo — será registrado como não enviado
-          porque o domínio de envio não está configurado. Atenção: o “dentro do SLA” do relatório
-          usa todos os chamados do período como denominador, diferente do KPI principal (somente
-          solucionados).
+        <Notice
+          variant={mail.data?.configured ? "info" : "warning"}
+          title={mail.data?.configured ? "Envio por e-mail ativo" : "E-mail não configurado"}
+        >
+          {mail.data?.configured
+            ? "Os relatórios são enviados por e-mail (SMTP do servidor) e/ou webhook. "
+            : "Configure SMTP_HOST e as demais variáveis SMTP no servidor para enviar por e-mail; até lá, use webhook. "}
+          O serviço de agendamento chama <code>POST /api/public/jobs/run</code> a cada 5 minutos (já
+          incluído no Docker). Atenção: o “dentro do SLA” do relatório usa todos os chamados do
+          período como denominador, diferente do KPI principal (somente solucionados).
         </Notice>
 
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => edit(newSchedule())}>
             <Plus /> Novo agendamento
-          </Button>
-          <Button
-            variant="outline"
-            disabled={!items.length || busy === "publish"}
-            onClick={async () => {
-              setBusy("publish");
-              try {
-                const r = await publish({ data: { schedules: items, tickets: allTickets } });
-                toast.success(
-                  `Dados publicados para o agendamento (${r.tickets} chamados dos últimos 30 dias).`,
-                );
-              } catch (e: any) {
-                toast.error(e?.message);
-              } finally {
-                setBusy(null);
-              }
-            }}
-          >
-            <UploadCloud /> Publicar dados atuais
           </Button>
         </div>
 
@@ -306,7 +277,7 @@ export function ScheduleSection() {
                       variant="ghost"
                       onClick={() => testSend(s)}
                       disabled={busy === s.id}
-                      title="Enviar agora ao webhook"
+                      title="Enviar agora"
                     >
                       {busy === s.id ? <Spinner /> : <Send />}
                     </Button>

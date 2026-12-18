@@ -150,8 +150,8 @@ export function DbConnectionSection() {
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Fase atual sem banco da aplicação: a configuração fica em arquivo privado no servidor (
-          <code>.data/glpi-db.json</code>) e a senha nunca é devolvida à tela.
+          A configuração fica guardada no banco da aplicação, no servidor, e a senha nunca é
+          devolvida à tela.
         </p>
       </CardContent>
     </Card>

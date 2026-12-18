@@ -1,33 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { BarChart3, CheckCircle2, GitCompare, MailCheck, ShieldCheck, Tv } from "lucide-react";
 import { toast } from "sonner";
 import { BrandMark } from "@/components/dashboard/Brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Notice, Spinner } from "@/components/ui/misc";
+import { Segmented, Spinner } from "@/components/ui/misc";
 import {
+  emailInDomains,
   emailSchema,
+  fetchAuthConfig,
   firstError,
   getCurrentUser,
   requestPasswordRecovery,
+  resendVerification,
   signIn,
   signInSchema,
   signUp,
   signUpSchema,
 } from "@/lib/access";
-import { BarChart3, CheckCircle2, GitCompare, ShieldCheck, Tv } from "lucide-react";
-import { Segmented } from "@/components/ui/misc";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
   beforeLoad: async () => {
-    if (await getCurrentUser()) throw redirect({ to: "/dashboard" });
+    if (await getCurrentUser(true)) throw redirect({ to: "/dashboard" });
   },
   component: AuthPage,
 });
 
-type Mode = "signin" | "signup" | "recover";
+type Mode = "signin" | "signup" | "recover" | "verify";
 
 function AuthPage() {
   const navigate = useNavigate();
@@ -37,6 +39,24 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [domains, setDomains] = useState<string[]>([]);
+  const [mailConfigured, setMailConfigured] = useState(true);
+
+  useEffect(() => {
+    fetchAuthConfig()
+      .then((c) => {
+        setDomains(c.allowedDomains);
+        setMailConfigured(c.mailConfigured);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const domainText = domains.map((d) => `@${d}`).join(" ou ");
+  const wrongDomain =
+    !!email.includes("@") &&
+    domains.length > 0 &&
+    !emailInDomains(email, domains) &&
+    mode !== "recover";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -49,30 +69,84 @@ function AuthPage() {
           : emailSchema.safeParse(email);
     const msg = firstError(check);
     if (msg) return setError(msg);
+    if (wrongDomain) return setError(`Acesso restrito a e-mails ${domainText}.`);
     setBusy(true);
     try {
       if (mode === "signup") {
-        const u = await signUp({ name, email, password });
-        toast.success(
-          u.role
-            ? "Conta criada."
-            : "Conta criada. Aguarde a liberação de acesso por um administrador.",
-        );
-        await navigate({ to: "/dashboard" });
+        const r = await signUp({ name, email, password });
+        if (r.status === "verify") {
+          setMode("verify");
+          setPassword("");
+        } else {
+          toast.success("Conta criada.");
+          await navigate({ to: "/dashboard" });
+        }
       } else if (mode === "signin") {
-        await signIn({ email, password });
-        await navigate({ to: "/dashboard" });
-      } else {
-        const found = await requestPasswordRecovery(email);
-        if (found) await navigate({ to: "/reset-password" });
+        const r = await signIn({ email, password });
+        if (r.status === "verify") setMode("verify");
+        else await navigate({ to: "/dashboard" });
+      } else if (mode === "recover") {
+        const r = await requestPasswordRecovery(email);
+        if (r.mail)
+          toast.success(
+            "Se o e-mail estiver cadastrado, você receberá um link para definir uma nova senha.",
+          );
         else
-          toast.info("Se o e-mail estiver cadastrado, você receberá as instruções de recuperação.");
+          setError(
+            "O envio de e-mail não está configurado. Peça a um administrador o link de redefinição (tela Usuários).",
+          );
       }
     } catch (err: any) {
       setError(err?.message ?? "Não foi possível concluir.");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (mode === "verify") {
+    return (
+      <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+        <BrandHero />
+        <div className="flex items-center justify-center p-6">
+          <div className="w-full max-w-md space-y-6 text-center animate-slide-up">
+            <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-brand-soft text-brand">
+              <MailCheck className="h-8 w-8" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-semibold">Confirme seu e-mail</h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Enviamos um link de confirmação para <b className="text-foreground">{email}</b>.
+                Abra o link para ativar sua conta. Ele vale por 48 horas.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="w-full"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await resendVerification(email);
+                  toast.success("Link reenviado.");
+                } catch (e: any) {
+                  toast.error(e?.message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Reenviar link
+            </Button>
+            <button
+              className="text-sm text-brand hover:underline"
+              onClick={() => setMode("signin")}
+            >
+              Voltar para entrar
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -93,8 +167,10 @@ function AuthPage() {
               {mode === "signin"
                 ? "Entre para acompanhar os indicadores do suporte."
                 : mode === "signup"
-                  ? "Leva menos de um minuto."
-                  : "Informe o e-mail da sua conta para definir uma nova senha."}
+                  ? `Use seu e-mail corporativo${domainText ? ` (${domainText})` : ""}.`
+                  : mailConfigured
+                    ? "Informe o e-mail da sua conta; enviaremos um link para definir uma nova senha."
+                    : "Informe o e-mail da sua conta."}
             </p>
           </div>
           {mode !== "recover" && (
@@ -126,19 +202,23 @@ function AuthPage() {
               </div>
             )}
             <div className="space-y-1.5">
-              <Label htmlFor="email">E-mail</Label>
+              <Label htmlFor="email">E-mail corporativo</Label>
               <Input
                 id="email"
                 className="h-11"
                 type="email"
                 autoComplete="email"
-                placeholder="voce@pontestur.com.br"
+                placeholder={domains[0] ? `nome.sobrenome@${domains[0]}` : "voce@empresa.com.br"}
                 value={email}
                 maxLength={254}
                 onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={wrongDomain}
               />
+              {wrongDomain && (
+                <p className="text-xs text-danger">Apenas e-mails {domainText} têm acesso.</p>
+              )}
             </div>
-            {mode !== "recover" && (
+            {(mode === "signin" || mode === "signup") && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="password">Senha</Label>
@@ -174,7 +254,7 @@ function AuthPage() {
             )}
             <Button type="submit" size="lg" className="w-full" disabled={busy}>
               {busy && <Spinner />}
-              {mode === "signin" ? "Entrar" : mode === "signup" ? "Criar conta" : "Continuar"}
+              {mode === "signin" ? "Entrar" : mode === "signup" ? "Criar conta" : "Enviar link"}
             </Button>
             {mode === "recover" && (
               <button
@@ -186,10 +266,10 @@ function AuthPage() {
               </button>
             )}
           </form>
-          <Notice variant="warning" title="Modo local (sem banco de dados)">
-            As contas ficam salvas apenas neste navegador. A primeira conta criada torna-se
-            administradora; as demais aguardam liberação.
-          </Notice>
+          <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <ShieldCheck className="h-3.5 w-3.5 text-brand" /> Acesso restrito a colaboradores
+            {domainText ? ` (${domainText})` : ""}.
+          </p>
         </div>
       </div>
     </div>
@@ -240,8 +320,8 @@ function BrandHero() {
     },
     {
       icon: <CheckCircle2 />,
-      title: "SLA de 24 horas",
-      text: "Acompanhe solução, resposta e reaberturas.",
+      title: "SLA do GLPI",
+      text: "Prazos, reaberturas e alertas automáticos.",
     },
     {
       icon: <GitCompare />,

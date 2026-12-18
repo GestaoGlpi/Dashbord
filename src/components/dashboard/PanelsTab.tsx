@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowDown,
@@ -56,7 +57,12 @@ import { Select } from "@/components/ui/select";
 import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import { fmtDateTime } from "@/lib/glpi/metrics";
 import { looksLikeSql } from "@/lib/glpi/query";
-import { sendReportWebhook, webhookKind } from "@/lib/glpi/report.functions";
+import {
+  getMailStatus,
+  sendReportEmail,
+  sendReportWebhook,
+  webhookKind,
+} from "@/lib/glpi/report.functions";
 import {
   aggregate,
   formatMetric,
@@ -280,6 +286,7 @@ export function PanelsTab() {
             <div className="print-grid stagger grid grid-cols-1 gap-4 lg:grid-cols-6">
               {panel.widgets.map((w, i) => (
                 <WidgetCard
+                  panelId={panel.id}
                   key={w.id}
                   widget={w}
                   canEdit={canEdit}
@@ -394,6 +401,7 @@ export function PanelsTab() {
           <DialogBody>
             {maximized && (
               <WidgetBody
+                panelId={panel?.id ?? ""}
                 widget={maximized}
                 height={Math.round(typeof window !== "undefined" ? window.innerHeight * 0.65 : 600)}
               />
@@ -418,6 +426,7 @@ const CHART_ICONS: Record<MetricChartType, React.ReactNode> = {
 };
 
 function WidgetCard({
+  panelId,
   widget,
   canEdit,
   isFirst,
@@ -434,6 +443,7 @@ function WidgetCard({
   onRemove,
   onMaximize,
 }: {
+  panelId: string;
   widget: Widget;
   canEdit: boolean;
   isFirst: boolean;
@@ -588,16 +598,25 @@ function WidgetCard({
         </div>
       </div>
       <div className="px-5 pb-5 pt-2">
-        <WidgetBody widget={widget} height={widget.height} />
+        <WidgetBody panelId={panelId} widget={widget} height={widget.height} />
       </div>
     </div>
   );
 }
 
-function WidgetBody({ widget, height }: { widget: Widget; height: number }) {
+function WidgetBody({
+  panelId,
+  widget,
+  height,
+}: {
+  panelId: string;
+  widget: Widget;
+  height: number;
+}) {
   if (widget.kind === "metric") return <MetricWidgetView widget={widget} height={height} />;
-  if (widget.kind === "json") return <JsonWidgetView widget={widget} height={height} />;
-  return <SqlWidgetView widget={widget} height={height} />;
+  if (widget.kind === "json")
+    return <JsonWidgetView panelId={panelId} widget={widget} height={height} />;
+  return <SqlWidgetView panelId={panelId} widget={widget} height={height} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -748,7 +767,8 @@ function WidgetEditorDialog({
 
   const save = async () => {
     if (!w.title.trim()) return toast.error("Informe o título.");
-    if (w.kind === "json" && !w.url.trim()) return toast.error("Informe a URL do JSON.");
+    if (w.kind === "json" && !w.sourceIds?.length && !w.url.trim())
+      return toast.error("Selecione ao menos uma fonte JSON.");
     setBusy(true);
     try {
       await onSave({ ...w, title: w.title.trim() } as Widget);
@@ -1014,6 +1034,10 @@ function SendReportDialog({
 }) {
   const { tickets, referenceDate, periodLabel, isAdmin } = useDashboard();
   const send = useServerFn(sendReportWebhook);
+  const sendEmail = useServerFn(sendReportEmail);
+  const getMail = useServerFn(getMailStatus);
+  const mail = useQuery({ queryKey: ["mail-status"], queryFn: () => getMail(), enabled: open });
+  const mailOn = !!mail.data?.configured && isAdmin;
   const [target, setTarget] = React.useState<"slack" | "teams" | "email">("slack");
   const [dest, setDest] = React.useState<Destinations>(loadDestinations);
   const [busy, setBusy] = React.useState(false);
@@ -1029,6 +1053,24 @@ function SendReportDialog({
   };
 
   const submit = async () => {
+    if (target === "email" && mailOn) {
+      const to = dest.email
+        .split(/[,;\s]+/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+      if (!to.length) return toast.error("Informe ao menos um destinatário.");
+      setBusy(true);
+      try {
+        await sendEmail({ data: { to, title, text } });
+        toast.success("Resumo enviado por e-mail.");
+        onOpenChange(false);
+      } catch (e: any) {
+        toast.error(`Falha no envio: ${e?.message ?? e}`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (target === "email") {
       const href = `mailto:${encodeURIComponent(dest.email)}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
       window.location.href = href;
@@ -1079,7 +1121,11 @@ function SendReportDialog({
           {target === "email" ? (
             <Field
               label="Destinatários"
-              hint="Abre o seu programa de e-mail com assunto e corpo preenchidos; o envio não é automático."
+              hint={
+                mailOn
+                  ? "Enviado pelo servidor (SMTP). Separe vários e-mails por vírgula."
+                  : "Abre o seu programa de e-mail com assunto e corpo preenchidos; o envio não é automático."
+              }
             >
               <Input
                 value={dest.email}
@@ -1116,7 +1162,8 @@ function SendReportDialog({
             Cancelar
           </Button>
           <Button onClick={submit} disabled={busy || (target !== "email" && !isAdmin)}>
-            {busy ? <Spinner /> : <Send />} {target === "email" ? "Abrir e-mail" : "Enviar"}
+            {busy ? <Spinner /> : <Send />}{" "}
+            {target === "email" && !mailOn ? "Abrir e-mail" : "Enviar"}
           </Button>
         </DialogFooter>
       </DialogContent>

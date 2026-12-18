@@ -78,6 +78,7 @@ import {
 import { EXPORT_HEADER, exportRows } from "@/lib/glpi/operations";
 import { ALL, EMPTY_FILTERS, type DashboardFilters } from "@/lib/glpi/types";
 import { GROUP_BY_LABELS, groupKey } from "@/lib/glpi/widgets";
+import { paramsFromFilters } from "@/lib/glpi/sql-params";
 import { recordActivity } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
@@ -130,6 +131,7 @@ const SOURCE_LABEL = {
   sample: "Dados de exemplo",
   csv: "Importação CSV",
   "glpi-api": "API GLPI",
+  "glpi-sql": "Banco GLPI",
 } as const;
 const TV_REFRESH_SECONDS = 300;
 const SIDEBAR_KEY = "pontestur.sidebar";
@@ -445,6 +447,7 @@ function Dashboard() {
     glpiBaseUrl: refreshCfg.glpiBaseUrl,
     tvMode,
     options,
+    params: paramsFromFilters(filters, months),
     crossFilters,
     addCrossFilter: (f) => {
       setCrossFilters((cur) => [...cur.filter((x) => x.field !== f.field), f]);

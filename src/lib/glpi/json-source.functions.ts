@@ -1,68 +1,107 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { assertServerAccess } from "../server/guard.server";
-import {
-  JSON_MAX_BYTES,
-  normalizeJsonPayload,
-  validateJsonUrl,
-  type JsonTable,
-} from "./json-source";
+import { requireUser } from "../server/auth.server";
+import { readDoc } from "../server/db.server";
+import { fetchJsonTable } from "../server/json-fetch.server";
+import { findAccessibleWidget } from "../server/widgets.server";
+import { combineTables, type JsonSourceEntry, type JsonTable } from "./json-source";
+import { bindUrlParams } from "./sql-params";
 
 export interface JsonSourceResult extends JsonTable {
   totalRows: number;
   truncated: boolean;
   elapsedMs: number;
+  /** Origem (protocolo + host) da primeira fonte — base para links de chamados. */
+  origin: string | null;
 }
 
-/**
- * Busca uma fonte JSON externa (ex.: PowerDash) pelo servidor da aplicação,
- * evitando bloqueios de CORS no navegador. Somente GET, até 5 MB, 20 s.
- */
-export const fetchJsonSource = createServerFn({ method: "POST" })
-  .validator(z.object({ url: z.string().max(4000) }))
-  .handler(async ({ data }): Promise<JsonSourceResult> => {
-    // Com o banco integrado: visualizadores buscam apenas URLs salvas em gráficos acessíveis.
-    assertServerAccess("viewer");
-    const v = validateJsonUrl(data.url);
-    if (!v.ok) throw new Error(v.error);
-    const started = Date.now();
-    let res: Response;
-    try {
-      res = await fetch(v.url, {
-        headers: { Accept: "application/json" },
-        redirect: "follow",
-        signal: AbortSignal.timeout(20_000),
-      });
-    } catch (e: any) {
-      const msg =
-        e?.name === "TimeoutError"
-          ? "Tempo esgotado ao buscar o JSON (20 s)."
-          : `Não foi possível acessar ${v.url.host}.`;
-      throw new Error(msg, { cause: e });
-    }
-    if (!res.ok) throw new Error(`A fonte respondeu ${res.status} ${res.statusText}.`);
-    const len = Number(res.headers.get("content-length") ?? 0);
-    if (len > JSON_MAX_BYTES) throw new Error("Resposta maior que 5 MB.");
-    const text = await res.text();
-    if (text.length > JSON_MAX_BYTES) throw new Error("Resposta maior que 5 MB.");
-    let payload: unknown;
-    try {
-      payload = JSON.parse(text);
-    } catch (e) {
-      throw new Error("A resposta não é um JSON válido (verifique se o token ainda é válido).", {
-        cause: e,
-      });
-    }
-    const table = normalizeJsonPayload(payload);
-    const total = Array.isArray((payload as any)?.data)
-      ? (payload as any).data.length
-      : Array.isArray(payload)
-        ? payload.length
-        : table.rows.length;
+const paramsInput = z
+  .object({
+    inicio: z.string().max(30).nullable(),
+    fim: z.string().max(30).nullable(),
+    equipe: z.string().max(200).nullable(),
+    cliente: z.string().max(200).nullable(),
+  })
+  .partial()
+  .optional();
+
+type Params = z.infer<typeof paramsInput>;
+
+function librarySources(): JsonSourceEntry[] {
+  return readDoc<{ items: JsonSourceEntry[] }>("json_sources")?.data?.items ?? [];
+}
+
+async function load(
+  spec: { sourceIds?: string[]; url?: string; valueIndex?: number },
+  params: Params,
+): Promise<JsonSourceResult> {
+  const started = Date.now();
+  const lib = librarySources();
+  const entries: { name: string; url: string }[] = (spec.sourceIds ?? [])
+    .map((id) => lib.find((s) => s.id === id))
+    .filter((s): s is JsonSourceEntry => !!s)
+    .map((s) => ({ name: s.name, url: s.url }));
+  if (!entries.length && spec.url) entries.push({ name: "", url: spec.url });
+  if (!entries.length)
+    throw new Error("Nenhuma fonte JSON selecionada (ou a fonte foi removida da biblioteca).");
+  const tables = await Promise.all(
+    entries.map(async (e) => ({
+      name: e.name,
+      table: await fetchJsonTable(bindUrlParams(e.url, params ?? {})),
+    })),
+  );
+  let origin: string | null = null;
+  try {
+    origin = new URL(entries[0].url).origin;
+  } catch {
+    /* ignorado */
+  }
+  if (tables.length === 1) {
+    const t = tables[0].table;
     return {
-      ...table,
-      totalRows: total,
-      truncated: total > table.rows.length,
+      ...t,
+      name: t.name ?? (tables[0].name || null),
+      truncated: t.totalRows > t.rows.length,
       elapsedMs: Date.now() - started,
+      origin,
     };
+  }
+  const combined = combineTables(
+    tables.map((t) => ({ name: t.name || t.table.name || "Fonte", table: t.table })),
+    spec.valueIndex ?? 0,
+  );
+  return {
+    ...combined,
+    totalRows: combined.rows.length,
+    truncated: false,
+    elapsedMs: Date.now() - started,
+    origin,
+  };
+}
+
+/** Prévia no editor — somente administradores (podem informar URL livre). */
+export const previewJsonFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      url: z.string().max(4000).optional(),
+      sourceIds: z.array(z.string().max(100)).max(20).optional(),
+      valueIndex: z.number().int().min(0).max(50).optional(),
+      params: paramsInput,
+    }),
+  )
+  .handler(async ({ data }) => {
+    requireUser("admin");
+    return load(data, data.params);
+  });
+
+/** Dados de um gráfico JSON salvo (qualquer usuário com acesso ao painel; o token fica no servidor). */
+export const runJsonWidgetFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({ panelId: z.string().max(100), widgetId: z.string().max(100), params: paramsInput }),
+  )
+  .handler(async ({ data }) => {
+    const me = requireUser("viewer");
+    const w = findAccessibleWidget(me, data.panelId, data.widgetId);
+    if (w.kind !== "json") throw new Error("Este gráfico não é uma fonte JSON.");
+    return load({ sourceIds: w.sourceIds, url: w.url, valueIndex: w.valueIndex }, data.params);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstError, resetSchema, signUpSchema } from "./access";
+import { firstError, resetSchema, signUpSchema } from "./auth-schema";
 
 describe("validação de usuários", () => {
   it("cadastro válido", () =>

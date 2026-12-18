@@ -136,3 +136,61 @@ export function maskUrl(input: string): string {
     return input;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Biblioteca de fontes e combinação
+// ---------------------------------------------------------------------------
+
+export interface JsonSourceEntry {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** Colunas numéricas (em ordem) de uma tabela. */
+export function numericColumns(t: JsonTable): string[] {
+  return t.columns.filter(
+    (c) =>
+      t.rows.some((r) => r[c] != null && r[c] !== "") &&
+      t.rows.every((r) => r[c] == null || r[c] === "" || toNumber(r[c]) != null),
+  );
+}
+
+/**
+ * Combina fontes de mesmo formato (ex.: um JSON do PowerDash por técnico):
+ * usa a primeira coluna não numérica como rótulo e a N-ésima coluna numérica
+ * de cada fonte como série (nome da série = nome da fonte).
+ */
+export function combineTables(
+  sources: { name: string; table: JsonTable }[],
+  valueIndex = 0,
+): JsonTable {
+  const labelOf = (t: JsonTable) =>
+    t.columns.find((c) => !numericColumns(t).includes(c)) ?? t.columns[0];
+  const first = sources[0]?.table;
+  const labelCol = first ? labelOf(first) : "rótulo";
+  const order: string[] = [];
+  const byLabel = new Map<string, Record<string, JsonCell>>();
+  const seriesNames: string[] = [];
+  for (const { name, table } of sources) {
+    let series = name || "Fonte";
+    while (seriesNames.includes(series)) series += " ";
+    seriesNames.push(series);
+    const lc = labelOf(table);
+    const vc = numericColumns(table)[valueIndex];
+    for (const r of table.rows) {
+      const label = String(r[lc] ?? "");
+      if (!byLabel.has(label)) {
+        byLabel.set(label, { [labelCol]: label });
+        order.push(label);
+      }
+      byLabel.get(label)![series] = vc ? toNumber(r[vc]) : null;
+    }
+  }
+  return {
+    name: sources.map((s) => s.name).join(" × "),
+    comment: null,
+    columns: [labelCol, ...seriesNames],
+    rows: order.map((l) => byLabel.get(l)!),
+  };
+}

@@ -102,3 +102,21 @@ describe("períodos", () => {
     });
   });
 });
+
+describe("SLA do GLPI (prazo)", () => {
+  const due = { ...base, openedAt: "2026-11-10T10:00:00.000Z", dueAt: "2026-11-10T18:00:00.000Z" };
+  it("solucionado depois do prazo é atrasado mesmo abaixo de 24 h", () => {
+    expect(isLate({ ...due, solutionHours: 9 }, REF)).toBe(true);
+    expect(isLate({ ...due, solutionHours: 7 }, REF)).toBe(false);
+  });
+  it("aberto com prazo vencido", () => {
+    const open = { ...due, status: "Em aberto" as const, solutionHours: null };
+    expect(isLate(open, "2026-11-10T17:00:00.000Z")).toBe(false);
+    expect(isLate(open, "2026-11-10T19:00:00.000Z")).toBe(true);
+  });
+  it("prazo longo: 30 h sem atraso", () => {
+    expect(isLate({ ...base, dueAt: "2026-11-12T10:00:00.000Z", solutionHours: 30 }, REF)).toBe(
+      false,
+    );
+  });
+});
