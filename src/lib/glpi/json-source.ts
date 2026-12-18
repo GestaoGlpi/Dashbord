@@ -38,6 +38,18 @@ export function normalizeJsonPayload(payload: unknown): JsonTable {
     list = o.data ?? o.rows ?? o.items ?? o.results;
   }
   if (!Array.isArray(list)) {
+    // Avisos devolvidos pela fonte (ex.: PowerDash: {"Warning":"JSON não encontrado"})
+    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+      const o = payload as Record<string, unknown>;
+      const msg = [o.Warning, o.warning, o.error, o.Error, o.message, o.erro].find(
+        (v) => typeof v === "string" && v.trim(),
+      );
+      if (msg) {
+        throw new Error(
+          `A fonte respondeu: “${String(msg).trim()}”. Verifique no PowerDash se o gráfico está publicado como JSON e copie o link (com o token) novamente.`,
+        );
+      }
+    }
     throw new Error('Formato não reconhecido: esperava uma lista de linhas (ex.: campo "data").');
   }
   const columns: string[] = [];

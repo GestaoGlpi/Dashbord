@@ -139,3 +139,13 @@ describe("combinação de fontes", () => {
     ).toEqual({ semana: "S1", Ana: 5, Bruno: 3 });
   });
 });
+
+describe("avisos da fonte", () => {
+  it("mostra o aviso do PowerDash em vez de 'formato não reconhecido'", () => {
+    expect(() => normalizeJsonPayload({ Warning: "JSON não encontrado" })).toThrow(
+      /A fonte respondeu: “JSON não encontrado”/,
+    );
+    expect(() => normalizeJsonPayload({ error: "Token inválido" })).toThrow(/Token inválido/);
+    expect(() => normalizeJsonPayload({ outra: 1 })).toThrow(/Formato não reconhecido/);
+  });
+});
