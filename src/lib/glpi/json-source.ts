@@ -109,13 +109,22 @@ export function detectTicketColumns(table: {
   rows: Record<string, unknown>[];
 }): string[] {
   return table.columns.filter((c) => {
-    if (!TICKET_NAME.test(c)) return false;
-    if (MEASURE_NAME.test(c) && !/^tickets?_|ids?$/i.test(c)) return false;
     const values = table.rows.map((r) => r[c]).filter((v) => v != null && v !== "");
+    if (!values.length) return false;
+    const empty = /^(nenhum|nenhuma|-|—|n\/a|sem chamados?)$/i;
     const withIds = values.filter((v) => parseTicketIds(v).length > 0);
-    // números inteiros simples só contam se o nome for explícito (ex.: "id", "ticket_id")
-    const hasList = withIds.some((v) => typeof v === "string");
-    return withIds.length > 0 && (hasList || /ticket|chamado|^id$|_id$/i.test(c));
+    const others = values.filter(
+      (v) => !parseTicketIds(v).length && !(typeof v === "string" && empty.test(v.trim())),
+    );
+    if (!withIds.length || others.length) return false;
+    // listas como "30201, 30217" (ou "#30201") são números de chamado, qualquer que seja o nome da coluna
+    const hasList = withIds.some(
+      (v) => typeof v === "string" && (/[,;]/.test(v) || v.trim().startsWith("#")),
+    );
+    if (hasList) return true;
+    // números isolados: só pelo nome (evita confundir contagens com chamados)
+    if (MEASURE_NAME.test(c) && !/^tickets?_|ids?$/i.test(c)) return false;
+    return TICKET_NAME.test(c);
   });
 }
 
@@ -160,7 +169,10 @@ export interface JsonSourceEntry {
 }
 
 /** Colunas numéricas (em ordem) de uma tabela. */
-export function numericColumns(t: JsonTable): string[] {
+export function numericColumns(t: {
+  columns: string[];
+  rows: Record<string, JsonCell>[];
+}): string[] {
   return t.columns.filter(
     (c) =>
       t.rows.some((r) => r[c] != null && r[c] !== "") &&
@@ -205,4 +217,156 @@ export function combineTables(
     columns: [labelCol, ...seriesNames],
     rows: order.map((l) => byLabel.get(l)!),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Filtros do painel aplicados a tabelas (JSON)
+// ---------------------------------------------------------------------------
+
+const fold = (v: unknown) =>
+  String(v ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+const TEAM_COL = /(equipe|grupo|team|group|setor)/i;
+const CLIENT_COL = /(cliente|entidade|client|entity|empresa|unidade)/i;
+const PERIOD_COL =
+  /(semana|data|dia|mes|mês|periodo|período|date|week|month|abertura|competencia)/i;
+
+const MONTHS: Record<string, number> = {
+  jan: 1,
+  fev: 2,
+  mar: 3,
+  abr: 4,
+  mai: 5,
+  jun: 6,
+  jul: 7,
+  ago: 8,
+  set: 9,
+  out: 10,
+  nov: 11,
+  dez: 12,
+};
+const pad = (n: number) => String(n).padStart(2, "0");
+const lastDay = (y: number, m: number) => new Date(y, m, 0).getDate();
+
+/** Interpreta datas/períodos em texto como intervalo AAAA-MM-DD (inclusive). */
+export function parsePeriodCell(v: unknown): { start: string; end: string } | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  const br = Array.from(s.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/g)).map((m) => {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    return `${y}-${pad(Number(m[2]))}-${pad(Number(m[1]))}`;
+  });
+  if (br.length) return { start: br[0], end: br[br.length - 1] };
+  const iso = Array.from(s.matchAll(/(\d{4})-(\d{2})-(\d{2})/g)).map(
+    (m) => `${m[1]}-${m[2]}-${m[3]}`,
+  );
+  if (iso.length) return { start: iso[0], end: iso[iso.length - 1] };
+  const ym = s.match(/^(\d{4})-(\d{2})$/);
+  const my = s.match(/^(\d{1,2})\/(\d{4})$/);
+  if (ym || my) {
+    const y = Number(ym ? ym[1] : my![2]);
+    const m = Number(ym ? ym[2] : my![1]);
+    return { start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-${pad(lastDay(y, m))}` };
+  }
+  const mon = fold(s).match(/^([a-z]{3})[a-z]*[/ -]+(\d{2,4})$/);
+  if (mon && MONTHS[mon[1]]) {
+    const y = mon[2].length === 2 ? 2000 + Number(mon[2]) : Number(mon[2]);
+    const m = MONTHS[mon[1]];
+    return { start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-${pad(lastDay(y, m))}` };
+  }
+  return null;
+}
+
+export interface TableFilter {
+  /** AAAA-MM-DD */
+  start?: string | null;
+  end?: string | null;
+  team?: string | null;
+  client?: string | null;
+}
+
+export interface FilterOutcome<T> {
+  table: T;
+  /** Filtros aplicados (com a coluna usada). */
+  applied: string[];
+  /** Filtros ativos no painel que esta fonte não permite aplicar. */
+  ignored: string[];
+}
+
+/**
+ * Recorta as linhas pelos filtros do painel quando a tabela tem colunas
+ * reconhecíveis de período (data/semana/mês), equipe ou cliente.
+ */
+export function filterTable<T extends { columns: string[]; rows: Record<string, JsonCell>[] }>(
+  table: T,
+  f: TableFilter,
+): FilterOutcome<T> {
+  const applied: string[] = [];
+  const ignored: string[] = [];
+  let rows = table.rows;
+  const periodCol = table.columns.find(
+    (c) => PERIOD_COL.test(c) && rows.some((r) => parsePeriodCell(r[c])),
+  );
+  const hasPeriod =
+    !!(f.start || f.end) && !(f.start?.startsWith("1900") && f.end?.startsWith("2999"));
+  if (hasPeriod) {
+    if (periodCol) {
+      const s = (f.start ?? "0000-01-01").slice(0, 10);
+      const e = (f.end ?? "9999-12-31").slice(0, 10);
+      rows = rows.filter((r) => {
+        const p = parsePeriodCell(r[periodCol]);
+        return !p || (p.end >= s && p.start <= e);
+      });
+      applied.push(`período (${periodCol})`);
+    } else ignored.push("período");
+  }
+  for (const [value, re, label] of [
+    [f.team, TEAM_COL, "equipe"],
+    [f.client, CLIENT_COL, "cliente"],
+  ] as const) {
+    if (!value) continue;
+    const col = table.columns.find((c) => re.test(c) && !numericColumns(table).includes(c));
+    if (!col) {
+      ignored.push(label);
+      continue;
+    }
+    const want = fold(value);
+    rows = rows.filter(
+      (r) =>
+        fold(r[col]) === want ||
+        fold(r[col])
+          .split(/\s*[,;/]\s*/)
+          .includes(want),
+    );
+    applied.push(`${label} (${col})`);
+  }
+  return { table: { ...table, rows }, applied, ignored };
+}
+
+export type KpiMode = "sum" | "avg" | "first" | "last";
+
+export const KPI_MODE_LABELS: Record<KpiMode, string> = {
+  sum: "Soma das linhas",
+  avg: "Média das linhas",
+  first: "Primeira linha",
+  last: "Última linha",
+};
+
+/** Valor de um indicador a partir de uma coluna da tabela. */
+export function kpiValue(
+  rows: Record<string, JsonCell>[],
+  column: string,
+  mode: KpiMode,
+): number | null {
+  const nums = rows.map((r) => toNumber(r[column]));
+  const valid = nums.filter((n): n is number => n != null);
+  if (!valid.length) return null;
+  if (mode === "first") return nums.find((n) => n != null) ?? null;
+  if (mode === "last") return [...nums].reverse().find((n) => n != null) ?? null;
+  const sum = valid.reduce((a, b) => a + b, 0);
+  return mode === "avg" ? sum / valid.length : sum;
 }

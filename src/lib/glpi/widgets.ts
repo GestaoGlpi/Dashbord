@@ -20,7 +20,7 @@ export type GroupBy =
   "none" | "month" | "client" | "category" | "team" | "technician" | "status" | "requester";
 
 export type MetricChartType = "bar" | "barh" | "line" | "area" | "donut" | "table" | "kpi";
-export type SqlChartType = "table" | "bar" | "line" | "pie";
+export type SqlChartType = "table" | "bar" | "line" | "pie" | "kpi";
 
 export type WidgetWidth = "sm" | "md" | "lg" | "full";
 
@@ -61,7 +61,15 @@ export interface MetricWidget extends WidgetBase {
   filters: VisualFilters;
 }
 
-export interface SqlWidget extends WidgetBase {
+/** Opções comuns a SQL e JSON. */
+interface TabularOptions {
+  /** Colunas com números de chamado (vazio = detecção automática). */
+  ticketColumns?: string[];
+  /** Indicadores: como resumir cada coluna (padrão: soma). */
+  kpiMode?: "sum" | "avg" | "first" | "last";
+}
+
+export interface SqlWidget extends WidgetBase, TabularOptions {
   kind: "sql";
   chart: SqlChartType;
   sql: string;
@@ -72,7 +80,9 @@ export interface SqlWidget extends WidgetBase {
 }
 
 /** Fonte JSON externa (ex.: PowerDash do GLPI), buscada pelo servidor da aplicação. */
-export interface JsonWidget extends WidgetBase {
+export interface JsonWidget extends WidgetBase, TabularOptions {
+  /** Recortar as linhas pelos filtros do painel (período, equipe, cliente). Padrão: sim. */
+  applyFilters?: boolean;
   kind: "json";
   chart: SqlChartType;
   /** Fontes da biblioteca (Configurações → Fontes JSON). Várias = gráfico combinado. */
@@ -169,6 +179,7 @@ export const SQL_CHART_LABELS: Record<SqlChartType, string> = {
   bar: "Barras",
   line: "Linhas",
   pie: "Pizza/rosca",
+  kpi: "Indicadores (quadrados)",
 };
 
 export const WIDTH_LABELS: Record<WidgetWidth, string> = {

@@ -149,3 +149,61 @@ describe("avisos da fonte", () => {
     expect(() => normalizeJsonPayload({ outra: 1 })).toThrow(/Formato não reconhecido/);
   });
 });
+
+import { filterTable, kpiValue, parsePeriodCell } from "../json-source";
+
+describe("filtros do painel em tabelas JSON", () => {
+  const t = normalizeJsonPayload({
+    data: [
+      {
+        semana: "14/12/2026 a 20/12/2026",
+        equipe: "Sistemas",
+        atendidos: 10,
+        chamados_pendentes_ana: "30201, 30217",
+      },
+      {
+        semana: "07/12/2026 a 13/12/2026",
+        equipe: "Infraestrutura",
+        atendidos: 5,
+        chamados_pendentes_ana: "Nenhum",
+      },
+      {
+        semana: "23/11/2026 a 29/11/2026",
+        equipe: "Sistemas",
+        atendidos: 7,
+        chamados_pendentes_ana: "29001",
+      },
+    ],
+  });
+  it("interpreta períodos em texto", () => {
+    expect(parsePeriodCell("14/12/2026 a 20/12/2026")).toEqual({
+      start: "2026-12-14",
+      end: "2026-12-20",
+    });
+    expect(parsePeriodCell("nov/26")).toEqual({ start: "2026-11-01", end: "2026-11-30" });
+    expect(parsePeriodCell("2026-02")).toEqual({ start: "2026-02-01", end: "2026-02-28" });
+    expect(parsePeriodCell("Sistemas")).toBeNull();
+  });
+  it("recorta por período e equipe", () => {
+    const r = filterTable(t, {
+      start: "2026-12-01 00:00:00",
+      end: "2026-12-31 23:59:59",
+      team: "infraestrutura",
+    });
+    expect(r.table.rows.map((x) => x.atendidos)).toEqual([5]);
+    expect(r.applied).toEqual(["período (semana)", "equipe (equipe)"]);
+  });
+  it("avisa quando não há coluna para o filtro", () => {
+    expect(filterTable(t, { client: "Hotel Sol" }).ignored).toEqual(["cliente"]);
+    expect(filterTable(t, { start: "1900-01-01", end: "2999-12-31" }).applied).toEqual([]);
+  });
+  it("reconhece chamados pelo conteúdo, mesmo com nome de contagem", () => {
+    expect(detectTicketColumns(t)).toEqual(["chamados_pendentes_ana"]);
+  });
+  it("indicadores", () => {
+    expect(kpiValue(t.rows, "atendidos", "sum")).toBe(22);
+    expect(kpiValue(t.rows, "atendidos", "first")).toBe(10);
+    expect(kpiValue(t.rows, "atendidos", "avg")).toBeCloseTo(7.33, 1);
+    expect(kpiValue([], "atendidos", "sum")).toBeNull();
+  });
+});

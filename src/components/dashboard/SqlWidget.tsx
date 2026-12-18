@@ -20,6 +20,7 @@ import {
   Braces,
   Download,
   ExternalLink,
+  Filter,
   Link2,
   ListTree,
   Play,
@@ -29,11 +30,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/label";
 import { Input, Textarea } from "@/components/ui/input";
-import { Notice, Spinner } from "@/components/ui/misc";
+import { MultiCheck, Notice, Spinner } from "@/components/ui/misc";
+import { Switch } from "@/components/ui/switch";
 import { Select } from "@/components/ui/select";
 import { downloadCsv } from "@/lib/glpi/csv";
 import { previewJsonFn, runJsonWidgetFn } from "@/lib/glpi/json-source.functions";
 import {
+  filterTable,
+  kpiValue,
+  KPI_MODE_LABELS,
+  numericColumns,
+  type KpiMode,
   detectTicketColumns,
   maskUrl,
   parseTicketIds,
@@ -149,6 +156,9 @@ export function TabularResultView({
   labelColumn,
   valueColumns,
   ticketBaseUrl,
+  ticketColumns,
+  kpiMode = "sum",
+  note,
   emptyMessage = "A consulta não retornou linhas.",
 }: {
   result: TabularResult;
@@ -158,22 +168,96 @@ export function TabularResultView({
   valueColumns?: string[];
   /** Base para links de chamados (URL do GLPI). */
   ticketBaseUrl?: string;
+  /** Colunas com números de chamado (vazio = detecção automática). */
+  ticketColumns?: string[];
+  kpiMode?: KpiMode;
+  /** Aviso exibido acima do conteúdo (ex.: filtros aplicados). */
+  note?: React.ReactNode;
   emptyMessage?: string;
 }) {
   const { glpiBaseUrl } = useDashboard();
   const baseUrl = glpiBaseUrl || ticketBaseUrl || "";
   const { label, values } = inferColumns(result, labelColumn, valueColumns);
-  const ticketCols = React.useMemo(() => detectTicketColumns(result), [result]);
+  const ticketCols = React.useMemo(
+    () =>
+      ticketColumns?.length
+        ? ticketColumns.filter((c) => result.columns.includes(c))
+        : detectTicketColumns(result),
+    [result, ticketColumns],
+  );
   const truncatedNote = result.truncated ? (
     <div className="mb-1 text-xs text-warning">
       Resultado limitado às primeiras {SQL_MAX_ROWS} linhas de {result.totalRows}.
     </div>
   ) : null;
 
+  const header = (
+    <>
+      {note}
+      {truncatedNote}
+    </>
+  );
+
   if (!result.rows.length) {
     return (
-      <ChartBody height={height}>
-        <CenterMessage>{emptyMessage}</CenterMessage>
+      <ChartBody height={height} className="flex flex-col">
+        {header}
+        <div className="relative min-h-0 flex-1">
+          <CenterMessage>{emptyMessage}</CenterMessage>
+        </div>
+      </ChartBody>
+    );
+  }
+
+  if (chart === "kpi") {
+    const cols = (values.length ? values : numericColumns(result)).filter(
+      (c) => !ticketCols.includes(c),
+    );
+    const ids = Array.from(
+      new Set(result.rows.flatMap((r) => ticketCols.flatMap((c) => parseTicketIds(r[c])))),
+    );
+    const pct = (c: string) =>
+      result.rows.some((r) => typeof r[c] === "string" && String(r[c]).trim().endsWith("%"));
+    return (
+      <ChartBody height={height} className="flex flex-col">
+        {header}
+        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(170px,1fr))] content-start gap-3 overflow-auto">
+          {cols.map((c) => {
+            // percentuais não se somam: usa a média
+            const mode: KpiMode = kpiMode === "sum" && pct(c) ? "avg" : kpiMode;
+            const v = kpiValue(result.rows, c, mode);
+            return (
+              <div
+                key={c}
+                className="flex flex-col justify-between rounded-xl border bg-background/50 p-3"
+              >
+                <div className="text-[11px] font-semibold uppercase leading-tight tracking-wider text-muted-foreground">
+                  {c.replace(/_/g, " ")}
+                </div>
+                <div className="num mt-2 text-3xl font-semibold text-foreground">
+                  {v == null
+                    ? "—"
+                    : `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}${pct(c) ? "%" : ""}`}
+                </div>
+                {mode !== kpiMode && (
+                  <div className="mt-1 text-[10px] text-muted-foreground">média das linhas</div>
+                )}
+              </div>
+            );
+          })}
+          {ids.length > 0 && (
+            <div className="flex flex-col gap-2 rounded-xl border border-brand/30 bg-brand-soft/40 p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Chamados ({ids.length}) — clique para abrir no GLPI
+              </div>
+              <TicketLinks ids={ids.slice(0, 40)} baseUrl={baseUrl} raw="" />
+            </div>
+          )}
+          {!cols.length && !ids.length && (
+            <CenterMessage>Nenhuma coluna numérica para exibir como indicador.</CenterMessage>
+          )}
+        </div>
+        <div className="mt-1 text-[10px] text-muted-foreground">{KPI_MODE_LABELS[kpiMode]}</div>
       </ChartBody>
     );
   }
@@ -181,7 +265,7 @@ export function TabularResultView({
   if (chart === "table" || !label || !values.length) {
     return (
       <ChartBody height={height} className="flex flex-col">
-        {truncatedNote}
+        {header}
         {chart !== "table" && (
           <div className="mb-1 text-xs text-muted-foreground">
             Sem coluna numérica para o gráfico; exibindo tabela.
@@ -393,6 +477,8 @@ export function SqlWidgetView({
       height={height}
       labelColumn={widget.labelColumn}
       valueColumns={widget.valueColumns}
+      ticketColumns={widget.ticketColumns}
+      kpiMode={widget.kpiMode}
     />
   );
 }
@@ -417,18 +503,133 @@ export function JsonWidgetView({
     refetchInterval: 5 * 60_000,
     retry: 1,
   });
+  const filtered = useFilteredJson(q.data, widget.applyFilters !== false);
   if (q.isLoading) return <LoadingBody height={height} text="Buscando dados…" />;
   if (q.error) return <ErrorBody height={height} error={q.error} />;
   return (
     <TabularResultView
-      result={q.data!}
+      result={filtered!.result}
       chart={widget.chart}
       height={height}
       labelColumn={widget.labelColumn}
       valueColumns={widget.valueColumns}
       ticketBaseUrl={q.data!.origin ?? undefined}
-      emptyMessage="A fonte não retornou linhas."
+      ticketColumns={widget.ticketColumns}
+      kpiMode={widget.kpiMode}
+      note={filtered!.note}
+      emptyMessage={
+        filtered!.filteredOut
+          ? "Nenhuma linha para os filtros do painel."
+          : "A fonte não retornou linhas."
+      }
     />
+  );
+}
+
+/** Aplica período/equipe/cliente do painel às linhas da fonte JSON e descreve o que foi aplicado. */
+function useFilteredJson<T extends TabularResult>(data: T | undefined | null, enabled: boolean) {
+  const { params } = useDashboard();
+  return React.useMemo(() => {
+    if (!data) return null;
+    if (!enabled) return { result: data, note: null as React.ReactNode, filteredOut: false };
+    const out = filterTable(data, {
+      start: params.inicio,
+      end: params.fim,
+      team: params.equipe,
+      client: params.cliente,
+    });
+    const note =
+      out.applied.length || out.ignored.length ? (
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          {out.applied.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-brand">
+              <Filter className="h-3 w-3" /> Filtrado por {out.applied.join(", ")}
+            </span>
+          )}
+          {out.ignored.length > 0 && (
+            <span title="A fonte não tem coluna para estes filtros; as linhas não foram recortadas por eles.">
+              Sem coluna para: {out.ignored.join(", ")}
+            </span>
+          )}
+        </div>
+      ) : null;
+    return {
+      result: out.table,
+      note,
+      filteredOut: data.rows.length > 0 && out.table.rows.length === 0,
+    };
+  }, [data, enabled, params]);
+}
+
+/** Opções extras: colunas de chamado, modo dos indicadores e filtros do painel (JSON). */
+function TabularOptionsFields({
+  value,
+  result,
+  onChange,
+  json,
+}: {
+  value: {
+    chart: SqlChartType;
+    ticketColumns?: string[];
+    kpiMode?: KpiMode;
+    applyFilters?: boolean;
+  };
+  result: TabularResult | null | undefined;
+  onChange: (patch: {
+    ticketColumns?: string[];
+    kpiMode?: KpiMode;
+    applyFilters?: boolean;
+  }) => void;
+  json?: boolean;
+}) {
+  const auto = result ? detectTicketColumns(result) : [];
+  return (
+    <div className="grid gap-3 md:grid-cols-3">
+      {value.chart === "kpi" && (
+        <Field label="Cada indicador mostra">
+          <Select
+            value={value.kpiMode ?? "sum"}
+            onChange={(kpiMode) => onChange({ kpiMode })}
+            options={(Object.keys(KPI_MODE_LABELS) as KpiMode[]).map((k) => ({
+              value: k,
+              label: KPI_MODE_LABELS[k],
+            }))}
+          />
+        </Field>
+      )}
+      {json && (
+        <Field
+          label="Filtros do painel"
+          hint="Recorta as linhas pelo período, equipe e cliente escolhidos no topo, quando a fonte tem essas colunas."
+        >
+          <label className="flex h-9 items-center gap-2 text-sm">
+            <Switch
+              checked={value.applyFilters !== false}
+              onCheckedChange={(applyFilters) => onChange({ applyFilters })}
+            />
+            Aplicar filtros do painel
+          </label>
+        </Field>
+      )}
+      {result && result.columns.length > 0 && (
+        <Field
+          label="Colunas com números de chamado (viram links)"
+          hint={
+            auto.length
+              ? `Detectadas automaticamente: ${auto.join(", ")}`
+              : "Nenhuma detectada automaticamente."
+          }
+          className={value.chart === "kpi" || json ? "" : "md:col-span-2"}
+        >
+          <MultiCheck
+            options={result.columns}
+            value={value.ticketColumns ?? []}
+            onChange={(ticketColumns) => onChange({ ticketColumns })}
+            emptyLabel="Automático"
+          />
+        </Field>
+      )}
+    </div>
   );
 }
 
@@ -436,11 +637,14 @@ export function JsonWidgetView({
 function ChartColumnFields({
   value,
   columns,
+  numericCols,
   inferred,
   onChange,
 }: {
   value: { chart: SqlChartType; labelColumn?: string; valueColumns?: string[] };
   columns: string[];
+  /** Colunas numéricas (para o modo indicadores). */
+  numericCols?: string[];
   inferred: { label?: string; values: string[] };
   onChange: (patch: {
     chart?: SqlChartType;
@@ -460,7 +664,17 @@ function ChartColumnFields({
           }))}
         />
       </Field>
-      {columns.length > 0 && value.chart !== "table" && (
+      {columns.length > 0 && value.chart === "kpi" && (
+        <Field label="Colunas exibidas como indicadores" className="md:col-span-2">
+          <MultiCheck
+            options={numericCols ?? columns}
+            value={value.valueColumns ?? []}
+            onChange={(valueColumns) => onChange({ valueColumns })}
+            emptyLabel="Todas as colunas numéricas"
+          />
+        </Field>
+      )}
+      {columns.length > 0 && value.chart !== "table" && value.chart !== "kpi" && (
         <>
           <Field label="Coluna de rótulo">
             <Select
@@ -578,7 +792,13 @@ export function SqlEditor({
       <ChartColumnFields
         value={value}
         columns={preview?.columns ?? []}
+        numericCols={preview ? numericColumns(preview) : undefined}
         inferred={inferColumns(preview ?? undefined, value.labelColumn, value.valueColumns)}
+        onChange={(p) => onChange({ ...value, ...p })}
+      />
+      <TabularOptionsFields
+        value={value}
+        result={preview}
         onChange={(p) => onChange({ ...value, ...p })}
       />
       <div className="flex items-center gap-2">
@@ -604,6 +824,8 @@ export function SqlEditor({
             height={Math.min(value.height, 420)}
             labelColumn={value.labelColumn}
             valueColumns={value.valueColumns}
+            ticketColumns={value.ticketColumns}
+            kpiMode={value.kpiMode}
           />
         </div>
       )}
@@ -627,6 +849,7 @@ export function JsonEditor({
   const [result, setResult] = React.useState<
     (TabularResult & { name: string | null; comment: string | null; origin: string | null }) | null
   >(null);
+  const filteredPreview = useFilteredJson(result, value.applyFilters !== false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [newName, setNewName] = React.useState("");
@@ -760,8 +983,15 @@ export function JsonEditor({
       <ChartColumnFields
         value={value}
         columns={result?.columns ?? []}
+        numericCols={result ? numericColumns(result) : undefined}
         inferred={inferColumns(result ?? undefined, value.labelColumn, value.valueColumns)}
         onChange={(p) => onChange({ ...value, ...p })}
+      />
+      <TabularOptionsFields
+        value={value}
+        result={result}
+        onChange={(p) => onChange({ ...value, ...p })}
+        json
       />
       {selected.length > 1 && (
         <Field
@@ -828,12 +1058,15 @@ export function JsonEditor({
           {result.comment && <p className="text-xs text-muted-foreground">{result.comment}</p>}
           <div className="rounded-xl border bg-background/50 p-3">
             <TabularResultView
-              result={result}
+              result={filteredPreview?.result ?? result}
               chart={value.chart}
               height={Math.min(value.height, 420)}
               labelColumn={value.labelColumn}
               valueColumns={value.valueColumns}
               ticketBaseUrl={result.origin ?? undefined}
+              ticketColumns={value.ticketColumns}
+              kpiMode={value.kpiMode}
+              note={filteredPreview?.note}
             />
           </div>
         </div>
