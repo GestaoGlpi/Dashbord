@@ -152,3 +152,31 @@ describe("mapeamento do banco do GLPI", () => {
     });
   });
 });
+
+import { normalizeGlpiBaseUrl } from "../operations";
+
+describe("URL base do GLPI colada por engano", () => {
+  it("link do PowerDash vira o endereço do GLPI (sem token)", () => {
+    expect(
+      normalizeGlpiBaseUrl(
+        "https://glpi.x.com/plugins/powerdash/front/ajax/graphic.json.php?token=abc",
+      ),
+    ).toBe("https://glpi.x.com");
+    expect(
+      glpiTicketUrl(
+        "https://glpi.x.com/plugins/powerdash/front/ajax/graphic.json.php?token=abc",
+        9,
+      ),
+    ).toBe("https://glpi.x.com/front/ticket.form.php?id=9");
+  });
+  it("API, index e subpasta", () => {
+    expect(normalizeGlpiBaseUrl("https://x.com/glpi/apirest.php/initSession")).toBe(
+      "https://x.com/glpi",
+    );
+    expect(normalizeGlpiBaseUrl("https://x.com/glpi/index.php")).toBe("https://x.com/glpi");
+    expect(normalizeGlpiBaseUrl("https://x.com/glpi/front/ticket.php?is_deleted=0")).toBe(
+      "https://x.com/glpi",
+    );
+    expect(normalizeGlpiBaseUrl("javascript:alert(1)")).toBeNull();
+  });
+});

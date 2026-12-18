@@ -1,22 +1,32 @@
 import { fmtDateTime, isLate, isSolved } from "./metrics";
 import type { Ticket } from "./types";
 
-/** Monta o link do chamado no GLPI. Aceita apenas HTTP/HTTPS; retorna null se inválido. */
-export function glpiTicketUrl(baseUrl: string | null | undefined, id: number): string | null {
-  if (!baseUrl) return null;
+/**
+ * Endereço base do GLPI a partir do que o usuário colou: remove parâmetros
+ * (ex.: token), apirest.php, index.php, front/… e plugins/… (ex.: link do PowerDash).
+ * Retorna null se não for uma URL HTTP/HTTPS.
+ */
+export function normalizeGlpiBaseUrl(input: string | null | undefined): string | null {
+  if (!input?.trim()) return null;
   let url: URL;
   try {
-    url = new URL(baseUrl.trim());
+    url = new URL(input.trim());
   } catch {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  // remove sufixos comuns (apirest.php, index.php, front/...) e barras finais
-  let path = url.pathname
-    .replace(/\/(apirest\.php|index\.php|front\/.*)$/i, "")
+  const path = url.pathname
+    .replace(/\/(plugins|front|ajax|marketplace)\/.*$/i, "")
+    .replace(/\/(apirest\.php|index\.php)(\/.*)?$/i, "")
     .replace(/\/+$/, "");
-  path = `${path}/front/ticket.form.php`;
-  return `${url.origin}${path}?id=${encodeURIComponent(String(id))}`;
+  return `${url.origin}${path}`;
+}
+
+/** Monta o link do chamado no GLPI. Aceita apenas HTTP/HTTPS; retorna null se inválido. */
+export function glpiTicketUrl(baseUrl: string | null | undefined, id: number): string | null {
+  const base = normalizeGlpiBaseUrl(baseUrl);
+  if (!base) return null;
+  return `${base}/front/ticket.form.php?id=${encodeURIComponent(String(id))}`;
 }
 
 export function reopenLabel(t: Ticket): string {

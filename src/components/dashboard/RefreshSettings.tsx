@@ -8,7 +8,7 @@ import { Field } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { DEFAULT_REFRESH, type RefreshConfig } from "@/hooks/use-dashboard-refresh";
 import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
-import { glpiTicketUrl } from "@/lib/glpi/operations";
+import { glpiTicketUrl, normalizeGlpiBaseUrl } from "@/lib/glpi/operations";
 
 export function RefreshSettings() {
   const doc = useWorkspaceDoc<RefreshConfig>("refresh_config");
@@ -70,7 +70,15 @@ export function RefreshSettings() {
           disabled={invalidUrl || save.isPending}
           onClick={async () => {
             try {
-              await save.mutateAsync(cfg);
+              // guarda só o endereço do GLPI (descarta token e caminhos colados por engano)
+              const base = cfg.glpiBaseUrl
+                ? (normalizeGlpiBaseUrl(cfg.glpiBaseUrl) ?? cfg.glpiBaseUrl)
+                : "";
+              if (base !== cfg.glpiBaseUrl) {
+                setCfg({ ...cfg, glpiBaseUrl: base });
+                toast.info(`URL ajustada para o endereço do GLPI: ${base}`);
+              }
+              await save.mutateAsync({ ...cfg, glpiBaseUrl: base });
               toast.success("Configuração de atualização salva.");
             } catch (e: any) {
               toast.error(e?.message);
