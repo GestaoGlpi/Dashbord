@@ -226,3 +226,34 @@ describe("equipe cadastrada na fonte", () => {
     expect(sourcesForTeam([{ name: "x", team: null }], "Sistemas").applied).toBe(false);
   });
 });
+
+describe("colunas de equipe com outros nomes", () => {
+  const t = normalizeJsonPayload({
+    data: [
+      {
+        equipa: "Infraestrutura",
+        tecnico: "Deivid",
+        chamados: "42x15",
+        variacao_chamados_pct: "-64.29%",
+      },
+      { equipa: "Inovação", tecnico: "Carlos", chamados: "3x1", variacao_chamados_pct: "-66.67%" },
+      {
+        equipa: "Infraestrutura",
+        tecnico: "Eduardo",
+        chamados: "34x39",
+        variacao_chamados_pct: "14.71%",
+      },
+    ],
+  });
+  it("filtra pela coluna 'equipa' (grafia de Portugal)", () => {
+    const r = filterTable(t, { team: "Infraestrutura", start: "2026-11-01", end: "2026-12-31" });
+    expect(r.table.rows.map((x) => x.tecnico)).toEqual(["Deivid", "Eduardo"]);
+    expect(r.applied).toEqual(["equipe (equipa)"]);
+    expect(r.ignored).toEqual(["período"]);
+  });
+  it("acentos e maiúsculas não atrapalham", () => {
+    expect(filterTable(t, { team: "inovacao" }).table.rows.map((x) => x.tecnico)).toEqual([
+      "Carlos",
+    ]);
+  });
+});

@@ -251,8 +251,9 @@ const fold = (v: unknown) =>
     .toLowerCase()
     .trim();
 
-const TEAM_COL = /(equipe|grupo|team|group|setor)/i;
-const CLIENT_COL = /(cliente|entidade|client|entity|empresa|unidade)/i;
+/** Nomes de coluna de equipe (pt-BR, pt-PT e inglês): equipe, equipa, grupo, setor, fila, área, time, team, group. */
+const TEAM_COL = /(equipe|equipa|grupo|team|group|setor|fila|^[aá]rea|^time$|^times?_)/i;
+const CLIENT_COL = /(cliente|entidade|client|entity|empresa|unidade|filial|loja)/i;
 const PERIOD_COL =
   /(semana|data|dia|mes|mês|periodo|período|date|week|month|abertura|competencia)/i;
 

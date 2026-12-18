@@ -565,6 +565,8 @@ function useFilteredJson<T extends TabularResult & { teamBySource?: boolean }>(
               Filtro não aplicado: {out.ignored.join(", ")}
               {out.ignored.includes("equipe") &&
                 " — defina a equipe da fonte em Configurações → Fontes JSON"}
+              {out.ignored.includes("período") &&
+                " — esta fonte não tem coluna de data; o período é definido no próprio PowerDash"}
             </span>
           )}
         </div>
