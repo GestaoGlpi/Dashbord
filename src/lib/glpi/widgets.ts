@@ -71,7 +71,16 @@ export interface SqlWidget extends WidgetBase {
   valueColumns?: string[];
 }
 
-export type Widget = MetricWidget | SqlWidget;
+/** Fonte JSON externa (ex.: PowerDash do GLPI), buscada pelo servidor da aplicação. */
+export interface JsonWidget extends WidgetBase {
+  kind: "json";
+  chart: SqlChartType;
+  url: string;
+  labelColumn?: string;
+  valueColumns?: string[];
+}
+
+export type Widget = MetricWidget | SqlWidget | JsonWidget;
 
 export interface Panel {
   id: string;
@@ -504,4 +513,17 @@ export function moveItem<T>(list: T[], index: number, to: "first" | "up" | "down
           : Math.min(next.length, index + 1);
   next.splice(target, 0, item);
   return next;
+}
+
+export function newJsonWidget(partial?: Partial<JsonWidget>): JsonWidget {
+  return {
+    id: newId(),
+    kind: "json",
+    title: "Fonte JSON",
+    chart: "table",
+    url: "",
+    width: "full",
+    height: DEFAULT_HEIGHT,
+    ...partial,
+  };
 }

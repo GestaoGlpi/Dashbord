@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import {
+  detectTicketColumns,
+  maskUrl,
+  normalizeJsonPayload,
+  parseTicketIds,
+  toNumber,
+  validateJsonUrl,
+} from "../json-source";
+
+// Mesmo formato do PowerDash (valores fictícios)
+const powerdash = {
+  name: "Técnico X - chamados",
+  comment: "",
+  data: [
+    {
+      semana: "14/12/2026 a 20/12/2026",
+      total_chamados_glpi: 300,
+      atendidos: 50,
+      pct_participacao: "16.67%",
+      tickets_pendentes: "1201, 1202, 1203",
+    },
+    {
+      semana: "07/12/2026 a 13/12/2026",
+      total_chamados_glpi: 280,
+      atendidos: 41,
+      pct_participacao: "14.64%",
+      tickets_pendentes: "1150",
+    },
+    {
+      semana: "30/11/2026 a 06/12/2026",
+      total_chamados_glpi: 310,
+      atendidos: 44,
+      pct_participacao: "14.19%",
+      tickets_pendentes: "Nenhum",
+    },
+  ],
+};
+
+describe("fonte JSON", () => {
+  it("normaliza o formato PowerDash", () => {
+    const t = normalizeJsonPayload(powerdash);
+    expect(t.name).toBe("Técnico X - chamados");
+    expect(t.comment).toBeNull();
+    expect(t.columns).toEqual([
+      "semana",
+      "total_chamados_glpi",
+      "atendidos",
+      "pct_participacao",
+      "tickets_pendentes",
+    ]);
+    expect(t.rows).toHaveLength(3);
+  });
+  it("aceita lista direta e objetos aninhados", () => {
+    const t = normalizeJsonPayload([
+      { a: 1, b: { x: 1 } },
+      { a: 2, c: "z" },
+    ]);
+    expect(t.columns).toEqual(["a", "b", "c"]);
+    expect(t.rows[0].b).toBe('{"x":1}');
+  });
+  it("rejeita formato sem lista", () => {
+    expect(() => normalizeJsonPayload({ name: "x" })).toThrow(/Formato não reconhecido/);
+  });
+  it("números, percentuais e formato brasileiro", () => {
+    expect(toNumber("19.86%")).toBe(19.86);
+    expect(toNumber("1.234,5")).toBe(1234.5);
+    expect(toNumber("12,5")).toBe(12.5);
+    expect(toNumber(7)).toBe(7);
+    expect(toNumber("Nenhum")).toBeNull();
+    expect(toNumber("14/12/2026 a 20/12/2026")).toBeNull();
+  });
+  it("extrai números de chamado", () => {
+    expect(parseTicketIds("34202, 34204, 34239")).toEqual([34202, 34204, 34239]);
+    expect(parseTicketIds("#33202")).toEqual([33202]);
+    expect(parseTicketIds("Nenhum")).toEqual([]);
+    expect(parseTicketIds(1150)).toEqual([1150]);
+  });
+  it("detecta colunas de chamados", () => {
+    expect(detectTicketColumns(normalizeJsonPayload(powerdash))).toEqual(["tickets_pendentes"]);
+    expect(
+      detectTicketColumns({ columns: ["id", "titulo"], rows: [{ id: 10, titulo: "x" }] }),
+    ).toEqual(["id"]);
+    expect(
+      detectTicketColumns({ columns: ["total_chamados"], rows: [{ total_chamados: 300 }] }),
+    ).toEqual([]);
+  });
+  it("valida URL e mascara token", () => {
+    expect(validateJsonUrl("ftp://x").ok).toBe(false);
+    expect(validateJsonUrl("https://u:p@glpi.x/a").ok).toBe(false);
+    expect(
+      validateJsonUrl("https://glpi.x/plugins/powerdash/front/ajax/graphic.json.php?token=abc").ok,
+    ).toBe(true);
+    expect(maskUrl("https://glpi.x/g.json.php?token=abc123&x=1")).toBe(
+      "https://glpi.x/g.json.php?token=•••&x=1",
+    );
+  });
+});

@@ -20,7 +20,7 @@ export function DialogContent({
         className={cn(
           "fixed z-50 flex flex-col border bg-card text-card-foreground shadow-2xl focus:outline-none",
           side === "right"
-            ? "inset-y-0 right-0 h-full w-full max-w-4xl animate-[slide-in-right_0.3s_cubic-bezier(0.2,0.8,0.2,1)]"
+            ? "inset-y-0 right-0 h-full w-full max-w-5xl animate-[slide-in-right_0.3s_cubic-bezier(0.2,0.8,0.2,1)]"
             : "left-1/2 top-1/2 max-h-[92vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl animate-scale-in",
           className,
         )}

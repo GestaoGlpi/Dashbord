@@ -18,6 +18,8 @@ services:
       ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS: "true"
       CRON_SECRET: "segredo-de-teste-local"
       DATA_DIR: /data
+      # Faz o servidor respeitar HTTPS_PROXY, se a sua rede exigir proxy para sair à internet
+      NODE_USE_ENV_PROXY: "1"
     volumes:
       - app-data:/data
     depends_on:

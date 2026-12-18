@@ -15,13 +15,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { downloadBlob, downloadCsv } from "@/lib/glpi/csv";
 import { buildTicketsWorkbook, XLSX_MIME } from "@/lib/glpi/executive-export";
 import { fmtDateTime, isLate } from "@/lib/glpi/metrics";
-import {
-  EXPORT_HEADER,
-  exportRows,
-  glpiTicketUrl,
-  paginate,
-  ticketTimeLabel,
-} from "@/lib/glpi/operations";
+import { EXPORT_HEADER, exportRows, glpiTicketUrl, paginate } from "@/lib/glpi/operations";
 import type { Ticket } from "@/lib/glpi/types";
 import { recordActivity } from "@/lib/workspace";
 import { useDashboard } from "./shared";
@@ -116,34 +110,47 @@ function TicketDetailsDrawer({
           {!sorted.length ? (
             <p className="p-6 text-sm text-muted-foreground">Nenhum chamado para este item.</p>
           ) : (
-            <Table>
+            <Table className="table-fixed">
+              <colgroup>
+                <col className="w-[86px]" />
+                <col />
+                <col className="w-[22%]" />
+                <col className="w-[118px]" />
+                <col className="w-[92px]" />
+                <col className="w-[128px]" />
+              </colgroup>
               <THead>
                 <tr>
                   <TH>Nº</TH>
-                  <TH>Título</TH>
-                  <TH>Requerente</TH>
-                  <TH>Equipe</TH>
-                  <TH>Técnico</TH>
-                  <TH>Categoria</TH>
+                  <TH>Chamado</TH>
+                  <TH>Equipe · Técnico</TH>
                   <TH>Abertura</TH>
-                  <TH>Tempo</TH>
-                  <TH>Status</TH>
-                  <TH>SLA</TH>
+                  <TH className="text-right">Tempo</TH>
+                  <TH>Situação</TH>
                 </tr>
               </THead>
               <TBody>
                 {items.map((t) => {
                   const url = glpiTicketUrl(glpiBaseUrl, t.id);
                   const late = isLate(t, referenceDate);
+                  const solved = t.solutionHours != null && t.status === "Solucionado";
+                  const hours = solved
+                    ? (t.solutionHours as number)
+                    : Math.max(
+                        0,
+                        (new Date(referenceDate).getTime() - new Date(t.openedAt).getTime()) /
+                          3_600_000,
+                      );
                   return (
                     <TR key={t.id}>
-                      <TD className="num">
+                      <TD className="num align-top">
                         {url ? (
                           <a
                             href={url}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-brand hover:underline"
+                            title="Abrir no GLPI"
                           >
                             {t.id} <ExternalLink className="h-3 w-3" />
                           </a>
@@ -151,22 +158,43 @@ function TicketDetailsDrawer({
                           t.id
                         )}
                       </TD>
-                      <TD className="min-w-48">{t.title}</TD>
-                      <TD>{t.requester || "—"}</TD>
-                      <TD>{t.team}</TD>
-                      <TD>{t.technician}</TD>
-                      <TD>{t.category}</TD>
-                      <TD className="whitespace-nowrap">{fmtDateTime(t.openedAt)}</TD>
-                      <TD className="num whitespace-nowrap">{ticketTimeLabel(t, referenceDate)}</TD>
-                      <TD>
-                        <Badge variant={t.status === "Solucionado" ? "success" : "warning"}>
-                          {t.status}
-                        </Badge>
+                      <TD className="min-w-0">
+                        <div className="truncate font-medium" title={t.title}>
+                          {t.title}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {t.category}
+                          {t.requester ? ` · ${t.requester}` : ""}
+                          {t.client ? ` · ${t.client}` : ""}
+                        </div>
+                      </TD>
+                      <TD className="min-w-0">
+                        <div className="truncate">{t.team}</div>
+                        <div className="truncate text-xs text-muted-foreground">{t.technician}</div>
+                      </TD>
+                      <TD className="text-xs">
+                        <div>{fmtDateTime(t.openedAt).split(",")[0]}</div>
+                        <div className="text-muted-foreground">
+                          {fmtDateTime(t.openedAt).split(",")[1]?.trim()}
+                        </div>
+                      </TD>
+                      <TD className="text-right">
+                        <div className="num font-semibold">
+                          {hours.toFixed(1).replace(".", ",")} h
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {solved ? "solução" : "em aberto"}
+                        </div>
                       </TD>
                       <TD>
-                        <Badge variant={late ? "danger" : "success"}>
-                          {late ? "Fora" : "Dentro"}
-                        </Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge variant={solved ? "success" : "warning"}>
+                            {solved ? "Solucionado" : "Em aberto"}
+                          </Badge>
+                          <Badge variant={late ? "danger" : "success"}>
+                            SLA {late ? "fora" : "dentro"}
+                          </Badge>
+                        </div>
                       </TD>
                     </TR>
                   );

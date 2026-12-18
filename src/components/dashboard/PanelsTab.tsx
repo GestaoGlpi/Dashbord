@@ -7,6 +7,7 @@ import {
   ArrowUpToLine,
   BarChart3,
   BarChartHorizontal,
+  Braces,
   Columns2,
   Database,
   Globe,
@@ -65,6 +66,7 @@ import {
   moveItem,
   newId,
   newMetricWidget,
+  newJsonWidget,
   newSqlWidget,
   WIDGET_TEMPLATES,
   WIDTH_CLASSES,
@@ -74,6 +76,7 @@ import {
   type MetricId,
   type MetricWidget,
   type Panel,
+  type JsonWidget,
   type SqlWidget,
   type Widget,
   type WidgetWidth,
@@ -83,7 +86,7 @@ import { cn } from "@/lib/utils";
 import { HeightControl } from "./HeightControl";
 import { MetricWidgetView } from "./MetricWidgetView";
 import { SectionTitle, useDashboard } from "./shared";
-import { SqlEditor, SqlWidgetView } from "./SqlWidget";
+import { JsonEditor, JsonWidgetView, SqlEditor, SqlWidgetView } from "./SqlWidget";
 import { VisualFilterFields } from "./VisualFilterFields";
 
 interface PanelsDoc {
@@ -383,26 +386,18 @@ export function PanelsTab() {
             <DialogDescription>
               {maximized?.kind === "metric"
                 ? METRICS[maximized.metric].help
-                : "Consulta SQL direta"}
+                : maximized?.kind === "json"
+                  ? "Fonte JSON externa"
+                  : "Consulta SQL direta"}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {maximized &&
-              (maximized.kind === "metric" ? (
-                <MetricWidgetView
-                  widget={maximized}
-                  height={Math.round(
-                    typeof window !== "undefined" ? window.innerHeight * 0.65 : 600,
-                  )}
-                />
-              ) : (
-                <SqlWidgetView
-                  widget={maximized}
-                  height={Math.round(
-                    typeof window !== "undefined" ? window.innerHeight * 0.65 : 600,
-                  )}
-                />
-              ))}
+            {maximized && (
+              <WidgetBody
+                widget={maximized}
+                height={Math.round(typeof window !== "undefined" ? window.innerHeight * 0.65 : 600)}
+              />
+            )}
           </DialogBody>
         </DialogContent>
       </Dialog>
@@ -498,6 +493,10 @@ function WidgetCard({
                   {widget.groupBy !== "none" &&
                     ` · por ${GROUP_BY_LABELS[widget.groupBy].toLowerCase()}`}
                 </>
+              ) : widget.kind === "json" ? (
+                <span className="inline-flex items-center gap-1">
+                  <Braces className="h-3 w-3" /> Fonte JSON
+                </span>
               ) : (
                 <span className="inline-flex items-center gap-1">
                   <Database className="h-3 w-3" /> Consulta SQL
@@ -589,14 +588,16 @@ function WidgetCard({
         </div>
       </div>
       <div className="px-5 pb-5 pt-2">
-        {widget.kind === "metric" ? (
-          <MetricWidgetView widget={widget} height={widget.height} />
-        ) : (
-          <SqlWidgetView widget={widget} height={widget.height} />
-        )}
+        <WidgetBody widget={widget} height={widget.height} />
       </div>
     </div>
   );
+}
+
+function WidgetBody({ widget, height }: { widget: Widget; height: number }) {
+  if (widget.kind === "metric") return <MetricWidgetView widget={widget} height={height} />;
+  if (widget.kind === "json") return <JsonWidgetView widget={widget} height={height} />;
+  return <SqlWidgetView widget={widget} height={height} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -732,14 +733,22 @@ function WidgetEditorDialog({
   const setMetric = (patch: Partial<MetricWidget>) =>
     setW((cur) => ({ ...(cur as MetricWidget), ...patch }));
 
-  const switchKind = (kind: "metric" | "sql") => {
+  const switchKind = (kind: Widget["kind"]) => {
     if (kind === w.kind) return;
     const base = { id: w.id, title: w.title, width: w.width, height: w.height };
-    setW(kind === "metric" ? newMetricWidget(base) : newSqlWidget(base));
+    setW(
+      kind === "metric"
+        ? newMetricWidget(base)
+        : kind === "json"
+          ? // tabelas de fontes JSON costumam ser largas
+            newJsonWidget({ ...base, width: w.width === "md" ? "full" : w.width })
+          : newSqlWidget(base),
+    );
   };
 
   const save = async () => {
     if (!w.title.trim()) return toast.error("Informe o título.");
+    if (w.kind === "json" && !w.url.trim()) return toast.error("Informe a URL do JSON.");
     setBusy(true);
     try {
       await onSave({ ...w, title: w.title.trim() } as Widget);
@@ -756,7 +765,8 @@ function WidgetEditorDialog({
         <DialogHeader>
           <DialogTitle>{isNew ? "Adicionar gráfico" : "Configurar gráfico"}</DialogTitle>
           <DialogDescription>
-            Configure por assistente (sem SQL) ou por consulta SQL direta ao banco GLPI.
+            Configure por assistente (sem SQL), por consulta SQL direta ao banco GLPI ou por uma
+            fonte JSON (ex.: PowerDash).
           </DialogDescription>
           <Segmented
             className="mt-3 w-fit"
@@ -765,6 +775,7 @@ function WidgetEditorDialog({
             options={[
               { value: "metric", label: "Assistente de métricas", icon: <Sparkles /> },
               { value: "sql", label: "Consulta SQL Direta", icon: <Database /> },
+              { value: "json", label: "JSON (PowerDash)", icon: <Braces /> },
             ]}
           />
         </DialogHeader>
@@ -794,6 +805,8 @@ function WidgetEditorDialog({
 
           {metric ? (
             <MetricAssistant value={metric} onChange={setMetric} height={w.height} />
+          ) : w.kind === "json" ? (
+            <JsonEditor value={w as JsonWidget} onChange={(v) => setW(v)} />
           ) : (
             <SqlEditor value={w as SqlWidget} onChange={(v) => setW(v)} />
           )}
@@ -968,7 +981,9 @@ export function buildPanelSummary(
   ];
   for (const w of panel.widgets) {
     if (w.kind !== "metric") {
-      lines.push(`• ${w.title}: consulta SQL (resultado não incluído no resumo)`);
+      lines.push(
+        `• ${w.title}: ${w.kind === "json" ? "fonte JSON" : "consulta SQL"} (resultado não incluído no resumo)`,
+      );
       continue;
     }
     try {

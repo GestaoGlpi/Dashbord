@@ -54,6 +54,7 @@ export function useDashboardRefresh(opts: {
         }
         await qc.invalidateQueries({ queryKey: ["workspace"] });
         await qc.invalidateQueries({ queryKey: ["sql"] });
+        await qc.invalidateQueries({ queryKey: ["json"] });
       } catch (e: any) {
         toast.error(`Falha na atualização: ${e?.message ?? e}`);
       } finally {

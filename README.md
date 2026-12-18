@@ -83,6 +83,18 @@ do zero no painel, limpe os dados do site `localhost:3080` no navegador.
 > Ambiente **somente para teste local**: as portas ficam presas a `127.0.0.1`, as senhas são públicas
 > e `ALLOW_UNAUTHENTICATED_SERVER_FUNCTIONS=true` está ligado. Não use esta configuração em produção.
 
+## Fontes JSON (PowerDash do GLPI)
+
+Em **Adicionar gráfico → JSON (PowerDash)**, cole a URL de um gráfico do plugin PowerDash
+(`…/plugins/powerdash/front/ajax/graphic.json.php?token=…`) e clique em **Carregar**.
+
+- A busca é feita pelo servidor da aplicação e atualizada a cada 5 minutos.
+- O resultado pode ser exibido como tabela, barras, linhas ou pizza; percentuais em texto ("19.86%") são lidos como números.
+- Colunas com números de chamado (ex.: `tickets_pendentes`) viram **links para o GLPI**. A base do link é a
+  URL configurada em Configurações ou, se não houver, o próprio endereço do JSON.
+- Também aceita outros JSONs no formato `{ "data": [ ... ] }` ou uma lista de objetos.
+- A URL contém o token de acesso do PowerDash: trate-a como senha.
+
 ## Destaques da interface
 
 - Barra lateral recolhível, cabeçalho com filtros (período, equipe, cliente) e menu de exportação.
