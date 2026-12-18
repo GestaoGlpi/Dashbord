@@ -4,10 +4,12 @@ import { requireUser } from "../server/auth.server";
 import { readDoc } from "../server/db.server";
 import { fetchJsonTable } from "../server/json-fetch.server";
 import { findAccessibleWidget } from "../server/widgets.server";
-import { combineTables, type JsonSourceEntry, type JsonTable } from "./json-source";
+import { combineTables, sourcesForTeam, type JsonSourceEntry, type JsonTable } from "./json-source";
 import { bindUrlParams } from "./sql-params";
 
 export interface JsonSourceResult extends JsonTable {
+  /** O filtro de equipe foi aplicado pela equipe cadastrada nas fontes. */
+  teamBySource?: boolean;
   totalRows: number;
   truncated: boolean;
   elapsedMs: number;
@@ -37,13 +39,29 @@ async function load(
 ): Promise<JsonSourceResult> {
   const started = Date.now();
   const lib = librarySources();
-  const entries: { name: string; url: string }[] = (spec.sourceIds ?? [])
+  const selected: { name: string; url: string; team?: string | null }[] = (spec.sourceIds ?? [])
     .map((id) => lib.find((s) => s.id === id))
     .filter((s): s is JsonSourceEntry => !!s)
-    .map((s) => ({ name: s.name, url: s.url }));
-  if (!entries.length && spec.url) entries.push({ name: "", url: spec.url });
-  if (!entries.length)
+    .map((s) => ({ name: s.name, url: s.url, team: s.team ?? null }));
+  if (!selected.length && spec.url) selected.push({ name: "", url: spec.url });
+  if (!selected.length)
     throw new Error("Nenhuma fonte JSON selecionada (ou a fonte foi removida da biblioteca).");
+  // filtro de equipe pela equipe cadastrada em cada fonte
+  const byTeam = sourcesForTeam(selected, params?.equipe);
+  const entries = byTeam.entries;
+  if (!entries.length) {
+    return {
+      name: null,
+      comment: null,
+      columns: [],
+      rows: [],
+      totalRows: 0,
+      truncated: false,
+      elapsedMs: Date.now() - started,
+      origin: null,
+      teamBySource: true,
+    };
+  }
   const tables = await Promise.all(
     entries.map(async (e) => ({
       name: e.name,
@@ -60,6 +78,7 @@ async function load(
     const t = tables[0].table;
     return {
       ...t,
+      teamBySource: byTeam.applied,
       name: t.name ?? (tables[0].name || null),
       truncated: t.totalRows > t.rows.length,
       elapsedMs: Date.now() - started,
@@ -72,6 +91,7 @@ async function load(
   );
   return {
     ...combined,
+    teamBySource: byTeam.applied,
     totalRows: combined.rows.length,
     truncated: false,
     elapsedMs: Date.now() - started,

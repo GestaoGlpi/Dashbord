@@ -519,7 +519,7 @@ export function JsonWidgetView({
       note={filtered!.note}
       emptyMessage={
         filtered!.filteredOut
-          ? "Nenhuma linha para os filtros do painel."
+          ? "Nenhum dado para os filtros do painel (período/equipe)."
           : "A fonte não retornou linhas."
       }
     />
@@ -527,7 +527,10 @@ export function JsonWidgetView({
 }
 
 /** Aplica período/equipe/cliente do painel às linhas da fonte JSON e descreve o que foi aplicado. */
-function useFilteredJson<T extends TabularResult>(data: T | undefined | null, enabled: boolean) {
+function useFilteredJson<T extends TabularResult & { teamBySource?: boolean }>(
+  data: T | undefined | null,
+  enabled: boolean,
+) {
   const { params } = useDashboard();
   return React.useMemo(() => {
     if (!data) return null;
@@ -535,20 +538,33 @@ function useFilteredJson<T extends TabularResult>(data: T | undefined | null, en
     const out = filterTable(data, {
       start: params.inicio,
       end: params.fim,
-      team: params.equipe,
+      // equipe já aplicada pelo cadastro da fonte (biblioteca)
+      team: data.teamBySource ? null : params.equipe,
       client: params.cliente,
     });
+    if (data.teamBySource && params.equipe) out.applied.push("equipe (cadastro da fonte)");
+    // fonte excluída pela equipe: não há colunas para avaliar os demais filtros
+    if (data.teamBySource && !data.columns.length) out.ignored.length = 0;
     const note =
       out.applied.length || out.ignored.length ? (
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
           {out.applied.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-brand">
               <Filter className="h-3 w-3" /> Filtrado por {out.applied.join(", ")}
             </span>
           )}
           {out.ignored.length > 0 && (
-            <span title="A fonte não tem coluna para estes filtros; as linhas não foram recortadas por eles.">
-              Sem coluna para: {out.ignored.join(", ")}
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 font-medium text-warning"
+              title={
+                out.ignored.includes("equipe")
+                  ? "Esta fonte não tem coluna de equipe. Defina a equipe da fonte em Configurações → Fontes JSON."
+                  : "Esta fonte não tem coluna para estes filtros; as linhas não foram recortadas por eles."
+              }
+            >
+              Filtro não aplicado: {out.ignored.join(", ")}
+              {out.ignored.includes("equipe") &&
+                " — defina a equipe da fonte em Configurações → Fontes JSON"}
             </span>
           )}
         </div>
@@ -556,7 +572,9 @@ function useFilteredJson<T extends TabularResult>(data: T | undefined | null, en
     return {
       result: out.table,
       note,
-      filteredOut: data.rows.length > 0 && out.table.rows.length === 0,
+      filteredOut:
+        (data.rows.length > 0 && out.table.rows.length === 0) ||
+        (!!data.teamBySource && data.rows.length === 0),
     };
   }, [data, enabled, params]);
 }

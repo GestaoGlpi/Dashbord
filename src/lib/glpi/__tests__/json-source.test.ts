@@ -207,3 +207,22 @@ describe("filtros do painel em tabelas JSON", () => {
     expect(kpiValue([], "atendidos", "sum")).toBeNull();
   });
 });
+
+import { sourcesForTeam } from "../json-source";
+
+describe("equipe cadastrada na fonte", () => {
+  const src = [
+    { name: "Ariene", team: "Sistemas" },
+    { name: "Carlos", team: "Infraestrutura" },
+    { name: "Geral", team: null },
+  ];
+  it("filtra pela equipe da fonte, mantendo as sem equipe", () => {
+    expect(sourcesForTeam(src, "infraestrutura").entries.map((s) => s.name)).toEqual([
+      "Carlos",
+      "Geral",
+    ]);
+    expect(sourcesForTeam(src, "Inovação").entries.map((s) => s.name)).toEqual(["Geral"]);
+    expect(sourcesForTeam(src, null)).toMatchObject({ applied: false });
+    expect(sourcesForTeam([{ name: "x", team: null }], "Sistemas").applied).toBe(false);
+  });
+});

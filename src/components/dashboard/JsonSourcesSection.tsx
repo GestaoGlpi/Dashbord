@@ -11,6 +11,7 @@ import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import { maskUrl, validateJsonUrl, type JsonSourceEntry } from "@/lib/glpi/json-source";
 import { previewJsonFn } from "@/lib/glpi/json-source.functions";
 import { newId } from "@/lib/glpi/widgets";
+import { useDashboard } from "./shared";
 
 /** Biblioteca de fontes JSON (ex.: um gráfico do PowerDash por técnico). URLs ficam só no servidor. */
 export function JsonSourcesSection() {
@@ -20,6 +21,15 @@ export function JsonSourcesSection() {
   const items = doc.data?.data?.items ?? [];
   const [name, setName] = React.useState("");
   const [url, setUrl] = React.useState("");
+  const [team, setTeam] = React.useState("");
+  const { options } = useDashboard();
+  const teamList = (
+    <datalist id="json-source-teams">
+      {options.teams.map((t) => (
+        <option key={t} value={t} />
+      ))}
+    </datalist>
+  );
   const [editing, setEditing] = React.useState<JsonSourceEntry | null>(null);
   const [removing, setRemoving] = React.useState<JsonSourceEntry | null>(null);
   const [testing, setTesting] = React.useState<string | null>(null);
@@ -31,10 +41,16 @@ export function JsonSourcesSection() {
     if (!v.ok) return toast.error(v.error);
     await persist([
       ...items,
-      { id: newId("src"), name: name.trim() || v.url.host, url: url.trim() },
+      {
+        id: newId("src"),
+        name: name.trim() || v.url.host,
+        url: url.trim(),
+        team: team.trim() || null,
+      },
     ]);
     setName("");
     setUrl("");
+    setTeam("");
     toast.success("Fonte cadastrada.");
   };
 
@@ -61,11 +77,13 @@ export function JsonSourcesSection() {
         <CardDescription>
           Cadastre cada URL uma vez e reutilize em vários gráficos — inclusive combinando técnicos
           num só gráfico. As URLs (com o token) ficam guardadas no servidor e só administradores as
-          veem.
+          veem. Informe a <b>equipe</b> da fonte (ex.: o JSON de um técnico) para que o filtro de
+          equipe do painel também valha para ela.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-2 md:grid-cols-[1fr_2fr_auto]">
+        {teamList}
+        <div className="grid gap-2 md:grid-cols-[1fr_2fr_1fr_auto]">
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -78,6 +96,14 @@ export function JsonSourcesSection() {
             placeholder="https://…/plugins/powerdash/front/ajax/graphic.json.php?token=…"
             spellCheck={false}
             autoComplete="off"
+          />
+          <Input
+            value={team}
+            onChange={(e) => setTeam(e.target.value)}
+            placeholder="Equipe (opcional)"
+            list="json-source-teams"
+            maxLength={120}
+            title="Equipe a que esta fonte pertence. Com ela, o filtro de equipe do painel passa a valer para esta fonte."
           />
           <Button onClick={add} disabled={!url.trim() || save.isPending}>
             <Plus /> Adicionar
@@ -104,6 +130,13 @@ export function JsonSourcesSection() {
                       onChange={(e) => setEditing({ ...editing, url: e.target.value })}
                       spellCheck={false}
                     />
+                    <Input
+                      className="h-8 w-44"
+                      value={editing.team ?? ""}
+                      placeholder="Equipe (opcional)"
+                      list="json-source-teams"
+                      onChange={(e) => setEditing({ ...editing, team: e.target.value })}
+                    />
                     <Button
                       size="icon"
                       variant="ghost"
@@ -118,6 +151,7 @@ export function JsonSourcesSection() {
                                   ...editing,
                                   name: editing.name.trim() || v.url.host,
                                   url: editing.url.trim(),
+                                  team: editing.team?.trim() || null,
                                 }
                               : x,
                           ),
@@ -142,7 +176,21 @@ export function JsonSourcesSection() {
                       <Braces className="h-4 w-4" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="font-medium">{s.name}</div>
+                      <div className="flex items-center gap-2 font-medium">
+                        {s.name}
+                        {s.team ? (
+                          <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand">
+                            {s.team}
+                          </span>
+                        ) : (
+                          <span
+                            className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
+                            title="Sem equipe: o filtro de equipe não se aplica a esta fonte (a menos que o JSON tenha coluna de equipe)."
+                          >
+                            sem equipe
+                          </span>
+                        )}
+                      </div>
                       <div className="truncate text-xs text-muted-foreground" title="Token oculto">
                         {maskUrl(s.url)}
                       </div>

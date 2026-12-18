@@ -166,6 +166,27 @@ export interface JsonSourceEntry {
   id: string;
   name: string;
   url: string;
+  /** Equipe a que a fonte pertence (ex.: JSON de um técnico). Usada pelo filtro de equipe. */
+  team?: string | null;
+}
+
+const foldTeam = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/** Mantém só as fontes da equipe filtrada; fontes sem equipe definida continuam. */
+export function sourcesForTeam<T extends { team?: string | null }>(
+  entries: T[],
+  team: string | null | undefined,
+) {
+  if (!team) return { entries, applied: false };
+  const withTeam = entries.filter((e) => e.team);
+  if (!withTeam.length) return { entries, applied: false };
+  const want = foldTeam(team);
+  return { entries: entries.filter((e) => !e.team || foldTeam(e.team) === want), applied: true };
 }
 
 /** Colunas numéricas (em ordem) de uma tabela. */
