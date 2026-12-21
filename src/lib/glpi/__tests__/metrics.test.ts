@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  pickerMonths,
   classifyLatePct,
   computeKpis,
   filterTickets,
@@ -118,5 +119,17 @@ describe("SLA do GLPI (prazo)", () => {
     expect(isLate({ ...base, dueAt: "2026-11-12T10:00:00.000Z", solutionHours: 30 }, REF)).toBe(
       false,
     );
+  });
+});
+
+describe("meses do seletor de período", () => {
+  it("inclui os meses do calendário mesmo sem chamados carregados", () => {
+    const m = pickerMonths([], 3, new Date(2026, 11, 21));
+    expect(m).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(pickerMonths(["2024-05"], 2, new Date(2026, 0, 5))).toEqual([
+      "2024-05",
+      "2025-12",
+      "2026-01",
+    ]);
   });
 });

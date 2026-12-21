@@ -140,6 +140,20 @@ export function availableMonths(tickets: Ticket[]): string[] {
   return Array.from(new Set(tickets.map((t) => monthKey(t.openedAt)))).sort();
 }
 
+/**
+ * Meses oferecidos no seletor de período: os meses dos chamados carregados mais os últimos
+ * `count` meses do calendário (até o mês atual), para que fontes JSON/SQL possam ser filtradas
+ * mesmo sem chamados carregados no painel.
+ */
+export function pickerMonths(ticketMonths: string[], count = 24, now = new Date()): string[] {
+  const out = new Set(ticketMonths);
+  for (let i = 0; i < count; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    out.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
+  return Array.from(out).sort();
+}
+
 export function inRange(iso: string, range: DateRange): boolean {
   const k = dayKey(iso);
   return k >= range.start && k <= range.end;

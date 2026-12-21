@@ -70,6 +70,7 @@ import { downloadBlob, downloadCsv } from "@/lib/glpi/csv";
 import { buildExecutiveWorkbook, XLSX_MIME } from "@/lib/glpi/executive-export";
 import {
   availableMonths,
+  pickerMonths,
   describePeriod,
   filterTickets,
   fmtDateTime,
@@ -222,6 +223,8 @@ function Dashboard() {
 
   const allTickets = dataset.tickets;
   const months = React.useMemo(() => availableMonths(allTickets), [allTickets]);
+  // seletor: meses dos chamados + calendário (fontes JSON/SQL funcionam sem chamados carregados)
+  const periodMonths = React.useMemo(() => pickerMonths(months), [months]);
 
   // Período inicial: últimos 3 meses disponíveis
   const initialized = React.useRef<string | null>(null);
@@ -394,21 +397,21 @@ function Dashboard() {
       label: "Período: últimos 3 meses",
       group: "Período",
       icon: <Filter />,
-      run: () => setFilters((f) => ({ ...f, months: months.slice(-3), range: null })),
+      run: () => setFilters((f) => ({ ...f, months: periodMonths.slice(-3), range: null })),
     },
     {
       id: "p-6",
       label: "Período: últimos 6 meses",
       group: "Período",
       icon: <Filter />,
-      run: () => setFilters((f) => ({ ...f, months: months.slice(-6), range: null })),
+      run: () => setFilters((f) => ({ ...f, months: periodMonths.slice(-6), range: null })),
     },
     {
       id: "p-12",
       label: "Período: últimos 12 meses",
       group: "Período",
       icon: <Filter />,
-      run: () => setFilters((f) => ({ ...f, months: months.slice(-12), range: null })),
+      run: () => setFilters((f) => ({ ...f, months: periodMonths.slice(-12), range: null })),
     },
     {
       id: "p-all",
@@ -731,7 +734,7 @@ function Dashboard() {
                   {(tab === "panels" || tab === "query") && (
                     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 lg:px-6">
                       <PeriodPicker
-                        months={months}
+                        months={periodMonths}
                         value={filters}
                         onChange={(p) => setFilters((f) => ({ ...f, ...p }))}
                       />
