@@ -67,6 +67,11 @@ médias e compara com o período anterior é o painel.
 - Colunas `seg_…` (em segundos) viram médias no formato "0d 6h 58m x 3d 19h 43m"; o nome exibido é o da coluna sem `seg_` (ex.: `seg_resp_media` → `resp_media`, com `variacao_resp_media_pct`).
 - Demais colunas de texto (ex.: `tecnico`) viram agrupamento.
 
+Também funciona com um resumo **por técnico e por dia** (sem listar chamados): coluna `dia`,
+`chamados` (quantidade) e colunas `soma_seg_…` com a soma dos tempos em segundos. O painel soma os
+dias do período e divide pela quantidade para obter a média (ex.: `soma_seg_resp_media` →
+`resp_media` e `variacao_resp_media_pct`).
+
 No gráfico, marque **Tabela comparativa → Agrupar e comparar com o período anterior**. Para um
 quadrado do resumo, use **Contar linhas** com **Período anterior automático**. Mês inteiro é
 comparado com o mês anterior; outros intervalos, com o mesmo número de dias anteriores.

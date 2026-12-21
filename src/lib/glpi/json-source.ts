@@ -550,14 +550,33 @@ export function isPerTicketTable(table: {
 }): boolean {
   if (!table.rows.length || !periodColumnOf(table)) return false;
   const numeric = numericColumns(table);
+  if (isSummedTable(numeric)) return true;
   const hasTicket = numeric.some((c) => TICKET_NAME.test(c) && !MEASURE_NAME.test(c));
   return hasTicket && numeric.some((c) => SECONDS_COL.test(c));
 }
 
-/** Nome da coluna de saída: o nome da fonte sem o prefixo/sufixo de segundos (seg_resp_media → resp_media). */
-function metricName(c: string): string {
-  return c.replace(SECONDS_COL, "") || c;
+/** Somas por dia/técnico (ex.: soma_seg_resp_media), divididas por "chamados" para obter a média. */
+const SUM_COL = /^soma_/i;
+
+/**
+ * Resumo já agregado na fonte (ex.: uma linha por técnico e dia): coluna "chamados" com a
+ * quantidade e colunas soma_… com a soma dos tempos. O painel soma o período e calcula a média.
+ */
+function isSummedTable(numeric: string[]): boolean {
+  return numeric.some((c) => /^chamados$/i.test(c)) && numeric.some((c) => SUM_COL.test(c));
 }
+
+/** Nome da coluna de saída: sem soma_ e seg_ (soma_seg_resp_media → resp_media). */
+function metricName(c: string): string {
+  return c.replace(SUM_COL, "").replace(SECONDS_COL, "") || c;
+}
+
+/** Coluna de variação no formato da consulta original (tempo_nossa_mao → variacao_nossa_mao_pct). */
+function variationName(c: string): string {
+  return `variacao_${metricName(c).replace(/^tempo_/i, "")}_pct`;
+}
+
+const isSecondsCol = (c: string) => SECONDS_COL.test(c.replace(SUM_COL, ""));
 
 function pctChange(prev: number | null, cur: number | null, zeroIsNA: boolean): string {
   const p = prev ?? 0;
@@ -579,14 +598,20 @@ export function compareTable(
 ): { columns: string[]; rows: Record<string, JsonCell>[]; applied: string[]; ignored: string[] } {
   const period = periodColumnOf(table);
   const numeric = numericColumns(table);
-  const countCol =
-    spec.countColumn && table.columns.includes(spec.countColumn)
+  // resumo agregado na fonte: soma "chamados" e divide as somas de tempo por ele
+  const summed = isSummedTable(numeric);
+  const weightCol = summed ? numeric.find((c) => /^chamados$/i.test(c))! : null;
+  const countCol = summed
+    ? null
+    : spec.countColumn && table.columns.includes(spec.countColumn)
       ? spec.countColumn
       : (numeric.find((c) => TICKET_NAME.test(c) && !MEASURE_NAME.test(c)) ?? null);
   const groupBy = spec.groupBy?.length
     ? spec.groupBy.filter((c) => table.columns.includes(c))
     : table.columns.filter((c) => c !== period && !numeric.includes(c));
-  const metrics = numeric.filter((c) => c !== countCol && !groupBy.includes(c));
+  const metrics = summed
+    ? numeric.filter((c) => SUM_COL.test(c) && !groupBy.includes(c))
+    : numeric.filter((c) => c !== countCol && !groupBy.includes(c));
 
   const cur = filterTable(table, f);
   const periodActive =
@@ -618,13 +643,14 @@ export function compareTable(
         groups.set(k, g);
       }
       const a = g[which];
-      a.n++;
+      const w = weightCol ? (toNumber(r[weightCol]) ?? 0) : 1;
+      a.n += w;
       if (countCol && r[countCol] != null && r[countCol] !== "") a.ids.add(String(r[countCol]));
       metrics.forEach((m, i) => {
         const v = toNumber(r[m]);
         if (v != null) {
           a.sums[i] += v;
-          a.counts[i]++;
+          a.counts[i] += w;
         }
       });
     }
@@ -635,14 +661,14 @@ export function compareTable(
   const count = (a: Acc) => (countCol ? a.ids.size : a.n);
   const avg = (a: Acc, i: number) => (a.counts[i] ? a.sums[i] / a.counts[i] : null);
   const fmt = (m: string, v: number | null) =>
-    SECONDS_COL.test(m) ? formatDuration(v ?? 0) : v == null ? "—" : Number(v.toFixed(2));
+    isSecondsCol(m) ? formatDuration(v ?? 0) : v == null ? "—" : Number(v.toFixed(2));
 
   // mesmo formato da consulta original do PowerDash: "42x15", "-64.29%", "0d 6h 58m x 3d 19h 43m"
   const columns = [...groupBy, "chamados"];
   if (comparing) columns.push("variacao_chamados_pct");
   for (const m of metrics) {
     columns.push(metricName(m));
-    if (comparing) columns.push(`variacao_${metricName(m)}_pct`);
+    if (comparing) columns.push(variationName(m));
   }
   const sorted = [...groups.values()].sort(
     (a, b) =>
@@ -662,7 +688,7 @@ export function compareTable(
         const name = metricName(m);
         if (comparing) {
           row[name] = `${fmt(m, avg(g.prev, i))} x ${fmt(m, avg(g.cur, i))}`;
-          row[`variacao_${name}_pct`] = pctChange(avg(g.prev, i), avg(g.cur, i), true);
+          row[variationName(m)] = pctChange(avg(g.prev, i), avg(g.cur, i), true);
         } else row[name] = fmt(m, avg(g.cur, i));
       });
       return row;

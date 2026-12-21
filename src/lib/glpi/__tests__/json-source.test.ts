@@ -375,6 +375,67 @@ describe("tabela comparativa (uma linha por chamado)", () => {
     ).toBe(false);
   });
 
+  it("resumo por técnico e dia (soma_seg_…): soma o período e calcula a média", () => {
+    const t = {
+      columns: [
+        "equipa",
+        "tecnico",
+        "dia",
+        "chamados",
+        "soma_seg_resp_media",
+        "soma_seg_tempo_nossa_mao",
+      ],
+      rows: [
+        {
+          equipa: "Sistemas",
+          tecnico: "Ana",
+          dia: "2026-10-10",
+          chamados: 2,
+          soma_seg_resp_media: 7200,
+          soma_seg_tempo_nossa_mao: 3600,
+        },
+        {
+          equipa: "Sistemas",
+          tecnico: "Ana",
+          dia: "2026-11-03",
+          chamados: 1,
+          soma_seg_resp_media: 3600,
+          soma_seg_tempo_nossa_mao: 0,
+        },
+        {
+          equipa: "Sistemas",
+          tecnico: "Ana",
+          dia: "2026-11-20",
+          chamados: 3,
+          soma_seg_resp_media: 18000,
+          soma_seg_tempo_nossa_mao: 10800,
+        },
+      ],
+    };
+    expect(isPerTicketTable(t)).toBe(true);
+    const r = compareTable(t, {}, { start: "2026-11-01", end: "2026-11-30" });
+    expect(r.columns).toEqual([
+      "equipa",
+      "tecnico",
+      "chamados",
+      "variacao_chamados_pct",
+      "resp_media",
+      "variacao_resp_media_pct",
+      "tempo_nossa_mao",
+      "variacao_nossa_mao_pct",
+    ]);
+    expect(r.rows[0]).toEqual({
+      equipa: "Sistemas",
+      tecnico: "Ana",
+      chamados: "2x4",
+      variacao_chamados_pct: "100.00%",
+      resp_media: "0d 1h 0m x 0d 1h 30m",
+      variacao_resp_media_pct: "50.00%",
+      tempo_nossa_mao: "0d 0h 30m x 0d 0h 45m",
+      variacao_nossa_mao_pct: "50.00%",
+    });
+  });
+
   it("aplica o filtro de equipe pela coluna da fonte", () => {
     const r = compareTable(
       table,
