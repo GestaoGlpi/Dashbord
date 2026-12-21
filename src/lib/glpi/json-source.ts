@@ -540,6 +540,20 @@ export function formatDuration(sec: number | null): string {
   return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
+/**
+ * A fonte traz uma linha por chamado (número do chamado + data + tempos em segundos)?
+ * Nesse caso o painel agrupa automaticamente em vez de listar chamado por chamado.
+ */
+export function isPerTicketTable(table: {
+  columns: string[];
+  rows: Record<string, JsonCell>[];
+}): boolean {
+  if (!table.rows.length || !periodColumnOf(table)) return false;
+  const numeric = numericColumns(table);
+  const hasTicket = numeric.some((c) => TICKET_NAME.test(c) && !MEASURE_NAME.test(c));
+  return hasTicket && numeric.some((c) => SECONDS_COL.test(c));
+}
+
 /** Nome da coluna de saída: o nome da fonte sem o prefixo/sufixo de segundos (seg_resp_media → resp_media). */
 function metricName(c: string): string {
   return c.replace(SECONDS_COL, "") || c;

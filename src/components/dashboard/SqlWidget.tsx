@@ -1051,7 +1051,7 @@ export function JsonEditor({
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            checked={!!value.compare}
+            checked={!!value.compare || (value.compare === undefined && !!result?.sourceColumns)}
             onChange={(e) => {
               const compare = e.target.checked ? {} : null;
               onChange({ ...value, compare, chart: e.target.checked ? "table" : value.chart });

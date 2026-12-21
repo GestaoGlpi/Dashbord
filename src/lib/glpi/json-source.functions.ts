@@ -7,6 +7,8 @@ import { findAccessibleWidget } from "../server/widgets.server";
 import {
   combineTables,
   compareTable,
+  isPerTicketTable,
+  JSON_MAX_ROWS,
   sourcesForTeam,
   type CompareSpec,
   type JsonSourceEntry,
@@ -94,7 +96,8 @@ async function load(
       name: e.name,
       table: await fetchJsonTable(
         bindUrlParams(e.url, params ?? {}),
-        spec.compare ? COMPARE_MAX_ROWS : undefined,
+        // lê tudo: tabelas com uma linha por chamado são agrupadas aqui (ver abaixo)
+        spec.compare === null ? undefined : COMPARE_MAX_ROWS,
       ),
     })),
   );
@@ -104,10 +107,14 @@ async function load(
   } catch {
     /* ignorado */
   }
-  if (spec.compare) {
-    const all = tables.flatMap((t) => t.table.rows);
-    const cols = Array.from(new Set(tables.flatMap((t) => t.table.columns)));
-    const r = compareTable({ columns: cols, rows: all }, spec.compare, {
+  const all = tables.flatMap((t) => t.table.rows);
+  const cols = Array.from(new Set(tables.flatMap((t) => t.table.columns)));
+  // agrupar: marcado no gráfico, ou automático quando a fonte traz uma linha por chamado
+  const compare =
+    spec.compare ??
+    (spec.compare === undefined && isPerTicketTable({ columns: cols, rows: all }) ? {} : null);
+  if (compare) {
+    const r = compareTable({ columns: cols, rows: all }, compare, {
       start: params?.inicio,
       end: params?.fim,
       team: byTeam.applied ? null : params?.equipe,
@@ -126,6 +133,11 @@ async function load(
       preFiltered: { applied: r.applied, ignored: r.ignored },
       sourceColumns: cols,
     };
+  }
+  // sem agrupar: devolve no máximo JSON_MAX_ROWS linhas por fonte
+  for (const t of tables) {
+    if (t.table.rows.length > JSON_MAX_ROWS)
+      t.table = { ...t.table, rows: t.table.rows.slice(0, JSON_MAX_ROWS) };
   }
   if (tables.length === 1) {
     const t = tables[0].table;

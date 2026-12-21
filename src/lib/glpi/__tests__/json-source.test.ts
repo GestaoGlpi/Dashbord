@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_PREVIOUS,
   compareTable,
+  isPerTicketTable,
   computeKpiFromTable,
   COUNT_ROWS,
   periodColumnOf,
@@ -362,6 +363,16 @@ describe("tabela comparativa (uma linha por chamado)", () => {
     expect(ana.resolucao).toBe("0d 1h 0m x 0d 2h 30m");
     expect(ana.variacao_resolucao_pct).toBe("150.00%");
     expect(r.rows.find((x) => x.tecnico === "Bruno")!.resolucao).toBe("0d 0h 0m x 1d 1h 0m");
+  });
+
+  it("reconhece a fonte com uma linha por chamado (agrupamento automático)", () => {
+    expect(isPerTicketTable(table)).toBe(true);
+    expect(
+      isPerTicketTable({
+        columns: ["chamado_id", "data"],
+        rows: [{ chamado_id: 1, data: "2026-11-01" }],
+      }),
+    ).toBe(false);
   });
 
   it("aplica o filtro de equipe pela coluna da fonte", () => {
