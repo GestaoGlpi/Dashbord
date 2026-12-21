@@ -24,11 +24,65 @@ import {
   type Kpis,
 } from "@/lib/glpi/metrics";
 import { ALL } from "@/lib/glpi/types";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { getKpiSourceValuesFn } from "@/lib/glpi/kpi-sources.functions";
+import type { KpiSourceValue, SummaryKpiKey } from "@/lib/glpi/json-source";
 import { deltaFrom, KpiCard, useDashboard } from "./shared";
 import { useTicketDetails } from "./TicketDetails";
 
 /** KPIs executivos; cada cartão abre o detalhamento dos chamados que o originam. */
+type KpiCardProps = React.ComponentProps<typeof KpiCard>;
+const SourceCtx = React.createContext<Partial<Record<SummaryKpiKey, KpiSourceValue>>>({});
+
+/** Quadrado do resumo: usa a fonte JSON configurada para ele (se houver) ou os chamados carregados. */
+function Kpi({
+  sk,
+  higherIsBetter,
+  ...props
+}: KpiCardProps & { sk: SummaryKpiKey; higherIsBetter: boolean }) {
+  const ov = React.useContext(SourceCtx)[sk];
+  if (!ov) return <KpiCard {...props} />;
+  const pp = sk === "slaPct" || sk === "reopenPct";
+  const hint = ov.hiddenByTeam
+    ? `Fonte “${ov.sourceName}” é de outra equipe`
+    : ov.error
+      ? `Erro na fonte “${ov.sourceName}”: ${ov.error}`
+      : `PowerDash · ${ov.sourceName}`;
+  return (
+    <KpiCard
+      {...props}
+      amount={ov.value}
+      trend={undefined}
+      onClick={undefined}
+      delta={
+        ov.previous != null
+          ? deltaFrom(ov.value, ov.previous, higherIsBetter, pp ? "pp" : "pct")
+          : null
+      }
+      hint={hint}
+    />
+  );
+}
+
 export function ExecutiveSummary() {
+  const { params } = useDashboard();
+  const getSources = useServerFn(getKpiSourceValuesFn);
+  const sources = useQuery({
+    queryKey: ["json", "kpi-sources", params],
+    queryFn: () => getSources({ data: { params } }),
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
+    retry: 1,
+  });
+  return (
+    <SourceCtx.Provider value={sources.data ?? {}}>
+      <ExecutiveSummaryCards />
+    </SourceCtx.Provider>
+  );
+}
+
+function ExecutiveSummaryCards() {
   const { tickets, allTickets, filters, referenceDate, tvMode } = useDashboard();
   const open = useTicketDetails();
   const k = computeKpis(tickets, referenceDate);
@@ -79,7 +133,9 @@ export function ExecutiveSummary() {
   if (tvMode) {
     return (
       <div className="stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KpiCard
+        <Kpi
+          sk="total"
+          higherIsBetter={false}
           large
           label="Volume"
           amount={k.total}
@@ -88,7 +144,9 @@ export function ExecutiveSummary() {
           trend={series.total}
           delta={prev ? deltaFrom(k.total, prev.total, false) : null}
         />
-        <KpiCard
+        <Kpi
+          sk="slaPct"
+          higherIsBetter={true}
           large
           label="Dentro do SLA"
           amount={k.slaPct}
@@ -98,7 +156,9 @@ export function ExecutiveSummary() {
           trend={series.sla}
           delta={prev ? deltaFrom(k.slaPct, prev.slaPct, true, "pp") : null}
         />
-        <KpiCard
+        <Kpi
+          sk="avgSolution"
+          higherIsBetter={false}
           large
           label="Solução média"
           amount={k.avgSolutionHours}
@@ -107,7 +167,9 @@ export function ExecutiveSummary() {
           trend={series.sol}
           delta={prev ? deltaFrom(k.avgSolutionHours, prev.avgSolutionHours, false) : null}
         />
-        <KpiCard
+        <Kpi
+          sk="reopenPct"
+          higherIsBetter={false}
           large
           label="Reaberturas"
           amount={k.reopenCoverage ? k.reopenPct : null}
@@ -122,7 +184,9 @@ export function ExecutiveSummary() {
 
   return (
     <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
-      <KpiCard
+      <Kpi
+        sk="total"
+        higherIsBetter={false}
         label="Chamados"
         amount={k.total}
         format={(v) => fmtNumber(v)}
@@ -131,7 +195,9 @@ export function ExecutiveSummary() {
         delta={prev ? deltaFrom(k.total, prev.total, false) : null}
         onClick={() => open({ title: "Todos os chamados", tickets })}
       />
-      <KpiCard
+      <Kpi
+        sk="slaPct"
+        higherIsBetter={true}
         label="Dentro do SLA"
         amount={k.slaPct}
         format={(v) => fmtPct(v)}
@@ -141,7 +207,9 @@ export function ExecutiveSummary() {
         delta={prev ? deltaFrom(k.slaPct, prev.slaPct, true, "pp") : null}
         onClick={() => open({ title: "Chamados solucionados (base do SLA)", tickets: solved })}
       />
-      <KpiCard
+      <Kpi
+        sk="avgSolution"
+        higherIsBetter={false}
         label="Solução média"
         amount={k.avgSolutionHours}
         format={fmtHours}
@@ -150,7 +218,9 @@ export function ExecutiveSummary() {
         delta={prev ? deltaFrom(k.avgSolutionHours, prev.avgSolutionHours, false) : null}
         onClick={() => open({ title: "Chamados com solução informada", tickets: solved })}
       />
-      <KpiCard
+      <Kpi
+        sk="avgFirstResponse"
+        higherIsBetter={false}
         label="1ª resposta média"
         amount={k.avgFirstResponseMin}
         format={fmtMinutes}
@@ -159,7 +229,9 @@ export function ExecutiveSummary() {
         delta={prev ? deltaFrom(k.avgFirstResponseMin, prev.avgFirstResponseMin, false) : null}
         onClick={() => open({ title: "Chamados (primeira resposta)", tickets })}
       />
-      <KpiCard
+      <Kpi
+        sk="open"
+        higherIsBetter={false}
         label="Em aberto"
         amount={k.open}
         format={(v) => fmtNumber(v)}
@@ -170,7 +242,9 @@ export function ExecutiveSummary() {
           open({ title: "Chamados em aberto", tickets: tickets.filter((t) => !isSolved(t)) })
         }
       />
-      <KpiCard
+      <Kpi
+        sk="late"
+        higherIsBetter={false}
         label="Fora do SLA"
         amount={k.late}
         format={(v) => fmtNumber(v)}
@@ -185,7 +259,9 @@ export function ExecutiveSummary() {
           })
         }
       />
-      <KpiCard
+      <Kpi
+        sk="reopenPct"
+        higherIsBetter={false}
         label="% Reabertura"
         amount={k.reopenCoverage ? k.reopenPct : null}
         format={(v) => (k.reopenCoverage ? fmtPct(v) : "—")}
@@ -196,7 +272,9 @@ export function ExecutiveSummary() {
           open({ title: "Chamados reabertos", tickets: tickets.filter((t) => t.reopened === true) })
         }
       />
-      <KpiCard
+      <Kpi
+        sk="reopened"
+        higherIsBetter={false}
         label="Reabertos"
         amount={k.reopenCoverage ? k.reopened : null}
         format={(v) => (k.reopenCoverage ? fmtNumber(v) : "—")}

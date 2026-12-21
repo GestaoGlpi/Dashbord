@@ -392,3 +392,50 @@ export function kpiValue(
   const sum = valid.reduce((a, b) => a + b, 0);
   return mode === "avg" ? sum / valid.length : sum;
 }
+
+// ---------------------------------------------------------------------------
+// Quadrados do resumo executivo alimentados por fontes JSON
+// ---------------------------------------------------------------------------
+
+export const SUMMARY_KPI_KEYS = [
+  "total",
+  "slaPct",
+  "avgSolution",
+  "avgFirstResponse",
+  "open",
+  "late",
+  "reopenPct",
+  "reopened",
+] as const;
+export type SummaryKpiKey = (typeof SUMMARY_KPI_KEYS)[number];
+
+export const SUMMARY_KPI_LABELS: Record<SummaryKpiKey, string> = {
+  total: "Chamados",
+  slaPct: "Dentro do SLA",
+  avgSolution: "Solução média",
+  avgFirstResponse: "1ª resposta média",
+  open: "Em aberto",
+  late: "Fora do SLA",
+  reopenPct: "% Reabertura",
+  reopened: "Reabertos",
+};
+
+export interface KpiSourceItem {
+  key: SummaryKpiKey;
+  sourceId: string;
+  /** Coluna com o valor do quadrado. */
+  valueColumn: string;
+  /** Coluna com o valor do período anterior (para a variação). */
+  previousColumn?: string | null;
+  /** Como resumir quando houver várias linhas (padrão: primeira linha). */
+  mode?: KpiMode;
+}
+
+export interface KpiSourceValue {
+  value: number | null;
+  previous: number | null;
+  sourceName: string;
+  /** Fonte excluída pelo filtro de equipe (equipe cadastrada na fonte). */
+  hiddenByTeam?: boolean;
+  error?: string;
+}

@@ -1,0 +1,74 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireUser } from "../server/auth.server";
+import { readDoc } from "../server/db.server";
+import { fetchJsonTable } from "../server/json-fetch.server";
+import {
+  kpiValue,
+  sourcesForTeam,
+  type JsonSourceEntry,
+  type KpiSourceItem,
+  type KpiSourceValue,
+  type SummaryKpiKey,
+} from "./json-source";
+import { bindUrlParams } from "./sql-params";
+
+const paramsInput = z
+  .object({
+    inicio: z.string().max(30).nullable(),
+    fim: z.string().max(30).nullable(),
+    equipe: z.string().max(200).nullable(),
+    cliente: z.string().max(200).nullable(),
+  })
+  .partial()
+  .optional();
+
+/**
+ * Valores dos quadrados do resumo que usam fontes JSON. A URL (com token) fica no
+ * servidor; qualquer usuário com acesso recebe só os números.
+ */
+export const getKpiSourceValuesFn = createServerFn({ method: "POST" })
+  .validator(z.object({ params: paramsInput }))
+  .handler(async ({ data }): Promise<Partial<Record<SummaryKpiKey, KpiSourceValue>>> => {
+    requireUser("viewer");
+    const items = readDoc<{ items: KpiSourceItem[] }>("kpi_sources")?.data?.items ?? [];
+    if (!items.length) return {};
+    const lib = readDoc<{ items: JsonSourceEntry[] }>("json_sources")?.data?.items ?? [];
+    const cache = new Map<string, ReturnType<typeof fetchJsonTable>>();
+    const out: Partial<Record<SummaryKpiKey, KpiSourceValue>> = {};
+    for (const item of items) {
+      const src = lib.find((s) => s.id === item.sourceId);
+      if (!src) {
+        out[item.key] = {
+          value: null,
+          previous: null,
+          sourceName: "?",
+          error: "Fonte removida da biblioteca.",
+        };
+        continue;
+      }
+      if (!sourcesForTeam([src], data.params?.equipe).entries.length) {
+        out[item.key] = { value: null, previous: null, sourceName: src.name, hiddenByTeam: true };
+        continue;
+      }
+      try {
+        const url = bindUrlParams(src.url, data.params ?? {});
+        if (!cache.has(url)) cache.set(url, fetchJsonTable(url));
+        const t = await cache.get(url)!;
+        const mode = item.mode ?? "first";
+        out[item.key] = {
+          value: kpiValue(t.rows, item.valueColumn, mode),
+          previous: item.previousColumn ? kpiValue(t.rows, item.previousColumn, mode) : null,
+          sourceName: src.name,
+        };
+      } catch (e: any) {
+        out[item.key] = {
+          value: null,
+          previous: null,
+          sourceName: src.name,
+          error: e?.message ?? String(e),
+        };
+      }
+    }
+    return out;
+  });

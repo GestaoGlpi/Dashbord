@@ -27,6 +27,7 @@ import { AlertsSection } from "./AlertsSection";
 import { BackupSection } from "./BackupSection";
 import { DbConnectionSection } from "./DbConnectionSection";
 import { JsonSourcesSection } from "./JsonSourcesSection";
+import { KpiSourcesSection } from "./KpiSourcesSection";
 import { SqlSyncSection } from "./SqlSyncSection";
 import { RefreshSettings } from "./RefreshSettings";
 import { ScheduleSection } from "./ScheduleSection";
@@ -53,6 +54,7 @@ export function SettingsTab() {
           ["sec-banco", "Indicadores do banco"],
           ["sec-outras", "CSV e API"],
           ["sec-json", "Fontes JSON"],
+          ["sec-quadros", "Quadrados do resumo"],
           ["sec-atualizacao", "Atualização"],
           ["sec-relatorios", "Relatórios"],
           ["sec-alertas", "Alertas"],
@@ -110,6 +112,9 @@ export function SettingsTab() {
       </div>
       <div className="scroll-mt-40">
         <JsonSourcesSection />
+      </div>
+      <div className="scroll-mt-40">
+        <KpiSourcesSection />
       </div>
       <div id="sec-atualizacao" className="scroll-mt-40">
         <RefreshSettings />
