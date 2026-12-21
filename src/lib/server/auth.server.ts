@@ -13,7 +13,7 @@ import {
   getRequestHeader,
   setCookie,
 } from "@tanstack/react-start/server";
-import { isAllowedEmail, requiresEmailVerification } from "./config.server";
+import { isAllowedEmail, requiresEmailVerification, serverConfig } from "./config.server";
 import { getDb, nowIso } from "./db.server";
 
 const scrypt = promisify(scryptCb) as (
@@ -186,8 +186,15 @@ function assertSameOrigin() {
   if (req.method === "GET" || req.method === "HEAD") return;
   const origin = req.headers.get("origin");
   if (!origin) return;
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (!host || new URL(origin).host !== host)
+  const originHost = new URL(origin).host;
+  const hosts = [req.headers.get("x-forwarded-host"), req.headers.get("host")];
+  // endereço público configurado (ex.: Codespaces ou proxy reverso)
+  try {
+    hosts.push(new URL(serverConfig.appUrl).host);
+  } catch {
+    /* APP_URL inválido */
+  }
+  if (!hosts.some((h) => h && h.split(",")[0].trim() === originHost))
     throw new Error("Origem da requisição não permitida.");
 }
 

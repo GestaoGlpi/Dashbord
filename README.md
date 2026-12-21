@@ -55,6 +55,22 @@ docker compose down -v
 > para o servidor de e-mail da empresa, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
 > de HTTPS.
 
+## Rodar no GitHub Codespaces
+
+O repositório tem configuração pronta (`.devcontainer/`): Node 22, Bun e Docker.
+
+1. No GitHub, abra o repositório → **Code → Codespaces → Create codespace on main** e aguarde
+   a instalação terminar (o terminal mostra o `bun install`).
+2. No terminal do Codespace:
+   ```bash
+   bun run dev
+   ```
+3. Abra a aba **Portas (Ports)**, clique no endereço da porta **3000** e crie a conta com um e-mail
+   `@pontestur.com.br` (sem SMTP no Codespace, a confirmação de e-mail fica desligada).
+
+O Codespace roda na nuvem do GitHub: ele não alcança o banco do GLPI que está só na rede da
+empresa ou no seu computador. Fontes JSON públicas (como o PowerDash) funcionam normalmente.
+
 ## Configuração (variáveis de ambiente)
 
 | Variável                                                                       | Padrão                  | Função                                                           |

@@ -1,0 +1,27 @@
+{
+  "name": "Painel GLPI PontesTur",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "postCreateCommand": "npm install -g bun && bun install",
+  "forwardPorts": [3000, 3080, 8025],
+  "portsAttributes": {
+    "3000": { "label": "Painel (bun run dev)", "onAutoForward": "openBrowser" },
+    "3080": { "label": "Painel (Docker)" },
+    "8025": { "label": "Mailpit (e-mails de teste)" }
+  },
+  "remoteEnv": {
+    "ALLOWED_EMAIL_DOMAINS": "pontestur.com.br",
+    "APP_URL": "https://${containerEnv:CODESPACE_NAME}-3000.${containerEnv:GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss"
+      ]
+    }
+  }
+}
