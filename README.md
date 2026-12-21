@@ -55,6 +55,22 @@ docker compose down -v
 > para o servidor de e-mail da empresa, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
 > de HTTPS.
 
+## Consultas do PowerDash que seguem os filtros do painel
+
+Para que um JSON do PowerDash acompanhe o período e a equipe escolhidos no topo, a consulta deve
+trazer **uma linha por chamado**, sem agregar nem comparar dentro do SQL. Quem agrupa, calcula
+médias e compara com o período anterior é o painel.
+
+- `data`: data do chamado (`t.date`). É por ela que o período é recortado.
+- `equipa` ou `equipe`: nome do grupo. É por ela que a equipe é filtrada.
+- `chamado_id`: número do chamado (contado sem repetir).
+- Colunas `seg_…` (em segundos) viram médias exibidas como "1d 2h 3m".
+- Demais colunas de texto (ex.: `tecnico`) viram agrupamento.
+
+No gráfico, marque **Tabela comparativa → Agrupar e comparar com o período anterior**. Para um
+quadrado do resumo, use **Contar linhas** com **Período anterior automático**. Mês inteiro é
+comparado com o mês anterior; outros intervalos, com o mesmo número de dias anteriores.
+
 ## Rodar no GitHub Codespaces
 
 O repositório tem configuração pronta (`.devcontainer/`): Node 22, Bun e Docker.

@@ -451,8 +451,17 @@ export const COUNT_ROWS = "__count__";
 /** Valor especial: variação calculada no período anterior de mesmo tamanho (pela coluna de data). */
 export const AUTO_PREVIOUS = "__auto__";
 
-/** Período imediatamente anterior, com o mesmo número de dias (datas AAAA-MM-DD). */
+/** Período imediatamente anterior: mesmos meses de calendário ou o mesmo número de dias (AAAA-MM-DD). */
 export function previousRange(start: string, end: string): { start: string; end: string } {
+  // meses inteiros (ex.: 01/11 a 30/11): compara com os meses de calendário anteriores
+  const [sy, sm, sd] = start.slice(0, 10).split("-").map(Number);
+  const [ey, em, ed] = end.slice(0, 10).split("-").map(Number);
+  if (sd === 1 && ed === new Date(Date.UTC(ey, em, 0)).getUTCDate()) {
+    const months = (ey - sy) * 12 + (em - sm) + 1;
+    const ps = new Date(Date.UTC(sy, sm - 1 - months, 1));
+    const pe = new Date(Date.UTC(sy, sm - 1, 0));
+    return { start: ps.toISOString().slice(0, 10), end: pe.toISOString().slice(0, 10) };
+  }
   const d = (x: string) => new Date(`${x.slice(0, 10)}T12:00:00Z`);
   const days = Math.round((d(end).getTime() - d(start).getTime()) / 86_400_000) + 1;
   const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -508,4 +517,157 @@ export function computeKpiFromTable(
     previous = kpiValue(cur.table.rows, item.previousColumn, mode);
   }
   return { value, previous, periodApplied, periodActive };
+}
+
+// ---------------------------------------------------------------------------
+// Tabela comparativa: a fonte traz uma linha por chamado e o painel agrupa,
+// calcula as médias e compara o período escolhido com o anterior.
+// ---------------------------------------------------------------------------
+
+export interface CompareSpec {
+  /** Colunas de agrupamento (vazio = colunas de texto, exceto a data). */
+  groupBy?: string[];
+  /** Coluna com o número do chamado (contagem sem repetir). Vazio = automático. */
+  countColumn?: string | null;
+}
+
+/** Colunas em segundos, exibidas como "1d 2h 3m". */
+const SECONDS_COL = /(^seg_|_seg$|segundos|seconds?$|_secs?$)/i;
+
+export function formatDuration(sec: number | null): string {
+  if (sec == null || !Number.isFinite(sec)) return "—";
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
+function metricLabel(c: string): string {
+  const accents: Record<string, string> = {
+    resolucao: "resolução",
+    solucao: "solução",
+    mao: "mão",
+    media: "média",
+    duracao: "duração",
+    atencao: "atenção",
+  };
+  const base =
+    c
+      .replace(SECONDS_COL, "")
+      .replace(/[_-]+/g, " ")
+      .trim()
+      .split(" ")
+      .map((w) => accents[w.toLowerCase()] ?? w)
+      .join(" ") || c;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+function pctChange(prev: number | null, cur: number | null, zeroIsNA: boolean): string {
+  const p = prev ?? 0;
+  const c = cur ?? 0;
+  if (p === 0) {
+    if (zeroIsNA) return "N/A";
+    return c > 0 ? "100,00%" : "0,00%";
+  }
+  if (zeroIsNA && c === 0) return "N/A";
+  const v = ((c - p) / p) * 100;
+  return `${v.toFixed(2).replace(".", ",")}%`;
+}
+
+/** Monta a tabela comparativa já recortada pelos filtros do painel. */
+export function compareTable(
+  table: { columns: string[]; rows: Record<string, JsonCell>[] },
+  spec: CompareSpec,
+  f: TableFilter,
+): { columns: string[]; rows: Record<string, JsonCell>[]; applied: string[]; ignored: string[] } {
+  const period = periodColumnOf(table);
+  const numeric = numericColumns(table);
+  const countCol =
+    spec.countColumn && table.columns.includes(spec.countColumn)
+      ? spec.countColumn
+      : (numeric.find((c) => TICKET_NAME.test(c) && !MEASURE_NAME.test(c)) ?? null);
+  const groupBy = spec.groupBy?.length
+    ? spec.groupBy.filter((c) => table.columns.includes(c))
+    : table.columns.filter((c) => c !== period && !numeric.includes(c));
+  const metrics = numeric.filter((c) => c !== countCol && !groupBy.includes(c));
+
+  const cur = filterTable(table, f);
+  const periodActive =
+    !!(f.start || f.end) && !(f.start?.startsWith("1900") && f.end?.startsWith("2999"));
+  const comparing =
+    periodActive && !!f.start && !!f.end && cur.applied.some((a) => a.startsWith("período"));
+  const prevRows = comparing
+    ? filterTable(table, { ...f, ...previousRange(f.start!, f.end!) }).table.rows
+    : [];
+
+  type Acc = { ids: Set<string>; n: number; sums: number[]; counts: number[] };
+  const groups = new Map<string, { key: Record<string, JsonCell>; cur: Acc; prev: Acc }>();
+  const newAcc = (): Acc => ({
+    ids: new Set(),
+    n: 0,
+    sums: metrics.map(() => 0),
+    counts: metrics.map(() => 0),
+  });
+  const add = (rows: Record<string, JsonCell>[], which: "cur" | "prev") => {
+    for (const r of rows) {
+      const k = JSON.stringify(groupBy.map((g) => r[g] ?? ""));
+      let g = groups.get(k);
+      if (!g) {
+        g = {
+          key: Object.fromEntries(groupBy.map((c) => [c, r[c] ?? ""])),
+          cur: newAcc(),
+          prev: newAcc(),
+        };
+        groups.set(k, g);
+      }
+      const a = g[which];
+      a.n++;
+      if (countCol && r[countCol] != null && r[countCol] !== "") a.ids.add(String(r[countCol]));
+      metrics.forEach((m, i) => {
+        const v = toNumber(r[m]);
+        if (v != null) {
+          a.sums[i] += v;
+          a.counts[i]++;
+        }
+      });
+    }
+  };
+  add(cur.table.rows, "cur");
+  add(prevRows, "prev");
+
+  const count = (a: Acc) => (countCol ? a.ids.size : a.n);
+  const avg = (a: Acc, i: number) => (a.counts[i] ? a.sums[i] / a.counts[i] : null);
+  const fmt = (m: string, v: number | null) =>
+    SECONDS_COL.test(m) ? formatDuration(v) : v == null ? "—" : Number(v.toFixed(2));
+
+  const columns = [...groupBy, "Total de chamados"];
+  if (comparing) columns.push("Var. chamados");
+  for (const m of metrics) {
+    columns.push(metricLabel(m));
+    if (comparing) columns.push(`Var. ${metricLabel(m).toLowerCase()}`);
+  }
+  const sorted = [...groups.values()].sort(
+    (a, b) =>
+      groupBy
+        .map((g) => String(a.key[g]).localeCompare(String(b.key[g]), "pt-BR"))
+        .find((x) => x !== 0) ?? 0,
+  );
+  const rows = sorted
+    .filter((g) => g.cur.n > 0 || (comparing && g.prev.n > 0))
+    .map((g) => {
+      const row: Record<string, JsonCell> = { ...g.key };
+      if (comparing) {
+        row["Total de chamados"] = `${count(g.prev)} x ${count(g.cur)}`;
+        row["Var. chamados"] = pctChange(count(g.prev), count(g.cur), false);
+      } else row["Total de chamados"] = count(g.cur);
+      metrics.forEach((m, i) => {
+        const label = metricLabel(m);
+        if (comparing) {
+          row[label] = `${fmt(m, avg(g.prev, i))} x ${fmt(m, avg(g.cur, i))}`;
+          row[`Var. ${label.toLowerCase()}`] = pctChange(avg(g.prev, i), avg(g.cur, i), true);
+        } else row[label] = fmt(m, avg(g.cur, i));
+      });
+      return row;
+    });
+  const applied = [...cur.applied];
+  if (comparing) applied.push("comparado com o período anterior");
+  return { columns, rows, applied, ignored: cur.ignored };
 }

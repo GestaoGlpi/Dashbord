@@ -91,6 +91,11 @@ export interface JsonWidget extends WidgetBase, TabularOptions {
   valueIndex?: number;
   /** URL avulsa (gráficos antigos); novos gráficos usam a biblioteca. */
   url: string;
+  /**
+   * Tabela comparativa: a fonte traz uma linha por chamado (com data) e o painel
+   * agrupa, calcula médias e compara o período escolhido com o anterior.
+   */
+  compare?: { groupBy?: string[]; countColumn?: string | null } | null;
   labelColumn?: string;
   valueColumns?: string[];
 }

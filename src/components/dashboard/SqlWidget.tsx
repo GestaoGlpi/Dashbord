@@ -497,7 +497,16 @@ export function JsonWidgetView({
   const run = useServerFn(runJsonWidgetFn);
   // as variáveis podem estar nas URLs da biblioteca (invisíveis aqui): envia todas
   const q = useQuery({
-    queryKey: ["json", panelId, widget.id, widget.sourceIds, widget.url, widget.valueIndex, params],
+    queryKey: [
+      "json",
+      panelId,
+      widget.id,
+      widget.sourceIds,
+      widget.url,
+      widget.valueIndex,
+      widget.compare,
+      params,
+    ],
     queryFn: () => run({ data: { panelId, widgetId: widget.id, params } }),
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
@@ -527,22 +536,33 @@ export function JsonWidgetView({
 }
 
 /** Aplica período/equipe/cliente do painel às linhas da fonte JSON e descreve o que foi aplicado. */
-function useFilteredJson<T extends TabularResult & { teamBySource?: boolean }>(
-  data: T | undefined | null,
-  enabled: boolean,
-) {
+function useFilteredJson<
+  T extends TabularResult & {
+    teamBySource?: boolean;
+    preFiltered?: { applied: string[]; ignored: string[] };
+  },
+>(data: T | undefined | null, enabled: boolean) {
   const { params } = useDashboard();
   return React.useMemo(() => {
     if (!data) return null;
-    if (!enabled) return { result: data, note: null as React.ReactNode, filteredOut: false };
-    const out = filterTable(data, {
-      start: params.inicio,
-      end: params.fim,
-      // equipe já aplicada pelo cadastro da fonte (biblioteca)
-      team: data.teamBySource ? null : params.equipe,
-      client: params.cliente,
-    });
-    if (data.teamBySource && params.equipe) out.applied.push("equipe (cadastro da fonte)");
+    if (!enabled && !data.preFiltered)
+      return { result: data, note: null as React.ReactNode, filteredOut: false };
+    // tabela comparativa: já recortada e agrupada no servidor
+    const out = data.preFiltered
+      ? {
+          table: data,
+          applied: [...data.preFiltered.applied],
+          ignored: [...data.preFiltered.ignored],
+        }
+      : filterTable(data, {
+          start: params.inicio,
+          end: params.fim,
+          // equipe já aplicada pelo cadastro da fonte (biblioteca)
+          team: data.teamBySource ? null : params.equipe,
+          client: params.cliente,
+        });
+    if (!data.preFiltered && data.teamBySource && params.equipe)
+      out.applied.push("equipe (cadastro da fonte)");
     // fonte excluída pela equipe: não há colunas para avaliar os demais filtros
     if (data.teamBySource && !data.columns.length) out.ignored.length = 0;
     const note =
@@ -576,6 +596,7 @@ function useFilteredJson<T extends TabularResult & { teamBySource?: boolean }>(
       note,
       filteredOut:
         (data.rows.length > 0 && out.table.rows.length === 0) ||
+        (!!data.preFiltered && data.rows.length === 0) ||
         (!!data.teamBySource && data.rows.length === 0),
     };
   }, [data, enabled, params]);
@@ -867,8 +888,16 @@ export function JsonEditor({
   const saveLib = useSaveDoc<{ items: JsonSourceEntry[] }>("json_sources");
   const sources = lib.data?.data?.items ?? [];
   const [result, setResult] = React.useState<
-    (TabularResult & { name: string | null; comment: string | null; origin: string | null }) | null
+    | (TabularResult & {
+        name: string | null;
+        comment: string | null;
+        origin: string | null;
+        preFiltered?: { applied: string[]; ignored: string[] };
+        sourceColumns?: string[];
+      })
+    | null
   >(null);
+  const [rawColumns, setRawColumns] = React.useState<string[]>([]);
   const filteredPreview = useFilteredJson(result, value.applyFilters !== false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -877,7 +906,7 @@ export function JsonEditor({
   const selected = value.sourceIds ?? [];
   const legacy = !selected.length && !!value.url;
 
-  const load = async (ids = selected) => {
+  const load = async (ids = selected, compare = value.compare) => {
     setError(null);
     if (!ids.length && !value.url) return setError("Selecione ao menos uma fonte.");
     setBusy(true);
@@ -887,10 +916,12 @@ export function JsonEditor({
           sourceIds: ids,
           url: ids.length ? undefined : value.url,
           valueIndex: value.valueIndex ?? 0,
+          compare: compare ?? null,
           params,
         },
       });
       setResult(r);
+      setRawColumns(r.sourceColumns ?? r.columns);
       if (r.name && ["", "Fonte JSON", "Novo gráfico", "Consulta SQL"].includes(value.title.trim()))
         onChange({ ...value, sourceIds: ids, title: r.name });
     } catch (e: any) {
@@ -1013,6 +1044,55 @@ export function JsonEditor({
         onChange={(p) => onChange({ ...value, ...p })}
         json
       />
+      <Field
+        label="Tabela comparativa (uma linha por chamado na fonte)"
+        hint="Use quando a consulta do PowerDash traz um chamado por linha, com data. O painel agrupa (ex.: equipe e técnico), conta os chamados, calcula as médias (colunas seg_… viram tempo) e compara o período escolhido no topo com o período anterior de mesmo tamanho."
+      >
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={!!value.compare}
+            onChange={(e) => {
+              const compare = e.target.checked ? {} : null;
+              onChange({ ...value, compare, chart: e.target.checked ? "table" : value.chart });
+              if (selected.length || value.url) void load(selected, compare);
+            }}
+          />
+          Agrupar e comparar com o período anterior
+        </label>
+        {value.compare && rawColumns.length > 0 && (
+          <div className="mt-2 space-y-2">
+            <p className="text-xs text-muted-foreground">
+              Agrupar por (vazio = automático: colunas de texto):
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {rawColumns.map((c) => {
+                const on = value.compare?.groupBy?.includes(c) ?? false;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      const cur = value.compare?.groupBy ?? [];
+                      const groupBy = on ? cur.filter((x) => x !== c) : [...cur, c];
+                      const compare = { ...value.compare, groupBy };
+                      onChange({ ...value, compare });
+                      void load(selected, compare);
+                    }}
+                    className={
+                      on
+                        ? "rounded-full border border-brand bg-brand px-2.5 py-0.5 text-xs text-brand-foreground"
+                        : "rounded-full border bg-card px-2.5 py-0.5 text-xs hover:border-brand/50"
+                    }
+                  >
+                    {c}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Field>
       {selected.length > 1 && (
         <Field
           label="Ao combinar: coluna numérica de cada fonte"

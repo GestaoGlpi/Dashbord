@@ -4,7 +4,14 @@ import { requireUser } from "../server/auth.server";
 import { readDoc } from "../server/db.server";
 import { fetchJsonTable } from "../server/json-fetch.server";
 import { findAccessibleWidget } from "../server/widgets.server";
-import { combineTables, sourcesForTeam, type JsonSourceEntry, type JsonTable } from "./json-source";
+import {
+  combineTables,
+  compareTable,
+  sourcesForTeam,
+  type CompareSpec,
+  type JsonSourceEntry,
+  type JsonTable,
+} from "./json-source";
 import { bindUrlParams } from "./sql-params";
 
 export interface JsonSourceResult extends JsonTable {
@@ -15,7 +22,22 @@ export interface JsonSourceResult extends JsonTable {
   elapsedMs: number;
   /** Origem (protocolo + host) da primeira fonte — base para links de chamados. */
   origin: string | null;
+  /** Filtros já aplicados no servidor (tabela comparativa): o navegador não recorta de novo. */
+  preFiltered?: { applied: string[]; ignored: string[] };
+  /** Colunas originais da fonte (tabela comparativa), para o editor escolher o agrupamento. */
+  sourceColumns?: string[];
 }
+
+const compareInput = z
+  .object({
+    groupBy: z.array(z.string().max(200)).max(20).optional(),
+    countColumn: z.string().max(200).nullable().optional(),
+  })
+  .nullable()
+  .optional();
+
+/** Linhas lidas da fonte quando o painel agrupa (uma linha por chamado). */
+const COMPARE_MAX_ROWS = 200_000;
 
 const paramsInput = z
   .object({
@@ -34,7 +56,12 @@ function librarySources(): JsonSourceEntry[] {
 }
 
 async function load(
-  spec: { sourceIds?: string[]; url?: string; valueIndex?: number },
+  spec: {
+    sourceIds?: string[];
+    url?: string;
+    valueIndex?: number;
+    compare?: CompareSpec | null;
+  },
   params: Params,
 ): Promise<JsonSourceResult> {
   const started = Date.now();
@@ -65,7 +92,10 @@ async function load(
   const tables = await Promise.all(
     entries.map(async (e) => ({
       name: e.name,
-      table: await fetchJsonTable(bindUrlParams(e.url, params ?? {})),
+      table: await fetchJsonTable(
+        bindUrlParams(e.url, params ?? {}),
+        spec.compare ? COMPARE_MAX_ROWS : undefined,
+      ),
     })),
   );
   let origin: string | null = null;
@@ -73,6 +103,29 @@ async function load(
     origin = new URL(entries[0].url).origin;
   } catch {
     /* ignorado */
+  }
+  if (spec.compare) {
+    const all = tables.flatMap((t) => t.table.rows);
+    const cols = Array.from(new Set(tables.flatMap((t) => t.table.columns)));
+    const r = compareTable({ columns: cols, rows: all }, spec.compare, {
+      start: params?.inicio,
+      end: params?.fim,
+      team: byTeam.applied ? null : params?.equipe,
+      client: params?.cliente,
+    });
+    if (byTeam.applied && params?.equipe) r.applied.push("equipe (cadastro da fonte)");
+    return {
+      name: tables[0].table.name ?? (tables[0].name || null),
+      comment: null,
+      columns: r.columns,
+      rows: r.rows,
+      totalRows: r.rows.length,
+      truncated: tables.some((t) => t.table.totalRows > t.table.rows.length),
+      elapsedMs: Date.now() - started,
+      origin,
+      preFiltered: { applied: r.applied, ignored: r.ignored },
+      sourceColumns: cols,
+    };
   }
   if (tables.length === 1) {
     const t = tables[0].table;
@@ -106,6 +159,7 @@ export const previewJsonFn = createServerFn({ method: "POST" })
       url: z.string().max(4000).optional(),
       sourceIds: z.array(z.string().max(100)).max(20).optional(),
       valueIndex: z.number().int().min(0).max(50).optional(),
+      compare: compareInput,
       params: paramsInput,
     }),
   )
@@ -123,5 +177,8 @@ export const runJsonWidgetFn = createServerFn({ method: "POST" })
     const me = requireUser("viewer");
     const w = findAccessibleWidget(me, data.panelId, data.widgetId);
     if (w.kind !== "json") throw new Error("Este gráfico não é uma fonte JSON.");
-    return load({ sourceIds: w.sourceIds, url: w.url, valueIndex: w.valueIndex }, data.params);
+    return load(
+      { sourceIds: w.sourceIds, url: w.url, valueIndex: w.valueIndex, compare: w.compare },
+      data.params,
+    );
   });

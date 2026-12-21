@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AUTO_PREVIOUS,
+  compareTable,
   computeKpiFromTable,
   COUNT_ROWS,
   periodColumnOf,
@@ -278,8 +279,16 @@ describe("quadrados com lista de chamados (contagem por período)", () => {
   it("acha a coluna de data e calcula o período anterior de mesmo tamanho", () => {
     expect(periodColumnOf(table)).toBe("data");
     expect(previousRange("2026-11-01", "2026-11-30")).toEqual({
-      start: "2026-10-02",
+      start: "2026-10-01",
       end: "2026-10-31",
+    });
+    expect(previousRange("2026-01-01", "2026-03-31")).toEqual({
+      start: "2025-10-01",
+      end: "2025-12-31",
+    });
+    expect(previousRange("2026-11-10", "2026-11-16")).toEqual({
+      start: "2026-11-03",
+      end: "2026-11-09",
     });
   });
 
@@ -299,5 +308,69 @@ describe("quadrados com lista de chamados (contagem por período)", () => {
       { start: "2026-11-01", end: "2026-11-30" },
     );
     expect(r).toEqual({ value: 1233, previous: null, periodApplied: false, periodActive: true });
+  });
+});
+
+describe("tabela comparativa (uma linha por chamado)", () => {
+  const table = {
+    columns: ["equipa", "tecnico", "chamado_id", "data", "seg_resolucao"],
+    rows: [
+      {
+        equipa: "Sistemas",
+        tecnico: "Ana",
+        chamado_id: 1,
+        data: "2026-10-05 09:00:00",
+        seg_resolucao: 3600,
+      },
+      {
+        equipa: "Sistemas",
+        tecnico: "Ana",
+        chamado_id: 2,
+        data: "2026-11-03 09:00:00",
+        seg_resolucao: 7200,
+      },
+      {
+        equipa: "Sistemas",
+        tecnico: "Ana",
+        chamado_id: 3,
+        data: "2026-11-10 09:00:00",
+        seg_resolucao: 10800,
+      },
+      {
+        equipa: "Infraestrutura",
+        tecnico: "Bruno",
+        chamado_id: 4,
+        data: "2026-11-12 09:00:00",
+        seg_resolucao: 90000,
+      },
+    ],
+  };
+
+  it("agrupa, conta e compara com o período anterior", () => {
+    const r = compareTable(table, {}, { start: "2026-11-01", end: "2026-11-30" });
+    expect(r.columns).toEqual([
+      "equipa",
+      "tecnico",
+      "Total de chamados",
+      "Var. chamados",
+      "Resolução",
+      "Var. resolução",
+    ]);
+    const ana = r.rows.find((x) => x.tecnico === "Ana")!;
+    expect(ana["Total de chamados"]).toBe("1 x 2");
+    expect(ana["Var. chamados"]).toBe("100,00%");
+    expect(ana["Resolução"]).toBe("0d 1h 0m x 0d 2h 30m");
+    expect(ana["Var. resolução"]).toBe("150,00%");
+    expect(r.rows.find((x) => x.tecnico === "Bruno")!["Resolução"]).toBe("— x 1d 1h 0m");
+  });
+
+  it("aplica o filtro de equipe pela coluna da fonte", () => {
+    const r = compareTable(
+      table,
+      {},
+      { start: "2026-11-01", end: "2026-11-30", team: "infraestrutura" },
+    );
+    expect(r.rows.map((x) => x.tecnico)).toEqual(["Bruno"]);
+    expect(r.applied.some((a) => a.startsWith("equipe"))).toBe(true);
   });
 });
