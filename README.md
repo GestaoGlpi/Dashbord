@@ -64,7 +64,7 @@ médias e compara com o período anterior é o painel.
 - `data`: data do chamado (`t.date`). É por ela que o período é recortado.
 - `equipa` ou `equipe`: nome do grupo. É por ela que a equipe é filtrada.
 - `chamado_id`: número do chamado (contado sem repetir).
-- Colunas `seg_…` (em segundos) viram médias exibidas como "1d 2h 3m".
+- Colunas `seg_…` (em segundos) viram médias no formato "0d 6h 58m x 3d 19h 43m"; o nome exibido é o da coluna sem `seg_` (ex.: `seg_resp_media` → `resp_media`, com `variacao_resp_media_pct`).
 - Demais colunas de texto (ex.: `tecnico`) viram agrupamento.
 
 No gráfico, marque **Tabela comparativa → Agrupar e comparar com o período anterior**. Para um

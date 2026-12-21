@@ -351,17 +351,17 @@ describe("tabela comparativa (uma linha por chamado)", () => {
     expect(r.columns).toEqual([
       "equipa",
       "tecnico",
-      "Total de chamados",
-      "Var. chamados",
-      "Resolução",
-      "Var. resolução",
+      "chamados",
+      "variacao_chamados_pct",
+      "resolucao",
+      "variacao_resolucao_pct",
     ]);
     const ana = r.rows.find((x) => x.tecnico === "Ana")!;
-    expect(ana["Total de chamados"]).toBe("1 x 2");
-    expect(ana["Var. chamados"]).toBe("100,00%");
-    expect(ana["Resolução"]).toBe("0d 1h 0m x 0d 2h 30m");
-    expect(ana["Var. resolução"]).toBe("150,00%");
-    expect(r.rows.find((x) => x.tecnico === "Bruno")!["Resolução"]).toBe("— x 1d 1h 0m");
+    expect(ana.chamados).toBe("1x2");
+    expect(ana.variacao_chamados_pct).toBe("100.00%");
+    expect(ana.resolucao).toBe("0d 1h 0m x 0d 2h 30m");
+    expect(ana.variacao_resolucao_pct).toBe("150.00%");
+    expect(r.rows.find((x) => x.tecnico === "Bruno")!.resolucao).toBe("0d 0h 0m x 1d 1h 0m");
   });
 
   it("aplica o filtro de equipe pela coluna da fonte", () => {

@@ -540,24 +540,9 @@ export function formatDuration(sec: number | null): string {
   return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
-function metricLabel(c: string): string {
-  const accents: Record<string, string> = {
-    resolucao: "resolução",
-    solucao: "solução",
-    mao: "mão",
-    media: "média",
-    duracao: "duração",
-    atencao: "atenção",
-  };
-  const base =
-    c
-      .replace(SECONDS_COL, "")
-      .replace(/[_-]+/g, " ")
-      .trim()
-      .split(" ")
-      .map((w) => accents[w.toLowerCase()] ?? w)
-      .join(" ") || c;
-  return base.charAt(0).toUpperCase() + base.slice(1);
+/** Nome da coluna de saída: o nome da fonte sem o prefixo/sufixo de segundos (seg_resp_media → resp_media). */
+function metricName(c: string): string {
+  return c.replace(SECONDS_COL, "") || c;
 }
 
 function pctChange(prev: number | null, cur: number | null, zeroIsNA: boolean): string {
@@ -565,11 +550,11 @@ function pctChange(prev: number | null, cur: number | null, zeroIsNA: boolean): 
   const c = cur ?? 0;
   if (p === 0) {
     if (zeroIsNA) return "N/A";
-    return c > 0 ? "100,00%" : "0,00%";
+    return c > 0 ? "100.00%" : "0.00%";
   }
   if (zeroIsNA && c === 0) return "N/A";
   const v = ((c - p) / p) * 100;
-  return `${v.toFixed(2).replace(".", ",")}%`;
+  return `${v.toFixed(2)}%`;
 }
 
 /** Monta a tabela comparativa já recortada pelos filtros do painel. */
@@ -636,13 +621,14 @@ export function compareTable(
   const count = (a: Acc) => (countCol ? a.ids.size : a.n);
   const avg = (a: Acc, i: number) => (a.counts[i] ? a.sums[i] / a.counts[i] : null);
   const fmt = (m: string, v: number | null) =>
-    SECONDS_COL.test(m) ? formatDuration(v) : v == null ? "—" : Number(v.toFixed(2));
+    SECONDS_COL.test(m) ? formatDuration(v ?? 0) : v == null ? "—" : Number(v.toFixed(2));
 
-  const columns = [...groupBy, "Total de chamados"];
-  if (comparing) columns.push("Var. chamados");
+  // mesmo formato da consulta original do PowerDash: "42x15", "-64.29%", "0d 6h 58m x 3d 19h 43m"
+  const columns = [...groupBy, "chamados"];
+  if (comparing) columns.push("variacao_chamados_pct");
   for (const m of metrics) {
-    columns.push(metricLabel(m));
-    if (comparing) columns.push(`Var. ${metricLabel(m).toLowerCase()}`);
+    columns.push(metricName(m));
+    if (comparing) columns.push(`variacao_${metricName(m)}_pct`);
   }
   const sorted = [...groups.values()].sort(
     (a, b) =>
@@ -655,15 +641,15 @@ export function compareTable(
     .map((g) => {
       const row: Record<string, JsonCell> = { ...g.key };
       if (comparing) {
-        row["Total de chamados"] = `${count(g.prev)} x ${count(g.cur)}`;
-        row["Var. chamados"] = pctChange(count(g.prev), count(g.cur), false);
-      } else row["Total de chamados"] = count(g.cur);
+        row.chamados = `${count(g.prev)}x${count(g.cur)}`;
+        row.variacao_chamados_pct = pctChange(count(g.prev), count(g.cur), false);
+      } else row.chamados = count(g.cur);
       metrics.forEach((m, i) => {
-        const label = metricLabel(m);
+        const name = metricName(m);
         if (comparing) {
-          row[label] = `${fmt(m, avg(g.prev, i))} x ${fmt(m, avg(g.cur, i))}`;
-          row[`Var. ${label.toLowerCase()}`] = pctChange(avg(g.prev, i), avg(g.cur, i), true);
-        } else row[label] = fmt(m, avg(g.cur, i));
+          row[name] = `${fmt(m, avg(g.prev, i))} x ${fmt(m, avg(g.cur, i))}`;
+          row[`variacao_${name}_pct`] = pctChange(avg(g.prev, i), avg(g.cur, i), true);
+        } else row[name] = fmt(m, avg(g.cur, i));
       });
       return row;
     });
