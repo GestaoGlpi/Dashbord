@@ -6,7 +6,10 @@ import {
 } from "../glpi/json-source";
 
 /** Busca uma URL JSON pelo servidor (GET, até 5 MB, 20 s) e normaliza em tabela. */
-export async function fetchJsonTable(rawUrl: string): Promise<JsonTable & { totalRows: number }> {
+export async function fetchJsonTable(
+  rawUrl: string,
+  maxRows?: number,
+): Promise<JsonTable & { totalRows: number }> {
   const v = validateJsonUrl(rawUrl);
   if (!v.ok) throw new Error(v.error);
   let res: Response;
@@ -37,7 +40,7 @@ export async function fetchJsonTable(rawUrl: string): Promise<JsonTable & { tota
       cause: e,
     });
   }
-  const table = normalizeJsonPayload(payload);
+  const table = normalizeJsonPayload(payload, maxRows);
   const raw = (payload as any)?.data ?? (Array.isArray(payload) ? payload : null);
   return { ...table, totalRows: Array.isArray(raw) ? raw.length : table.rows.length };
 }

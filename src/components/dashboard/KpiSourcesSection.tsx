@@ -9,7 +9,10 @@ import { Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import {
+  AUTO_PREVIOUS,
+  COUNT_ROWS,
   numericColumns,
+  periodColumnOf,
   SUMMARY_KPI_KEYS,
   SUMMARY_KPI_LABELS,
   type JsonSourceEntry,
@@ -29,7 +32,9 @@ export function KpiSourcesSection() {
   const preview = useServerFn(previewJsonFn);
   const sources = lib.data?.data?.items ?? [];
   const [items, setItems] = React.useState<KpiSourceItem[]>([]);
-  const [columns, setColumns] = React.useState<Record<string, string[]>>({});
+  const [columns, setColumns] = React.useState<
+    Record<string, { numeric: string[]; period: string | null }>
+  >({});
   const [loading, setLoading] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -42,12 +47,12 @@ export function KpiSourcesSection() {
       setLoading(sourceId);
       try {
         const r = await preview({ data: { sourceIds: [sourceId] } });
-        const cols = numericColumns(r);
-        setColumns((c) => ({ ...c, [sourceId]: cols }));
-        return cols;
+        const info = { numeric: numericColumns(r), period: periodColumnOf(r) };
+        setColumns((c) => ({ ...c, [sourceId]: info }));
+        return info;
       } catch (e: any) {
         toast.error(e?.message ?? String(e));
-        return [];
+        return { numeric: [] as string[], period: null as string | null };
       } finally {
         setLoading(null);
       }
@@ -73,8 +78,15 @@ export function KpiSourcesSection() {
 
   const chooseSource = async (key: SummaryKpiKey, sourceId: string) => {
     if (sourceId === NONE) return set(key, null);
-    const cols = await loadColumns(sourceId);
-    // sugestão: primeira coluna numérica como valor e uma "anterior" como período anterior
+    const info = await loadColumns(sourceId);
+    const cols = info.numeric;
+    // lista de chamados com data (ex.: chamado_id + data): conta as linhas do período escolhido
+    const onlyIds = cols.every((c) => /(^id$|_id$|chamado|ticket)/i.test(c));
+    if (info.period && onlyIds) {
+      set(key, { sourceId, valueColumn: COUNT_ROWS, previousColumn: AUTO_PREVIOUS });
+      return;
+    }
+    // totais prontos: primeira coluna numérica como valor e uma "anterior" como período anterior
     const prev = cols.find((c) => /anterior|previous|prev/i.test(c)) ?? null;
     const value = cols.find((c) => c !== prev) ?? "";
     set(key, { sourceId, valueColumn: value, previousColumn: prev });
@@ -125,7 +137,8 @@ export function KpiSourcesSection() {
                 <tbody>
                   {SUMMARY_KPI_KEYS.map((key) => {
                     const it = get(key);
-                    const cols = it ? (columns[it.sourceId] ?? []) : [];
+                    const info = it ? columns[it.sourceId] : undefined;
+                    const cols = info?.numeric ?? [];
                     return (
                       <tr key={key} className="border-t">
                         <td className="whitespace-nowrap px-3 py-2 font-medium">
@@ -151,6 +164,10 @@ export function KpiSourcesSection() {
                                 onChange={(valueColumn) => set(key, { valueColumn })}
                                 options={[
                                   { value: "", label: "Escolha…" },
+                                  {
+                                    value: COUNT_ROWS,
+                                    label: "Contar linhas (cada linha = 1 chamado)",
+                                  },
                                   ...cols.map((c) => ({ value: c, label: c })),
                                 ]}
                               />
@@ -166,6 +183,14 @@ export function KpiSourcesSection() {
                               onChange={(v) => set(key, { previousColumn: v === NONE ? null : v })}
                               options={[
                                 { value: NONE, label: "Sem variação" },
+                                ...(info?.period
+                                  ? [
+                                      {
+                                        value: AUTO_PREVIOUS,
+                                        label: `Período anterior automático (coluna “${info.period}”)`,
+                                      },
+                                    ]
+                                  : []),
                                 ...cols.map((c) => ({ value: c, label: c })),
                               ]}
                             />

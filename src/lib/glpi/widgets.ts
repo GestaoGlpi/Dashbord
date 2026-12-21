@@ -66,7 +66,7 @@ interface TabularOptions {
   /** Colunas com números de chamado (vazio = detecção automática). */
   ticketColumns?: string[];
   /** Indicadores: como resumir cada coluna (padrão: soma). */
-  kpiMode?: "sum" | "avg" | "first" | "last";
+  kpiMode?: "count" | "sum" | "avg" | "first" | "last";
 }
 
 export interface SqlWidget extends WidgetBase, TabularOptions {

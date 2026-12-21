@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  AUTO_PREVIOUS,
+  computeKpiFromTable,
+  COUNT_ROWS,
+  periodColumnOf,
+  previousRange,
   detectTicketColumns,
   maskUrl,
   normalizeJsonPayload,
@@ -255,5 +260,44 @@ describe("colunas de equipe com outros nomes", () => {
     expect(filterTable(t, { team: "inovacao" }).table.rows.map((x) => x.tecnico)).toEqual([
       "Carlos",
     ]);
+  });
+});
+
+describe("quadrados com lista de chamados (contagem por período)", () => {
+  const table = {
+    columns: ["chamado_id", "data"],
+    rows: [
+      { chamado_id: 1, data: "2026-10-05 09:00:00" },
+      { chamado_id: 2, data: "2026-10-20 10:00:00" },
+      { chamado_id: 3, data: "2026-11-02 08:00:00" },
+      { chamado_id: 4, data: "2026-11-15 08:00:00" },
+      { chamado_id: 5, data: "2026-11-30 18:00:00" },
+    ],
+  };
+
+  it("acha a coluna de data e calcula o período anterior de mesmo tamanho", () => {
+    expect(periodColumnOf(table)).toBe("data");
+    expect(previousRange("2026-11-01", "2026-11-30")).toEqual({
+      start: "2026-10-02",
+      end: "2026-10-31",
+    });
+  });
+
+  it("conta os chamados do período e compara com o anterior", () => {
+    const r = computeKpiFromTable(
+      table,
+      { valueColumn: COUNT_ROWS, previousColumn: AUTO_PREVIOUS },
+      { start: "2026-11-01", end: "2026-11-30" },
+    );
+    expect(r).toEqual({ value: 3, previous: 2, periodApplied: true, periodActive: true });
+  });
+
+  it("sem coluna de data, não aplica o período nem calcula variação automática", () => {
+    const r = computeKpiFromTable(
+      { columns: ["chamados"], rows: [{ chamados: 1233 }] },
+      { valueColumn: "chamados", previousColumn: AUTO_PREVIOUS },
+      { start: "2026-11-01", end: "2026-11-30" },
+    );
+    expect(r).toEqual({ value: 1233, previous: null, periodApplied: false, periodActive: true });
   });
 });

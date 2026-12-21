@@ -48,7 +48,7 @@ function Kpi({
     ? `Fonte “${ov.sourceName}” é de outra equipe`
     : ov.error
       ? `Erro na fonte “${ov.sourceName}”: ${ov.error}`
-      : `PowerDash · ${ov.sourceName}`;
+      : `PowerDash · ${ov.sourceName}${ov.periodActive && !ov.periodApplied ? " · período definido no PowerDash" : ""}`;
   return (
     <KpiCard
       {...props}

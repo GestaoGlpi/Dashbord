@@ -27,7 +27,7 @@ function toCell(v: unknown): JsonCell {
 }
 
 /** Converte a resposta em tabela (colunas na ordem de aparição). */
-export function normalizeJsonPayload(payload: unknown): JsonTable {
+export function normalizeJsonPayload(payload: unknown, maxRows = JSON_MAX_ROWS): JsonTable {
   let name: string | null = null;
   let comment: string | null = null;
   let list: unknown = payload;
@@ -53,7 +53,7 @@ export function normalizeJsonPayload(payload: unknown): JsonTable {
     throw new Error('Formato não reconhecido: esperava uma lista de linhas (ex.: campo "data").');
   }
   const columns: string[] = [];
-  const rows = list.slice(0, JSON_MAX_ROWS).map((item) => {
+  const rows = list.slice(0, maxRows).map((item) => {
     const row: Record<string, JsonCell> = {};
     if (item && typeof item === "object" && !Array.isArray(item)) {
       for (const [k, v] of Object.entries(item as Record<string, unknown>)) {
@@ -369,9 +369,10 @@ export function filterTable<T extends { columns: string[]; rows: Record<string, 
   return { table: { ...table, rows }, applied, ignored };
 }
 
-export type KpiMode = "sum" | "avg" | "first" | "last";
+export type KpiMode = "count" | "sum" | "avg" | "first" | "last";
 
 export const KPI_MODE_LABELS: Record<KpiMode, string> = {
+  count: "Contar linhas",
   sum: "Soma das linhas",
   avg: "Média das linhas",
   first: "Primeira linha",
@@ -384,6 +385,7 @@ export function kpiValue(
   column: string,
   mode: KpiMode,
 ): number | null {
+  if (mode === "count") return rows.length;
   const nums = rows.map((r) => toNumber(r[column]));
   const valid = nums.filter((n): n is number => n != null);
   if (!valid.length) return null;
@@ -435,7 +437,75 @@ export interface KpiSourceValue {
   value: number | null;
   previous: number | null;
   sourceName: string;
+  /** O filtro de período do painel foi aplicado (a fonte tem coluna de data). */
+  periodApplied?: boolean;
+  /** Há período escolhido no painel. */
+  periodActive?: boolean;
   /** Fonte excluída pelo filtro de equipe (equipe cadastrada na fonte). */
   hiddenByTeam?: boolean;
   error?: string;
+}
+
+/** Valor especial: o quadrado conta as linhas (ex.: um chamado por linha). */
+export const COUNT_ROWS = "__count__";
+/** Valor especial: variação calculada no período anterior de mesmo tamanho (pela coluna de data). */
+export const AUTO_PREVIOUS = "__auto__";
+
+/** Período imediatamente anterior, com o mesmo número de dias (datas AAAA-MM-DD). */
+export function previousRange(start: string, end: string): { start: string; end: string } {
+  const d = (x: string) => new Date(`${x.slice(0, 10)}T12:00:00Z`);
+  const days = Math.round((d(end).getTime() - d(start).getTime()) / 86_400_000) + 1;
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  return {
+    start: iso(d(start).getTime() - days * 86_400_000),
+    end: iso(d(start).getTime() - 86_400_000),
+  };
+}
+
+/** Coluna de data/período encontrada na tabela (ou null). */
+export function periodColumnOf(table: {
+  columns: string[];
+  rows: Record<string, JsonCell>[];
+}): string | null {
+  const re = /(semana|data|dia|mes|mês|periodo|período|date|week|month|abertura|competencia)/i;
+  return (
+    table.columns.find((c) => re.test(c) && table.rows.some((r) => parsePeriodCell(r[c]))) ?? null
+  );
+}
+
+/**
+ * Valor de um quadrado a partir de uma tabela, já recortada pelos filtros do painel.
+ * Contagem (COUNT_ROWS) com variação automática compara com o período anterior de mesmo tamanho.
+ */
+export function computeKpiFromTable(
+  table: { columns: string[]; rows: Record<string, JsonCell>[] },
+  item: { valueColumn: string; previousColumn?: string | null; mode?: KpiMode },
+  f: TableFilter,
+): {
+  value: number | null;
+  previous: number | null;
+  periodApplied: boolean;
+  periodActive: boolean;
+} {
+  const periodActive =
+    !!(f.start || f.end) && !(f.start?.startsWith("1900") && f.end?.startsWith("2999"));
+  const cur = filterTable(table, f);
+  const periodApplied = cur.applied.some((a) => a.startsWith("período"));
+  const counting = item.valueColumn === COUNT_ROWS;
+  const mode: KpiMode = counting ? "count" : (item.mode ?? "first");
+  const value = kpiValue(cur.table.rows, item.valueColumn, mode);
+  let previous: number | null = null;
+  if (item.previousColumn === AUTO_PREVIOUS) {
+    if (periodActive && periodApplied && f.start && f.end) {
+      const p = previousRange(f.start, f.end);
+      previous = kpiValue(
+        filterTable(table, { ...f, start: p.start, end: p.end }).table.rows,
+        item.valueColumn,
+        mode,
+      );
+    }
+  } else if (item.previousColumn) {
+    previous = kpiValue(cur.table.rows, item.previousColumn, mode);
+  }
+  return { value, previous, periodApplied, periodActive };
 }

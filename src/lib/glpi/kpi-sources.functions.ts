@@ -4,7 +4,7 @@ import { requireUser } from "../server/auth.server";
 import { readDoc } from "../server/db.server";
 import { fetchJsonTable } from "../server/json-fetch.server";
 import {
-  kpiValue,
+  computeKpiFromTable,
   sourcesForTeam,
   type JsonSourceEntry,
   type KpiSourceItem,
@@ -53,14 +53,16 @@ export const getKpiSourceValuesFn = createServerFn({ method: "POST" })
       }
       try {
         const url = bindUrlParams(src.url, data.params ?? {});
-        if (!cache.has(url)) cache.set(url, fetchJsonTable(url));
+        // quadrados leem a lista inteira (ex.: um chamado por linha)
+        if (!cache.has(url)) cache.set(url, fetchJsonTable(url, 200_000));
         const t = await cache.get(url)!;
-        const mode = item.mode ?? "first";
-        out[item.key] = {
-          value: kpiValue(t.rows, item.valueColumn, mode),
-          previous: item.previousColumn ? kpiValue(t.rows, item.previousColumn, mode) : null,
-          sourceName: src.name,
-        };
+        const r = computeKpiFromTable(t, item, {
+          start: data.params?.inicio,
+          end: data.params?.fim,
+          team: src.team ? null : data.params?.equipe,
+          client: data.params?.cliente,
+        });
+        out[item.key] = { ...r, sourceName: src.name };
       } catch (e: any) {
         out[item.key] = {
           value: null,
