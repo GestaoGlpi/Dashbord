@@ -42,7 +42,7 @@ export function RefreshSettings() {
                 setCfg({ ...cfg, intervalMin: Number(v) as RefreshConfig["intervalMin"] })
               }
               options={[
-                { value: "0", label: "Desativada" },
+                { value: "0", label: "A cada 5 minutos (padrão)" },
                 { value: "15", label: "A cada 15 minutos" },
                 { value: "30", label: "A cada 30 minutos" },
                 { value: "60", label: "A cada 60 minutos" },

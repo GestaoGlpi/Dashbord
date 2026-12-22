@@ -1,17 +1,8 @@
 import * as React from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import * as Popover from "@radix-ui/react-popover";
 import {
   Activity,
-  Building2,
-  Check,
-  ChevronDown,
   ChevronsLeft,
-  ChevronsRight,
-  Command as CommandIcon,
-  Database,
-  Download,
-  FileDown,
   FileSpreadsheet,
   Filter,
   GitCompare,
@@ -37,7 +28,6 @@ import { CommandPalette, type Command } from "@/components/dashboard/CommandPale
 import { CompareTab } from "@/components/dashboard/CompareTab";
 import { ExecutiveSummary } from "@/components/dashboard/ExecutiveSummary";
 import { PanelsTab } from "@/components/dashboard/PanelsTab";
-import { PeriodPicker } from "@/components/dashboard/PeriodPicker";
 import { QueryTab } from "@/components/dashboard/QueryTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import {
@@ -49,20 +39,14 @@ import {
 import { TicketDetailsProvider } from "@/components/dashboard/TicketDetails";
 import { AutoRefreshControl } from "@/components/dashboard/AutoRefreshControl";
 import { ChargeProvider } from "@/components/dashboard/charges/ChargeDialog";
-import { ChargesTab, useNow } from "@/components/dashboard/charges/ChargesTab";
-import { useChargeConfig } from "@/hooks/use-charges";
-import { chargeCandidates } from "@/lib/glpi/charges";
+import { ChargesTab } from "@/components/dashboard/charges/ChargesTab";
+import { useChargeCandidates } from "@/components/dashboard/charges/use-charge-candidates";
+import { AppSidebar } from "@/components/dashboard/layout/AppSidebar";
+import { FilterBar } from "@/components/dashboard/layout/FilterBar";
+import { HeaderMenu } from "@/components/dashboard/layout/HeaderMenu";
 import { ActivityTab, UsersTab } from "@/components/dashboard/UsersTab";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown";
-import { Notice, Skeleton, Spinner } from "@/components/ui/misc";
+import { Skeleton, Spinner } from "@/components/ui/misc";
 import { useAccess } from "@/hooks/use-access";
 import {
   DEFAULT_REFRESH,
@@ -81,7 +65,6 @@ import {
   describePeriod,
   filterTickets,
   fmtDateTime,
-  fmtNumber,
 } from "@/lib/glpi/metrics";
 import { EXPORT_HEADER, exportRows } from "@/lib/glpi/operations";
 import { ALL, EMPTY_FILTERS, type DashboardFilters } from "@/lib/glpi/types";
@@ -199,14 +182,7 @@ function PendingAccess({ name }: { name: string }) {
   );
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+|@/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
-}
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -230,6 +206,7 @@ function Dashboard() {
     dataset,
     isShared,
     isAdmin,
+    loaded: !isLoading,
     // no Modo TV o próprio contador da TV comanda as atualizações
     intervalSec: tvMode ? 0 : autoRefreshSec,
   });
@@ -242,15 +219,9 @@ function Dashboard() {
   // seletor: meses dos chamados + calendário (fontes JSON/SQL funcionam sem chamados carregados)
   const periodMonths = React.useMemo(() => pickerMonths(months), [months]);
   // chamados críticos para cobrar (selo no menu)
-  const chargeCfg = useChargeConfig();
-  const nowMinute = useNow();
-  const criticalCharges = React.useMemo(
-    () =>
-      chargeCandidates(allTickets, chargeCfg, nowMinute).filter(
-        (c) => c.assessment.level === "critical",
-      ).length,
-    [allTickets, chargeCfg, nowMinute],
-  );
+  const criticalCharges = useChargeCandidates(allTickets).filter(
+    (c) => c.assessment.level === "critical",
+  ).length;
 
   // Período inicial: últimos 3 meses disponíveis (uma vez por origem de dados)
   const initialized = React.useRef<string | null>(null);
@@ -483,135 +454,31 @@ function Dashboard() {
     clearCrossFilters: () => setCrossFilters([]),
   };
   const current = TABS.find((t) => t.id === tab)!;
-  const hasFilters = filters.team !== ALL || filters.client !== ALL || crossFilters.length > 0;
 
   const sidebar = (
-    <nav className="flex h-full flex-col gap-1 bg-sidebar p-3 text-sidebar-foreground">
-      <div
-        className={cn(
-          "mb-4 flex items-center gap-2.5 px-1 pt-1",
-          collapsed && "justify-center px-0",
-        )}
-      >
-        <img
-          src="/favicon.svg"
-          alt=""
-          className="h-9 w-9 shrink-0 rounded-xl shadow-lg shadow-black/30"
-        />
-        {!collapsed && (
-          <div className="leading-tight">
-            <div className="font-display text-lg font-bold tracking-tight text-white">
-              PontesTur
-            </div>
-            <div className="text-[11px] text-sidebar-muted">Painel Executivo GLPI</div>
-          </div>
-        )}
-      </div>
-      {!collapsed && (
-        <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted">
-          Análise
-        </div>
+    <AppSidebar
+      items={visibleTabs.map((t) =>
+        t.id === "charges"
+          ? {
+              ...t,
+              badge: criticalCharges,
+              badgeTitle: `${criticalCharges} chamado(s) crítico(s) para cobrar`,
+            }
+          : t,
       )}
-      {visibleTabs.map((t, i) => (
-        <React.Fragment key={t.id}>
-          {t.id === "settings" && !collapsed && (
-            <div className="px-2.5 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted">
-              Administração
-            </div>
-          )}
-          {t.id === "settings" && collapsed && <div className="mx-3 my-2 h-px bg-white/10" />}
-          <button
-            onClick={() => {
-              setTab(t.id);
-              setMobileNav(false);
-            }}
-            title={collapsed ? t.label : undefined}
-            className={cn(
-              "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all [&_svg]:h-[18px] [&_svg]:w-[18px]",
-              collapsed && "justify-center px-0",
-              tab === t.id
-                ? "bg-[var(--sidebar-active)] text-white"
-                : "text-sidebar-foreground/75 hover:bg-white/5 hover:text-white",
-            )}
-            style={{ animationDelay: `${i * 30}ms` }}
-          >
-            {tab === t.id && (
-              <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-[var(--chart-2)]" />
-            )}
-            <span
-              className={cn(
-                "transition-transform group-hover:scale-110",
-                tab === t.id && "text-[var(--chart-2)]",
-              )}
-            >
-              {t.icon}
-            </span>
-            {!collapsed && t.label}
-            {t.id === "charges" && criticalCharges > 0 && (
-              <span
-                className={cn(
-                  "num rounded-full bg-danger px-1.5 text-[10px] font-semibold leading-4 text-white",
-                  collapsed ? "absolute right-1.5 top-1" : "ml-auto",
-                )}
-                title={`${criticalCharges} chamado(s) crítico(s) para cobrar`}
-              >
-                {criticalCharges}
-              </span>
-            )}
-          </button>
-        </React.Fragment>
-      ))}
-      <div className="mt-auto space-y-2">
-        {!collapsed && (
-          <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs">
-            <div className="flex items-center gap-1.5 font-medium text-white">
-              <Database className="h-3.5 w-3.5 text-[var(--chart-2)]" />{" "}
-              {SOURCE_LABEL[dataset.source]}
-            </div>
-            <div className="mt-1 text-sidebar-muted">
-              {fmtNumber(allTickets.length)} chamados
-              {dataset.syncedAt && <> · sync {fmtDateTime(dataset.syncedAt)}</>}
-            </div>
-          </div>
-        )}
-        <div className={cn("flex items-center gap-2.5 rounded-xl p-2", !collapsed && "bg-white/5")}>
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--chart-2)] to-[var(--brand)] text-xs font-bold text-white ring-2 ring-white/10">
-            {initials(user.label)}
-          </div>
-          {!collapsed && (
-            <div className="min-w-0 flex-1 leading-tight">
-              <div className="truncate text-sm font-medium text-white">{user.label}</div>
-              <div className="text-[11px] text-sidebar-muted">
-                {isAdmin ? "Administrador" : "Visualizador"}
-              </div>
-            </div>
-          )}
-          {!collapsed && (
-            <button
-              onClick={logout}
-              title="Sair"
-              aria-label="Sair"
-              className="rounded-lg p-1.5 text-sidebar-muted transition hover:bg-white/10 hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          className="hidden w-full items-center justify-center gap-2 rounded-lg py-1.5 text-xs text-sidebar-muted transition hover:bg-white/5 hover:text-white lg:flex"
-          title={collapsed ? "Expandir" : "Recolher"}
-        >
-          {collapsed ? (
-            <ChevronsRight className="h-4 w-4" />
-          ) : (
-            <>
-              <ChevronsLeft className="h-4 w-4" /> Recolher
-            </>
-          )}
-        </button>
-      </div>
-    </nav>
+      active={tab}
+      onSelect={(id) => {
+        setTab(id);
+        setMobileNav(false);
+      }}
+      collapsed={collapsed && !mobileNav}
+      onToggleCollapsed={() => setCollapsed((c) => !c)}
+      dataset={dataset}
+      refreshError={refreshState.lastError}
+      user={user}
+      isAdmin={isAdmin}
+      onLogout={() => void logout()}
+    />
   );
 
   return (
@@ -624,7 +491,7 @@ function Dashboard() {
                 <aside
                   className={cn(
                     "no-print sticky top-0 hidden h-screen shrink-0 transition-[width] duration-300 lg:block",
-                    collapsed ? "w-[76px]" : "w-64",
+                    collapsed ? "w-16" : "w-60",
                   )}
                 >
                   {sidebar}
@@ -692,29 +559,31 @@ function Dashboard() {
                     </div>
                   </div>
                 ) : (
-                  <header className="no-print sticky top-0 z-30 border-b border-border/60 bg-background/75 backdrop-blur-xl">
-                    <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
+                  <header className="no-print sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+                    <div className="flex h-14 items-center gap-3 px-4 lg:px-6">
                       <button
-                        className="rounded-lg p-2 hover:bg-muted lg:hidden"
+                        className="-ml-1 rounded-lg p-2 hover:bg-muted lg:hidden"
                         onClick={() => setMobileNav(true)}
                         aria-label="Abrir menu"
                       >
                         <Menu className="h-5 w-5" />
                       </button>
-                      <div className="min-w-0">
-                        <h1 className="truncate text-xl font-semibold">{current.label}</h1>
-                        <p className="hidden truncate text-xs text-muted-foreground sm:block">
-                          {current.description}
-                        </p>
-                      </div>
+                      <h1
+                        className="min-w-0 truncate text-base font-semibold"
+                        title={current.description}
+                      >
+                        {current.label}
+                      </h1>
                       <div className="ml-auto flex items-center gap-2">
                         <button
                           onClick={() => setPaletteOpen(true)}
-                          className="hidden h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground shadow-xs transition hover:border-input hover:text-foreground md:flex"
+                          aria-label="Buscar ações"
+                          className="flex h-8 items-center gap-2 rounded-lg border bg-card px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground md:w-52"
                         >
-                          <Search className="h-4 w-4" /> Buscar ações…
-                          <kbd className="ml-4 flex items-center gap-0.5 rounded border bg-muted px-1.5 text-[10px]">
-                            <CommandIcon className="h-2.5 w-2.5" />K
+                          <Search className="h-3.5 w-3.5" />
+                          <span className="hidden md:inline">Buscar…</span>
+                          <kbd className="ml-auto hidden rounded bg-muted px-1.5 py-0.5 font-sans text-[10px] md:inline">
+                            {IS_MAC ? "⌘K" : "Ctrl K"}
                           </kbd>
                         </button>
                         <AutoRefreshControl
@@ -722,102 +591,44 @@ function Dashboard() {
                           intervalSec={autoRefreshSec}
                           onIntervalChange={setAutoRefreshSec}
                         />
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button size="sm" variant="outline" disabled={exporting}>
-                              {exporting ? <Spinner /> : <Download />}{" "}
-                              <span className="hidden xl:inline">Exportar</span>{" "}
-                              <ChevronDown className="opacity-60" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Exportar · {periodLabel}</DropdownMenuLabel>
-                            <DropdownMenuItem onSelect={() => void exportExcel()}>
-                              <FileSpreadsheet /> Excel executivo (.xlsx)
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={exportPdf}>
-                              <Printer /> PDF (impressão do navegador)
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem disabled={csvDisabled} onSelect={exportCsvGeneral}>
-                              <FileDown /> CSV{" "}
-                              {csvDisabled && (
-                                <span className="ml-auto text-[10px]">use a aba</span>
-                              )}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                        <Button size="sm" onClick={enterTv} title="Modo TV">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={enterTv}
+                          title="Modo TV"
+                          aria-label="Modo TV"
+                          className="max-sm:hidden"
+                        >
                           <Tv /> <span className="hidden xl:inline">Modo TV</span>
                         </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={toggle}
-                          title="Alternar tema"
-                          aria-label="Alternar tema"
-                        >
-                          <span key={theme} className="animate-scale-in">
-                            {theme === "dark" ? <Sun /> : <Moon />}
-                          </span>
-                        </Button>
+                        <HeaderMenu
+                          periodLabel={periodLabel}
+                          exporting={exporting}
+                          onExportExcel={() => void exportExcel()}
+                          onExportPdf={exportPdf}
+                          onExportCsv={exportCsvGeneral}
+                          csvDisabled={csvDisabled}
+                          theme={theme}
+                          onToggleTheme={toggle}
+                        />
                       </div>
                     </div>
                     {(tab === "panels" || tab === "query") && (
-                      <div className="flex flex-wrap items-center gap-2 px-4 pb-3 lg:px-6">
-                        <PeriodPicker
+                      <div className="px-4 pb-3 lg:px-6">
+                        <FilterBar
                           months={periodMonths}
-                          value={filters}
+                          teams={options.teams}
+                          clients={options.clients}
+                          filters={filters}
                           onChange={(p) => setFilters((f) => ({ ...f, ...p }))}
+                          crossFilters={crossFilters}
+                          onRemoveCrossFilter={ctx.removeCrossFilter}
+                          onClear={() => {
+                            setFilters((f) => ({ ...f, team: ALL, client: ALL }));
+                            setCrossFilters([]);
+                          }}
+                          count={isShared ? tickets.length : null}
                         />
-                        <OptionPicker
-                          icon={<UsersRound />}
-                          placeholder="Todas as equipes"
-                          searchPlaceholder="Buscar equipe…"
-                          options={options.teams}
-                          value={filters.team}
-                          onChange={(team) => setFilters((f) => ({ ...f, team }))}
-                        />
-                        <OptionPicker
-                          icon={<Building2 />}
-                          placeholder="Todos os clientes"
-                          searchPlaceholder="Buscar cliente…"
-                          options={options.clients}
-                          value={filters.client}
-                          onChange={(client) => setFilters((f) => ({ ...f, client }))}
-                        />
-                        {crossFilters.map((f, i) => (
-                          <span
-                            key={`${f.field}-${f.value}`}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft py-1 pl-3 pr-1.5 text-xs font-medium text-brand animate-scale-in"
-                          >
-                            <Filter className="h-3 w-3" />
-                            {GROUP_BY_LABELS[f.field]}: {f.label}
-                            <button
-                              onClick={() => ctx.removeCrossFilter(i)}
-                              className="rounded-full p-0.5 hover:bg-brand/15"
-                              aria-label={`Remover filtro ${f.label}`}
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </span>
-                        ))}
-                        {hasFilters && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setFilters((f) => ({ ...f, team: ALL, client: ALL }));
-                              setCrossFilters([]);
-                            }}
-                          >
-                            Limpar filtros
-                          </Button>
-                        )}
-                        <span className="ml-auto text-xs text-muted-foreground">
-                          <b className="num text-foreground">{fmtNumber(tickets.length)}</b>{" "}
-                          chamados no recorte
-                        </span>
                       </div>
                     )}
                   </header>
@@ -825,13 +636,13 @@ function Dashboard() {
 
                 <main
                   key={tab}
-                  className={cn("print-main space-y-6 p-4 animate-fade-in lg:p-6", tvMode && "p-8")}
+                  className={cn("print-main space-y-5 p-4 animate-fade-in lg:p-6", tvMode && "p-8")}
                 >
                   {isLoading ? (
                     <div className="space-y-4">
                       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                         {Array.from({ length: 8 }).map((_, i) => (
-                          <Skeleton key={i} className="h-32" />
+                          <Skeleton key={i} className="h-20" />
                         ))}
                       </div>
                       <Skeleton className="h-80" />
@@ -839,27 +650,19 @@ function Dashboard() {
                   ) : (
                     <>
                       {!isShared && !tvMode && (
-                        <Notice
-                          variant="warning"
-                          title="Nenhum chamado carregado"
-                          className="no-print"
-                          action={
-                            isAdmin && tab !== "settings" ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setTab("settings")}
-                              >
-                                Carregar dados
-                              </Button>
-                            ) : undefined
-                          }
-                        >
-                          Os indicadores ficam vazios até os chamados serem carregados.{" "}
-                          {isAdmin
-                            ? "Conecte o banco do GLPI em Configurações (ou use a API ou um CSV)."
-                            : "Aguarde um administrador carregar os dados."}
-                        </Notice>
+                        <p className="no-print flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
+                          Nenhum chamado carregado: indicadores e cobranças ficam vazios.
+                          {isAdmin && tab !== "settings" ? (
+                            <button
+                              className="font-medium text-brand underline-offset-4 hover:underline"
+                              onClick={() => setTab("settings")}
+                            >
+                              Carregar dados
+                            </button>
+                          ) : (
+                            !isAdmin && "Aguarde um administrador carregar os dados."
+                          )}
+                        </p>
                       )}
                       {(tab === "panels" || tvMode) && <ExecutiveSummary />}
                       {tab === "panels" && <PanelsTab />}
@@ -879,84 +682,5 @@ function Dashboard() {
         </TicketDetailsProvider>
       </ChargeProvider>
     </DashboardProvider>
-  );
-}
-
-/** Seletor com busca (equipe/cliente). */
-function OptionPicker({
-  icon,
-  placeholder,
-  searchPlaceholder,
-  options,
-  value,
-  onChange,
-}: {
-  icon: React.ReactNode;
-  placeholder: string;
-  searchPlaceholder: string;
-  options: string[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const [open, setOpen] = React.useState(false);
-  const [q, setQ] = React.useState("");
-  const shown = options.filter((o) => !q || o.toLowerCase().includes(q.toLowerCase()));
-  const active = value !== ALL;
-  return (
-    <Popover.Root open={open} onOpenChange={(o) => (setOpen(o), o && setQ(""))}>
-      <Popover.Trigger asChild>
-        <button
-          className={cn(
-            "inline-flex h-9 max-w-56 items-center gap-2 rounded-lg border px-3 text-sm shadow-xs transition [&_svg]:h-4 [&_svg]:w-4",
-            active ? "border-brand/50 bg-brand-soft text-brand" : "bg-card hover:border-input",
-          )}
-        >
-          {icon}
-          <span className="truncate">{active ? value : placeholder}</span>
-          <ChevronDown className="ml-auto opacity-50" />
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="start"
-          sideOffset={6}
-          className="z-50 w-64 rounded-xl border bg-card p-1.5 shadow-xl animate-scale-in"
-        >
-          <div className="relative mb-1">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              autoFocus
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={searchPlaceholder}
-              className="h-8 w-full rounded-lg border bg-transparent pl-8 pr-2 text-sm outline-none focus:border-brand"
-            />
-          </div>
-          <div className="max-h-64 overflow-y-auto">
-            {[ALL, ...shown].map((o) => (
-              <button
-                key={o}
-                onClick={() => {
-                  onChange(o);
-                  setOpen(false);
-                }}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-brand-soft hover:text-brand",
-                  value === o && "font-medium text-brand",
-                )}
-              >
-                <Check className={cn("h-3.5 w-3.5", value === o ? "opacity-100" : "opacity-0")} />
-                <span className="truncate">{o === ALL ? placeholder : o}</span>
-              </button>
-            ))}
-            {!shown.length && (
-              <div className="px-2.5 py-3 text-center text-xs text-muted-foreground">
-                Nada encontrado.
-              </div>
-            )}
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }

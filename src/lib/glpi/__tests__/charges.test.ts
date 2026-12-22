@@ -126,6 +126,22 @@ describe("cobrança de chamados", () => {
     expect(batch.split("\n").filter((l) => l.startsWith("• #100"))).toHaveLength(2);
   });
 
+  it("lote por equipe identifica o técnico de cada chamado", () => {
+    const old = { openedAt: "2026-12-05T12:00:00Z", updatedAt: "2026-12-06T12:00:00Z" };
+    const list = chargeCandidates(
+      [
+        { ...base, ...old, id: 1 },
+        { ...base, ...old, id: 2, technician: "Ana Souza" },
+      ],
+      CFG,
+      NOW,
+    );
+    const msg = batchChargeMessage(list, CFG, () => null, "equipe Infraestrutura");
+    expect(msg).toContain("Olá, equipe Infraestrutura!");
+    expect(msg).toContain("#1 – Impressora parada · Bruno Reis");
+    expect(msg).toContain("#2 – Impressora parada · Ana Souza");
+  });
+
   it("variáveis desconhecidas ficam como estão", () => {
     expect(fillTemplate("{id} {xyz}", { id: "1" })).toBe("1 {xyz}");
   });

@@ -61,8 +61,10 @@ docker compose down -v
   risco/estourado. Permite cobrar um chamado ou todos de um técnico (copiar, e-mail ou Teams/Slack).
   Limites, modelos e canal ficam em Configurações → Cobrança. Usa os chamados carregados no painel
   (banco do GLPI, API ou CSV), não as fontes JSON; o CSV não informa a última atualização.
-- **Auto** (cabeçalho): desligado, 30s, 1, 5 ou 15 min, por navegador. Pausa com a aba em segundo
-  plano e, em caso de falha, mantém os últimos dados e tenta de novo no próximo ciclo.
+- **Sincronizar** (cabeçalho): manual ou automático — desligado, 30s, 1, 5 (padrão) ou 15 min, por
+  navegador. Pausa com a aba em segundo
+  plano e, em caso de falha, mantém os últimos dados
+  (com o aviso "Dados anteriores") e tenta de novo no próximo ciclo.
 
 ## Consultas do PowerDash que seguem os filtros do painel
 

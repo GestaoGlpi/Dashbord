@@ -186,7 +186,7 @@ export function CompareTab() {
                 className={cn(
                   "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-all",
                   preset === p
-                    ? "border-brand bg-brand text-brand-foreground shadow-md shadow-brand/25"
+                    ? "border-brand bg-brand text-brand-foreground"
                     : "bg-card hover:border-brand/40 hover:bg-brand-soft",
                 )}
               >
@@ -256,7 +256,7 @@ export function CompareTab() {
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((row) => {
           const better =
-            row.diff == null || row.diff === 0
+            row.diff == null || row.diff === 0 || row.key === "total" // volume: neutro
               ? null
               : row.higherIsBetter
                 ? row.diff > 0
@@ -295,8 +295,8 @@ export function CompareTab() {
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="lift flex items-start gap-3 rounded-2xl border border-success/30 bg-success-soft p-4">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-success text-white shadow-md shadow-success/30">
+        <div className="lift flex items-start gap-3 rounded-xl border border-success/30 bg-success-soft p-4">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-success text-white">
             <TrendingUp className="h-5 w-5" />
           </span>
           <div>
@@ -310,13 +310,13 @@ export function CompareTab() {
         </div>
         <div
           className={cn(
-            "lift flex items-start gap-3 rounded-2xl border p-4",
+            "lift flex items-start gap-3 rounded-xl border p-4",
             hl.attention ? "border-danger/30 bg-danger-soft" : "bg-card",
           )}
         >
           <span
             className={cn(
-              "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-md",
+              "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white",
               hl.attention ? "bg-danger shadow-danger/30" : "bg-muted-foreground/60",
             )}
           >

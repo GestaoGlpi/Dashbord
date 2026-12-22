@@ -24,11 +24,13 @@ import {
   type Kpis,
 } from "@/lib/glpi/metrics";
 import { ALL } from "@/lib/glpi/types";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getKpiSourceValuesFn } from "@/lib/glpi/kpi-sources.functions";
-import type { KpiSourceValue, SummaryKpiKey } from "@/lib/glpi/json-source";
-import { deltaFrom, KpiCard, useDashboard } from "./shared";
+import { keepLastValidKpis, type KpiSourceValue, type SummaryKpiKey } from "@/lib/glpi/json-source";
+import { useChargeCandidates } from "./charges/use-charge-candidates";
+import { DataIssue } from "./DataIssue";
+import { deltaFrom, KpiCard, useDashboard, slaTone, type KpiDelta } from "./shared";
 import { useTicketDetails } from "./TicketDetails";
 
 /** KPIs executivos; cada cartão abre o detalhamento dos chamados que o originam. */
@@ -41,38 +43,95 @@ function Kpi({
   higherIsBetter,
   ...props
 }: KpiCardProps & { sk: SummaryKpiKey; higherIsBetter: boolean }) {
+  const { isSharedDataset } = useDashboard();
   const ov = React.useContext(SourceCtx)[sk];
-  if (!ov) return <KpiCard {...props} />;
+  if (!ov) {
+    if (isSharedDataset) return <KpiCard {...props} />;
+    // nenhum chamado carregado: não mostra "0" como se fosse um resultado
+    return (
+      <KpiCard
+        {...props}
+        amount={null}
+        tone="default"
+        trend={undefined}
+        delta={null}
+        onClick={undefined}
+        hint="Sem dados"
+      />
+    );
+  }
   const pp = sk === "slaPct" || sk === "reopenPct";
-  const hint = ov.hiddenByTeam
-    ? `Fonte “${ov.sourceName}” é de outra equipe`
-    : ov.error
-      ? `Erro na fonte “${ov.sourceName}”: ${ov.error}`
-      : `PowerDash · ${ov.sourceName}${ov.periodActive && !ov.periodApplied ? " · período definido no PowerDash" : ""}`;
+  const fixedPeriod = ov.periodActive && !ov.periodApplied;
+  const hint = ov.hiddenByTeam ? (
+    <span title={`A fonte “${ov.sourceName}” é de outra equipe`}>Sem dados para esta equipe</span>
+  ) : ov.error ? (
+    <DataIssue
+      details={ov.error}
+      hint={`A fonte “${ov.sourceName}” não respondeu como esperado. Uma nova tentativa é feita a cada atualização.`}
+    />
+  ) : ov.staleError ? (
+    <DataIssue
+      label="Valor anterior"
+      tone="warning"
+      details={ov.staleError}
+      hint={`A última atualização da fonte “${ov.sourceName}” falhou; este é o último valor recebido.`}
+    />
+  ) : (
+    <span
+      title={
+        fixedPeriod
+          ? `Fonte ${ov.sourceName}: o período é definido no PowerDash e não segue o filtro do painel`
+          : `Fonte ${ov.sourceName}`
+      }
+    >
+      {ov.sourceName}
+      {fixedPeriod && " · período fixo"}
+    </span>
+  );
+  // cor só quando há valor (e, em "Fora do SLA", só quando há atrasos)
+  const tone =
+    ov.value == null
+      ? "default"
+      : sk === "slaPct"
+        ? slaTone(ov.value)
+        : sk === "late"
+          ? ov.value > 0
+            ? "danger"
+            : "default"
+          : "default";
   return (
     <KpiCard
       {...props}
+      tone={tone}
       amount={ov.value}
       trend={undefined}
       onClick={undefined}
       delta={
-        ov.previous != null
-          ? deltaFrom(ov.value, ov.previous, higherIsBetter, pp ? "pp" : "pct")
-          : null
+        ov.previous == null
+          ? null
+          : sk === "total"
+            ? neutralDelta(deltaFrom(ov.value, ov.previous, higherIsBetter))
+            : deltaFrom(ov.value, ov.previous, higherIsBetter, pp ? "pp" : "pct")
       }
       hint={hint}
     />
   );
 }
 
+/** Volume de chamados: a variação informa, mas não é boa nem ruim. */
+const neutralDelta = (d: KpiDelta | null) => d && { ...d, good: null };
+
 export function ExecutiveSummary() {
   const { params } = useDashboard();
+  const qc = useQueryClient();
   const getSources = useServerFn(getKpiSourceValuesFn);
+  const queryKey = ["json", "kpi-sources", params];
   const sources = useQuery({
-    queryKey: ["json", "kpi-sources", params],
-    queryFn: () => getSources({ data: { params } }),
+    queryKey,
+    // fonte que falhou mantém o último valor válido (com os mesmos filtros)
+    queryFn: async () =>
+      keepLastValidKpis(qc.getQueryData(queryKey), await getSources({ data: { params } })),
     staleTime: 5 * 60_000,
-    refetchInterval: 5 * 60_000,
     retry: 1,
   });
   return (
@@ -121,14 +180,9 @@ function ExecutiveSummaryCards() {
   const reopenHint = k.reopenCoverage
     ? `histórico em ${fmtNumber(k.reopenCoverage)} de ${fmtNumber(k.total)}`
     : "Sem histórico de reabertura";
-  const slaTone =
-    k.slaPct == null
-      ? "default"
-      : k.slaPct >= 85
-        ? "success"
-        : k.slaPct >= 70
-          ? "warning"
-          : "danger";
+  const toCharge = useChargeCandidates(tickets).filter(
+    (c) => c.assessment.level === "critical",
+  ).length;
 
   if (tvMode) {
     return (
@@ -142,7 +196,7 @@ function ExecutiveSummaryCards() {
           format={(v) => fmtNumber(v)}
           icon={<TicketIcon />}
           trend={series.total}
-          delta={prev ? deltaFrom(k.total, prev.total, false) : null}
+          delta={prev ? neutralDelta(deltaFrom(k.total, prev.total, false)) : null}
         />
         <Kpi
           sk="slaPct"
@@ -151,7 +205,7 @@ function ExecutiveSummaryCards() {
           label="Dentro do SLA"
           amount={k.slaPct}
           format={(v) => fmtPct(v)}
-          tone={slaTone}
+          tone={slaTone(k.slaPct)}
           icon={<CheckCircle2 />}
           trend={series.sla}
           delta={prev ? deltaFrom(k.slaPct, prev.slaPct, true, "pp") : null}
@@ -183,7 +237,7 @@ function ExecutiveSummaryCards() {
   }
 
   return (
-    <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
+    <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4">
       <Kpi
         sk="total"
         higherIsBetter={false}
@@ -192,7 +246,7 @@ function ExecutiveSummaryCards() {
         format={(v) => fmtNumber(v)}
         icon={<TicketIcon />}
         trend={series.total}
-        delta={prev ? deltaFrom(k.total, prev.total, false) : null}
+        delta={prev ? neutralDelta(deltaFrom(k.total, prev.total, false)) : null}
         onClick={() => open({ title: "Todos os chamados", tickets })}
       />
       <Kpi
@@ -201,7 +255,7 @@ function ExecutiveSummaryCards() {
         label="Dentro do SLA"
         amount={k.slaPct}
         format={(v) => fmtPct(v)}
-        tone={slaTone}
+        tone={slaTone(k.slaPct)}
         icon={<CheckCircle2 />}
         trend={series.sla}
         delta={prev ? deltaFrom(k.slaPct, prev.slaPct, true, "pp") : null}
@@ -235,7 +289,11 @@ function ExecutiveSummaryCards() {
         label="Em aberto"
         amount={k.open}
         format={(v) => fmtNumber(v)}
-        tone={k.open ? "warning" : "default"}
+        hint={
+          toCharge ? (
+            <span className="font-medium text-danger">{fmtNumber(toCharge)} para cobrar</span>
+          ) : undefined
+        }
         icon={<FolderOpen />}
         trend={series.open}
         onClick={() =>
@@ -248,7 +306,7 @@ function ExecutiveSummaryCards() {
         label="Fora do SLA"
         amount={k.late}
         format={(v) => fmtNumber(v)}
-        tone={k.late ? "danger" : "success"}
+        tone={k.late ? "danger" : "default"}
         icon={<AlertTriangle />}
         trend={series.late}
         delta={prev ? deltaFrom(k.late, prev.late, false) : null}

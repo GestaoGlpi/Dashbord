@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { describePeriod, formatMonth } from "@/lib/glpi/metrics";
 import type { DashboardFilters } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
+import { filterSegmentClass } from "./layout/filter-segment";
 
 /** Seleção de qualquer conjunto de meses ou de um intervalo exato de dias. */
 export function PeriodPicker({
@@ -34,18 +35,22 @@ export function PeriodPicker({
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button variant="outline" className="min-w-52 justify-between">
-          <span className="flex items-center gap-2 truncate">
-            <CalendarRange /> {describePeriod(value)}
-          </span>
+        <button
+          className={cn(
+            filterSegmentClass,
+            (value.months.length > 0 || value.range) && "font-medium [&_svg]:text-brand",
+          )}
+        >
+          <CalendarRange />
+          <span className="truncate">{describePeriod(value)}</span>
           <ChevronDown className="opacity-60" />
-        </Button>
+        </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align="start"
           sideOffset={6}
-          className="z-50 w-[22rem] rounded-xl border bg-card p-3 shadow-xl"
+          className="z-50 w-[22rem] rounded-xl border bg-card p-3 shadow-hover"
         >
           <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm">
             <button

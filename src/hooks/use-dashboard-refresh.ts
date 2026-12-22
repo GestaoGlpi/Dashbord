@@ -8,7 +8,7 @@ import type { Dataset } from "@/lib/glpi/types";
 import { docQueryKey } from "./use-workspace";
 
 export interface RefreshConfig {
-  /** Intervalo padrão em minutos para quem ainda não escolheu no cabeçalho (0 = desativado). */
+  /** Intervalo padrão em minutos para quem ainda não escolheu no cabeçalho (0 = usa 5 min). */
   intervalMin: 0 | 15 | 30 | 60;
   /** URL base do GLPI para abrir chamados. */
   glpiBaseUrl: string;
@@ -24,6 +24,9 @@ export function autoRefreshLabel(sec: number): string {
   if (!sec) return "Desligado";
   return sec < 60 ? `${sec}s` : `${sec / 60} min`;
 }
+
+/** Padrão da aplicação (as fontes JSON já eram relidas a cada 5 minutos). */
+const DEFAULT_SECONDS = 300;
 
 const PREF_KEY = "painel:auto-refresh";
 
@@ -43,7 +46,7 @@ export function useAutoRefreshPreference(adminDefaultMin: number) {
     setPref(sec);
     localStorage.setItem(PREF_KEY, String(sec));
   }, []);
-  return [pref ?? adminDefaultMin * 60, set] as const;
+  return [pref ?? (adminDefaultMin * 60 || DEFAULT_SECONDS), set] as const;
 }
 
 export interface RefreshState {
@@ -72,6 +75,8 @@ export function useDashboardRefresh(opts: {
   dataset: Dataset;
   isShared: boolean;
   isAdmin: boolean;
+  /** Os dados iniciais já chegaram. */
+  loaded: boolean;
   /** Intervalo automático em segundos (0 = desligado). */
   intervalSec: number;
 }): RefreshState {
@@ -143,6 +148,11 @@ export function useDashboardRefresh(opts: {
     },
     [qc],
   );
+
+  // a carga inicial conta como primeira atualização
+  useEffect(() => {
+    if (opts.loaded) setLastUpdatedAt((t) => t ?? Date.now());
+  }, [opts.loaded]);
 
   // pausa com a aba em segundo plano
   useEffect(() => {

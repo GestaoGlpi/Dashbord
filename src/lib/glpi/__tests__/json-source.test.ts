@@ -3,6 +3,8 @@ import {
   AUTO_PREVIOUS,
   compareTable,
   isPerTicketTable,
+  keepLastValidKpis,
+  prettyColumn,
   computeKpiFromTable,
   COUNT_ROWS,
   periodColumnOf,
@@ -445,4 +447,30 @@ describe("tabela comparativa (uma linha por chamado)", () => {
     expect(r.rows.map((x) => x.tecnico)).toEqual(["Bruno"]);
     expect(r.applied.some((a) => a.startsWith("equipe"))).toBe(true);
   });
+});
+
+describe("quadrados: falha da fonte mantém o último valor válido", () => {
+  const ok = { value: 10, previous: 8, sourceName: "A" };
+  const fail = { value: null, previous: null, sourceName: "A", error: "404 Not Found" };
+  it("usa o valor anterior e guarda o motivo", () => {
+    expect(keepLastValidKpis({ total: ok }, { total: fail }).total).toEqual({
+      ...ok,
+      staleError: "404 Not Found",
+    });
+  });
+  it("sem valor anterior (ou de outra fonte) mostra a falha; ao voltar, limpa o aviso", () => {
+    expect(keepLastValidKpis(undefined, { total: fail }).total).toEqual(fail);
+    expect(keepLastValidKpis({ total: { ...ok, sourceName: "B" } }, { total: fail }).total).toEqual(
+      fail,
+    );
+    expect(
+      keepLastValidKpis({ total: { ...ok, staleError: "x" } }, { total: ok }).total?.staleError,
+    ).toBeUndefined();
+  });
+});
+
+it("nome de coluna para exibição", () => {
+  expect(prettyColumn("variacao_resp_media_pct")).toBe("Variação resposta média (%)");
+  expect(prettyColumn("tecnico")).toBe("Técnico");
+  expect(prettyColumn("SLA")).toBe("SLA");
 });

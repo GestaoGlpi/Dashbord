@@ -32,6 +32,7 @@ import type { Ticket } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
 import { useChartActions } from "./ChartActions";
 import { CenterMessage, CHART_COLORS, ChartBody, useDashboard } from "./shared";
+import { DataIssue } from "./DataIssue";
 
 const axisProps = {
   stroke: "var(--muted-foreground)",
@@ -45,7 +46,7 @@ function ChartTooltip({ active, payload, label, fmt, metricLabel }: any) {
   const p = payload[0];
   const name = p.payload?.label ?? label;
   return (
-    <div className="rounded-xl border bg-card px-3 py-2 text-xs shadow-xl animate-scale-in">
+    <div className="rounded-xl border bg-card px-3 py-2 text-xs shadow-hover animate-scale-in">
       <div className="mb-1 font-medium text-foreground">{name}</div>
       <div className="flex items-center gap-2">
         <span
@@ -102,7 +103,12 @@ export function MetricWidgetView({
   if (!result.ok) {
     return (
       <ChartBody height={height}>
-        <CenterMessage tone="danger">{result.error}</CenterMessage>
+        <CenterMessage>
+          <DataIssue
+            details={result.error}
+            hint="Não foi possível calcular este gráfico. Revise os filtros dele no editor."
+          />
+        </CenterMessage>
       </ChartBody>
     );
   }

@@ -72,16 +72,13 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-input bg-card/50 p-12 text-center animate-fade-in">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-input p-10 text-center animate-fade-in">
       {icon && (
-        <div className="relative">
-          <div className="absolute inset-0 rounded-2xl bg-brand/20 blur-xl" />
-          <div className="relative grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-soft to-card text-brand ring-1 ring-brand/20 [&_svg]:h-8 [&_svg]:w-8">
-            {icon}
-          </div>
+        <div className="grid h-11 w-11 place-items-center rounded-xl bg-muted text-muted-foreground [&_svg]:h-5 [&_svg]:w-5">
+          {icon}
         </div>
       )}
-      <div className="font-display text-lg font-semibold">{title}</div>
+      <div className="text-base font-semibold">{title}</div>
       {children && <div className="max-w-md text-sm text-muted-foreground">{children}</div>}
       {action && <div className="pt-1">{action}</div>}
     </div>

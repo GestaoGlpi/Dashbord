@@ -30,7 +30,6 @@ import {
   AreaChart as AreaIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
@@ -89,9 +88,10 @@ import {
 } from "@/lib/glpi/widgets";
 import { recordActivity } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
+import { HelpHint } from "@/components/ui/help-hint";
 import { HeightControl } from "./HeightControl";
 import { MetricWidgetView } from "./MetricWidgetView";
-import { SectionTitle, useDashboard } from "./shared";
+import { useDashboard } from "./shared";
 import { JsonEditor, JsonWidgetView, SqlEditor, SqlWidgetView } from "./SqlWidget";
 import { VisualFilterFields } from "./VisualFilterFields";
 
@@ -175,57 +175,97 @@ export function PanelsTab() {
 
   return (
     <div className="space-y-4">
-      {!tvMode && (
-        <SectionTitle
-          title="Meus Painéis"
-          icon={<LayoutDashboard />}
-          description="Clique nos gráficos para ver chamados ou filtrar o painel. Arraste os cartões para reorganizar."
-          actions={
-            <>
-              {panel && (
-                <Button variant="outline" onClick={() => setSendOpen(true)} className="no-print">
+      {!tvMode && panel && (
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b">
+          <div
+            role="tablist"
+            aria-label="Painéis"
+            className="-mb-px flex min-w-0 max-w-full flex-1 gap-5 overflow-x-auto [scrollbar-width:none]"
+          >
+            {panels.map((p) => {
+              const on = p.id === panel.id;
+              return (
+                <button
+                  key={p.id}
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setSelectedId(p.id)}
+                  title={p.visibility === "public" ? "Painel público" : "Painel privado"}
+                  className={cn(
+                    "flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1.5 text-sm transition-colors",
+                    on
+                      ? "border-brand font-semibold text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {p.name}
+                  {p.visibility === "private" && <Lock className="h-3 w-3" aria-label="Privado" />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="no-print flex items-center gap-1 pb-1.5">
+            <HelpHint label="Como usar os gráficos">
+              Clique nos gráficos para ver os chamados ou filtrar o painel por um item.
+              {canEdit &&
+                " Arraste os cartões para reorganizar; ao passar o mouse aparecem as opções de cada um."}
+            </HelpHint>
+            {canEdit && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setEditing({ widget: newMetricWidget(), isNew: true })}
+              >
+                <Plus /> Adicionar gráfico
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8"
+                  title="Opções do painel"
+                  aria-label="Opções do painel"
+                >
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel className="max-w-56 truncate">{panel.name}</DropdownMenuLabel>
+                {canEdit && (
+                  <DropdownMenuItem onSelect={() => setPanelDialog(panel)}>
+                    <Pencil /> Configurar painel
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => setSendOpen(true)}>
                   <Send /> Enviar resumo
-                </Button>
-              )}
-              {canEdit && (
-                <Button onClick={() => setPanelDialog("new")} className="no-print">
-                  <Plus /> Novo painel
-                </Button>
-              )}
-            </>
-          }
-        />
-      )}
-      {!tvMode && panels.length > 1 && (
-        <div className="no-print flex gap-2 overflow-x-auto pb-1">
-          {panels.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => setSelectedId(p.id)}
-              className={cn(
-                "flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition-all",
-                p.id === panel?.id
-                  ? "border-brand bg-card text-brand shadow-md shadow-brand/10"
-                  : "bg-card/60 text-muted-foreground hover:bg-card hover:text-foreground",
-              )}
-            >
-              {p.visibility === "public" ? (
-                <Globe className="h-3.5 w-3.5" />
-              ) : (
-                <Lock className="h-3.5 w-3.5" />
-              )}
-              {p.name}
-              <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
-                {p.widgets.length}
-              </span>
-            </button>
-          ))}
+                </DropdownMenuItem>
+                {canEdit && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => setConfirmPanel(true)}
+                      className="data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger"
+                    >
+                      <Trash2 /> Excluir painel
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {canEdit && (
+              <Button size="sm" className="ml-1" onClick={() => setPanelDialog("new")}>
+                <Plus /> Novo painel
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
       {!panel ? (
         <EmptyState
-          icon={<LayoutDashboard className="h-10 w-10" />}
+          icon={<LayoutDashboard />}
           title="Nenhum painel criado"
           action={
             canEdit ? (
@@ -241,45 +281,29 @@ export function PanelsTab() {
         </EmptyState>
       ) : (
         <>
-          <div className="surface flex flex-wrap items-center justify-between gap-3 px-5 py-4 animate-fade-in">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-semibold">{panel.name}</h3>
-                <Badge variant={panel.visibility === "public" ? "default" : "muted"}>
-                  {panel.visibility === "public" ? (
-                    <Globe className="h-3 w-3" />
-                  ) : (
-                    <Lock className="h-3 w-3" />
-                  )}
-                  {panel.visibility === "public" ? "Público" : "Privado"}
-                </Badge>
-              </div>
-              {panel.description && (
-                <p className="text-sm text-muted-foreground">{panel.description}</p>
-              )}
-            </div>
-            {canEdit && (
-              <div className="no-print flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => setPanelDialog(panel)}>
-                  <Pencil /> Configurar painel
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setConfirmPanel(true)}>
-                  <Trash2 /> Excluir painel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => setEditing({ widget: newMetricWidget(), isNew: true })}
-                >
-                  <Plus /> Adicionar gráfico
-                </Button>
-              </div>
-            )}
-          </div>
+          {tvMode && <h3 className="text-lg font-semibold">{panel.name}</h3>}
+          <h3 className="print-only text-lg font-semibold">{panel.name}</h3>
+          {panel.description && (
+            <p className="max-w-3xl text-[13px] text-muted-foreground">{panel.description}</p>
+          )}
 
           {!panel.widgets.length ? (
-            <EmptyState icon={<BarChart3 className="h-10 w-10" />} title="Painel sem gráficos">
+            <EmptyState
+              icon={<BarChart3 />}
+              title="Painel sem gráficos"
+              action={
+                canEdit ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => setEditing({ widget: newMetricWidget(), isNew: true })}
+                  >
+                    <Plus /> Adicionar gráfico
+                  </Button>
+                ) : undefined
+              }
+            >
               {canEdit
-                ? "Use “Adicionar gráfico” para incluir indicadores."
+                ? "Comece com um modelo pronto, uma métrica ou uma fonte JSON."
                 : "Este painel ainda não possui gráficos."}
             </EmptyState>
           ) : (
@@ -323,17 +347,6 @@ export function PanelsTab() {
                   onMaximize={() => setMaximized(w)}
                 />
               ))}
-              {canEdit && (
-                <button
-                  onClick={() => setEditing({ widget: newMetricWidget(), isNew: true })}
-                  className="no-print group flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-input text-muted-foreground transition hover:border-brand hover:bg-brand-soft/40 hover:text-brand lg:col-span-2"
-                >
-                  <span className="grid h-11 w-11 place-items-center rounded-xl bg-muted transition group-hover:scale-110 group-hover:bg-brand group-hover:text-brand-foreground">
-                    <Plus className="h-5 w-5" />
-                  </span>
-                  <span className="text-sm font-medium">Adicionar gráfico</span>
-                </button>
-              )}
             </div>
           )}
         </>
@@ -484,38 +497,32 @@ function WidgetCard({
         onDrop();
       }}
     >
-      <div className="flex items-start justify-between gap-2 px-5 pb-1 pt-4">
+      <div className="flex items-start justify-between gap-2 px-4 pb-1 pt-3.5">
         <div className="flex min-w-0 items-start gap-2">
           {canEdit && (
             <span
-              className="no-print tv-hide -ml-2 mt-0.5 cursor-grab text-muted-foreground/40 transition group-hover/card:text-muted-foreground active:cursor-grabbing"
+              className="no-print tv-hide absolute left-0 top-4 cursor-grab text-muted-foreground opacity-0 transition-opacity group-hover/card:opacity-100 active:cursor-grabbing"
               title="Arraste para reorganizar"
             >
               <GripVertical className="h-4 w-4" />
             </span>
           )}
           <div className="min-w-0">
-            <h4 className="truncate font-display text-[15px] font-semibold">{widget.title}</h4>
-            <div className="text-xs text-muted-foreground">
-              {widget.kind === "metric" ? (
-                <>
-                  {METRICS[widget.metric].label}
-                  {widget.groupBy !== "none" &&
-                    ` · por ${GROUP_BY_LABELS[widget.groupBy].toLowerCase()}`}
-                </>
-              ) : widget.kind === "json" ? (
-                <span className="inline-flex items-center gap-1">
-                  <Braces className="h-3 w-3" /> Fonte JSON
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1">
-                  <Database className="h-3 w-3" /> Consulta SQL
-                </span>
-              )}
+            <h4 className="truncate text-sm font-semibold">{widget.title}</h4>
+            <div className="truncate text-xs text-muted-foreground">
+              {widget.kind === "metric"
+                ? `${METRICS[widget.metric].label}${
+                    widget.groupBy !== "none"
+                      ? ` · por ${GROUP_BY_LABELS[widget.groupBy].toLowerCase()}`
+                      : ""
+                  }`
+                : widget.kind === "json"
+                  ? "Fonte JSON"
+                  : "Consulta SQL"}
             </div>
           </div>
         </div>
-        <div className="no-print tv-hide flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/card:opacity-100">
+        <div className="no-print tv-hide flex shrink-0 items-center gap-0.5 transition-opacity focus-within:opacity-100 group-hover/card:opacity-100 has-[[data-state=open]]:opacity-100 lg:opacity-0">
           {canEdit && widget.kind === "metric" && (
             <DropdownMenu>
               <DropdownMenuTrigger className={iconBtn} title="Tipo de gráfico">
@@ -588,7 +595,7 @@ function WidgetCard({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={onRemove}
-                  className="text-danger data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger"
+                  className="data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger"
                 >
                   <Trash2 /> Remover gráfico
                 </DropdownMenuItem>
@@ -597,7 +604,7 @@ function WidgetCard({
           )}
         </div>
       </div>
-      <div className="px-5 pb-5 pt-2">
+      <div className="px-4 pb-4 pt-1.5">
         <WidgetBody panelId={panelId} widget={widget} height={widget.height} />
       </div>
     </div>

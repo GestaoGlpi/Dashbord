@@ -7,7 +7,6 @@ import { EmptyState, Segmented } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { useChargeConfig, useChargeRecords } from "@/hooks/use-charges";
 import {
-  chargeCandidates,
   chargeStatus,
   formatElapsed,
   ticketStatusLabel,
@@ -19,36 +18,21 @@ import { cn } from "@/lib/utils";
 import { uniqueSorted, useDashboard } from "../shared";
 import { ChargeLevelBadge, LastChargeLabel, levelBorder } from "./ChargeBadge";
 import { useCharge } from "./ChargeDialog";
-
-/** Relógio que avança a cada minuto (tempos "parado há" sempre atuais). */
-export function useNow(stepMs = 60_000) {
-  const [now, setNow] = React.useState(() => Date.now());
-  React.useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), stepMs);
-    return () => clearInterval(t);
-  }, [stepMs]);
-  return now;
-}
-
-/** Candidatos à cobrança entre os chamados carregados (independe do período do topo). */
-export function useChargeCandidates() {
-  const { allTickets } = useDashboard();
-  const cfg = useChargeConfig();
-  const now = useNow();
-  return React.useMemo(() => chargeCandidates(allTickets, cfg, now), [allTickets, cfg, now]);
-}
+import { useChargeCandidates } from "./use-charge-candidates";
 
 type LevelFilter = "all" | "critical" | "attention";
+type GroupMode = "technician" | "team";
 
 export function ChargesTab() {
   const { allTickets, glpiBaseUrl, dataset } = useDashboard();
   const cfg = useChargeConfig();
   const { byTicket } = useChargeRecords();
   const charge = useCharge();
-  const candidates = useChargeCandidates();
+  const candidates = useChargeCandidates(allTickets);
   const [level, setLevel] = React.useState<LevelFilter>("all");
   const [team, setTeam] = React.useState(ALL);
   const [tech, setTech] = React.useState(ALL);
+  const [groupMode, setGroupMode] = React.useState<GroupMode>("technician");
   const [q, setQ] = React.useState("");
   const [hideRecent, setHideRecent] = React.useState(false);
 
@@ -80,7 +64,7 @@ export function ChargesTab() {
   const groups = React.useMemo(() => {
     const m = new Map<string, ChargeCandidate[]>();
     for (const c of filtered) {
-      const k = c.ticket.technician;
+      const k = c.ticket[groupMode];
       m.set(k, [...(m.get(k) ?? []), c]);
     }
     return Array.from(m.entries()).sort(
@@ -88,7 +72,7 @@ export function ChargesTab() {
         b[1].filter((c) => c.assessment.level === "critical").length -
           a[1].filter((c) => c.assessment.level === "critical").length || b[1].length - a[1].length,
     );
-  }, [filtered]);
+  }, [filtered, groupMode]);
 
   const critical = candidates.filter((c) => c.assessment.level === "critical").length;
   const attention = candidates.length - critical;
@@ -165,6 +149,16 @@ export function ChargesTab() {
             ...techs.map((t) => ({ value: t, label: t })),
           ]}
         />
+        <Select
+          className="w-48"
+          aria-label="Agrupar por"
+          value={groupMode}
+          onChange={setGroupMode}
+          options={[
+            { value: "technician", label: "Agrupar por técnico" },
+            { value: "team", label: "Agrupar por equipe" },
+          ]}
+        />
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
@@ -183,14 +177,17 @@ export function ChargesTab() {
             : "Nenhum chamado em aberto passou dos limites de atenção. Os limites ficam em Configurações → Cobrança de chamados."}
         </EmptyState>
       ) : (
-        groups.map(([technician, items]) => {
+        groups.map(([group, items]) => {
           const crit = items.filter((c) => c.assessment.level === "critical").length;
-          const teamsOf = uniqueSorted(items.map((c) => c.ticket.team)).join(", ");
+          const teamsOf =
+            groupMode === "team"
+              ? `${new Set(items.map((c) => c.ticket.technician)).size} técnico(s)`
+              : uniqueSorted(items.map((c) => c.ticket.team)).join(", ");
           return (
-            <Card key={technician} className="overflow-hidden">
+            <Card key={group} className="overflow-hidden">
               <div className="flex flex-wrap items-center gap-3 border-b bg-muted/40 px-4 py-2.5">
                 <div className="min-w-0">
-                  <div className="font-semibold">{technician}</div>
+                  <div className="font-semibold">{group}</div>
                   <div className="text-xs text-muted-foreground">
                     {teamsOf} · {items.length} chamado(s)
                     {crit ? ` · ${crit} crítico(s)` : ""}
@@ -199,9 +196,11 @@ export function ChargesTab() {
                 {items.length > 1 && (
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant="outline"
                     className="ml-auto"
-                    onClick={() => charge({ items, recipient: technician })}
+                    onClick={() =>
+                      charge({ items, recipient: groupMode === "team" ? `equipe ${group}` : group })
+                    }
                   >
                     <Megaphone /> Cobrar todos ({items.length})
                   </Button>
@@ -238,6 +237,7 @@ export function ChargesTab() {
                           </span>
                         </div>
                         <div className="truncate text-xs text-muted-foreground">
+                          {groupMode === "team" && `${t.technician} · `}
                           {t.category} · {ticketStatusLabel(t)}
                         </div>
                       </div>
@@ -266,7 +266,7 @@ export function ChargesTab() {
                       </div>
                       <Button
                         size="sm"
-                        variant={isRecent(c) ? "outline" : "default"}
+                        variant={isRecent(c) ? "ghost" : "outline"}
                         onClick={() => charge({ items: [c] })}
                       >
                         <Megaphone /> Cobrar
@@ -308,7 +308,7 @@ function StatCard({
       onClick={onClick}
       title={hint}
       className={cn(
-        "flex items-center gap-3 rounded-2xl border bg-card p-4 text-left shadow-xs transition hover:shadow-md",
+        "flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:border-input",
         active && "ring-2 ring-brand/40",
       )}
     >
@@ -322,9 +322,7 @@ function StatCard({
         {icon}
       </span>
       <span>
-        <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {label}
-        </span>
+        <span className="block text-[13px] font-medium text-muted-foreground">{label}</span>
         <span className={cn("num text-2xl font-semibold", color)}>{value}</span>
       </span>
     </button>

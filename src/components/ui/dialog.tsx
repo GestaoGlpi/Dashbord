@@ -18,10 +18,10 @@ export function DialogContent({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm animate-fade-in" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed z-50 flex flex-col border bg-card text-card-foreground shadow-2xl focus:outline-none",
+          "fixed z-50 flex flex-col border bg-card text-card-foreground shadow-hover focus:outline-none",
           side === "right"
             ? "inset-y-0 right-0 h-full w-full max-w-5xl animate-[slide-in-right_0.3s_cubic-bezier(0.2,0.8,0.2,1)]"
-            : "left-1/2 top-1/2 max-h-[92vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl animate-scale-in",
+            : "left-1/2 top-1/2 max-h-[92vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-xl animate-scale-in",
           className,
         )}
         {...props}

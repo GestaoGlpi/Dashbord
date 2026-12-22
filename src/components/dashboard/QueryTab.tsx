@@ -33,7 +33,7 @@ import { EXPORT_HEADER, exportRows, glpiTicketUrl } from "@/lib/glpi/operations"
 import { applyQuery, looksLikeSql, QUERY_EXAMPLES } from "@/lib/glpi/query";
 import { newId } from "@/lib/glpi/widgets";
 import { recordActivity } from "@/lib/workspace";
-import { KpiCard, SectionTitle, useDashboard } from "./shared";
+import { KpiCard, SectionTitle, slaTone, useDashboard } from "./shared";
 
 interface SavedQuery {
   id: string;
@@ -336,12 +336,7 @@ export function QueryTab() {
               format={(v) => fmtNumber(v)}
               icon={<Search />}
             />
-            <KpiCard
-              label="Em aberto"
-              amount={k.open}
-              format={(v) => fmtNumber(v)}
-              tone={k.open ? "warning" : "default"}
-            />
+            <KpiCard label="Em aberto" amount={k.open} format={(v) => fmtNumber(v)} />
             <KpiCard
               label="Fora do SLA"
               amount={k.late}
@@ -352,7 +347,7 @@ export function QueryTab() {
               label="Dentro do SLA"
               amount={k.slaPct}
               format={(v) => fmtPct(v)}
-              tone="success"
+              tone={slaTone(k.slaPct)}
             />
             <KpiCard label="Solução média" amount={k.avgSolutionHours} format={fmtHours} />
           </div>

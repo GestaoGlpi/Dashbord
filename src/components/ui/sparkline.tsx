@@ -27,7 +27,6 @@ export function Sparkline({
     .map((p, k) => `${k ? "L" : "M"}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`)
     .join(" ");
   const area = `${line} L${x(pts[pts.length - 1].i)},${height} L${x(pts[0].i)},${height} Z`;
-  const last = pts[pts.length - 1];
   return (
     <svg
       viewBox={`0 0 ${w} ${height}`}
@@ -38,7 +37,7 @@ export function Sparkline({
     >
       <defs>
         <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity={0.28} />
+          <stop offset="0%" stopColor={color} stopOpacity={0.14} />
           <stop offset="100%" stopColor={color} stopOpacity={0} />
         </linearGradient>
       </defs>
@@ -47,12 +46,11 @@ export function Sparkline({
         d={line}
         fill="none"
         stroke={color}
-        strokeWidth={1.8}
+        strokeWidth={1.5}
         strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
       />
-      <circle cx={x(last.i)} cy={y(last.v)} r={2.5} fill={color} />
     </svg>
   );
 }

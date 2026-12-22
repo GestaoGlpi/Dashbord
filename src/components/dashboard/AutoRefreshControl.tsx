@@ -38,7 +38,7 @@ function useSecondsUntil(target: number | null) {
 }
 
 /**
- * Cabeçalho: "Atualizar agora", escolha do intervalo automático e situação
+ * Cabeçalho: "Sincronizar", escolha do intervalo automático e situação
  * ("Atualizado às 16:45:12 · próxima em 0:42", carregando, pausado ou sem conexão).
  */
 export function AutoRefreshControl({
@@ -73,30 +73,30 @@ export function AutoRefreshControl({
   else
     status = (
       <span className="text-muted-foreground">
-        {lastUpdatedAt ? `Atualizado às ${fmtTime(lastUpdatedAt)}` : "Dados carregados"}
+        {lastUpdatedAt ? `Atualizado às ${fmtTime(lastUpdatedAt)}` : "Carregando…"}
         {left != null && ` · próxima em ${fmtCountdown(left)}`}
       </span>
     );
 
   return (
     <div className="flex items-center gap-1.5">
-      <div
-        className="hidden max-w-[230px] truncate text-right text-[11px] leading-tight lg:block"
-        aria-live="polite"
-      >
-        {status}
-      </div>
-      <div className="flex items-center rounded-lg border bg-card shadow-xs">
+      <div className="num hidden max-w-[260px] truncate text-right text-xs lg:block">{status}</div>
+      {/* leitores de tela: só a mudança de situação, sem a contagem */}
+      <span className="sr-only" role="status">
+        {lastError ? "Falha na atualização; dados anteriores mantidos." : ""}
+      </span>
+      <div className="flex items-center overflow-hidden rounded-lg border bg-card">
         <Button
           variant="ghost"
           size="sm"
-          className="rounded-r-none"
+          className="h-[30px] rounded-none text-foreground"
           onClick={() => void refresh()}
           disabled={refreshing}
-          title="Atualizar agora"
+          title="Sincronizar agora"
+          aria-label="Sincronizar agora"
         >
           <RefreshCw className={cn(refreshing && "animate-spin")} />
-          <span className="hidden xl:inline">Atualizar</span>
+          <span className="hidden xl:inline">Sincronizar</span>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -104,23 +104,23 @@ export function AutoRefreshControl({
               variant="ghost"
               size="sm"
               className={cn(
-                "relative rounded-l-none border-l px-2",
+                "h-[30px] gap-1 rounded-none border-l px-2",
                 intervalSec > 0 && "text-brand",
                 lastError && "text-warning",
               )}
               title={`Atualização automática: ${autoRefreshLabel(intervalSec)}`}
             >
-              <Timer />
               <span className="num text-xs">
-                {intervalSec ? autoRefreshLabel(intervalSec) : "Auto"}
+                {intervalSec ? (
+                  autoRefreshLabel(intervalSec)
+                ) : (
+                  <Timer aria-label="Atualização automática" />
+                )}
               </span>
               <ChevronDown className="opacity-60" />
-              {intervalSec > 0 && !paused && !lastError && (
-                <span className="absolute right-1 top-1 h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
-              )}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuLabel>Atualização automática</DropdownMenuLabel>
             {AUTO_REFRESH_OPTIONS.map((sec) => (
               <DropdownMenuItem key={sec} onSelect={() => onIntervalChange(sec)}>

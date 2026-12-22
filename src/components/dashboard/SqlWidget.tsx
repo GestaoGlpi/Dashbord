@@ -44,6 +44,7 @@ import {
   detectTicketColumns,
   maskUrl,
   parseTicketIds,
+  prettyColumn,
   toNumber,
   validateJsonUrl,
 } from "@/lib/glpi/json-source";
@@ -60,6 +61,8 @@ import {
   type SqlChartType,
   type SqlWidget,
 } from "@/lib/glpi/widgets";
+import { cn } from "@/lib/utils";
+import { DataIssue } from "./DataIssue";
 import { CenterMessage, CHART_COLORS, ChartBody, tooltipStyle, useDashboard } from "./shared";
 import { useTicketDetails } from "./TicketDetails";
 
@@ -227,14 +230,11 @@ export function TabularResultView({
             const mode: KpiMode = kpiMode === "sum" && pct(c) ? "avg" : kpiMode;
             const v = kpiValue(result.rows, c, mode);
             return (
-              <div
-                key={c}
-                className="flex flex-col justify-between rounded-xl border bg-background/50 p-3"
-              >
-                <div className="text-[11px] font-semibold uppercase leading-tight tracking-wider text-muted-foreground">
-                  {c.replace(/_/g, " ")}
+              <div key={c} className="flex flex-col justify-between rounded-lg border p-3">
+                <div className="text-[13px] font-medium leading-tight text-muted-foreground first-letter:uppercase">
+                  {prettyColumn(c)}
                 </div>
-                <div className="num mt-2 text-3xl font-semibold text-foreground">
+                <div className="num mt-1.5 text-2xl font-semibold tracking-tight text-foreground">
                   {v == null
                     ? "—"
                     : `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}${pct(c) ? "%" : ""}`}
@@ -246,7 +246,7 @@ export function TabularResultView({
             );
           })}
           {ids.length > 0 && (
-            <div className="flex flex-col gap-2 rounded-xl border border-brand/30 bg-brand-soft/40 p-3">
+            <div className="flex flex-col gap-2 rounded-lg border p-3">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Chamados ({ids.length}) — clique para abrir no GLPI
               </div>
@@ -263,6 +263,9 @@ export function TabularResultView({
   }
 
   if (chart === "table" || !label || !values.length) {
+    const rightAligned = new Set(
+      result.columns.filter((c) => !ticketCols.includes(c) && isNumeric(result.rows[0]?.[c])),
+    );
     return (
       <ChartBody height={height} className="flex flex-col">
         {header}
@@ -280,21 +283,24 @@ export function TabularResultView({
         )}
         <div className="min-h-0 flex-1 overflow-auto rounded-lg">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 z-[1] bg-card/95 text-left text-[11px] uppercase tracking-wider text-muted-foreground backdrop-blur">
+            <thead className="sticky top-0 z-[1] bg-card/95 text-left text-xs text-muted-foreground">
               <tr>
                 {result.columns.map((c) => (
-                  <th key={c} className="min-w-20 px-3 py-2 align-bottom font-medium leading-tight">
-                    {c.replace(/_/g, " ")}
+                  <th
+                    key={c}
+                    className={cn(
+                      "min-w-20 px-3 py-2 align-bottom font-medium leading-tight first-letter:uppercase",
+                      rightAligned.has(c) && "text-right",
+                    )}
+                  >
+                    {prettyColumn(c)}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {result.rows.map((r, i) => (
-                <tr
-                  key={i}
-                  className="border-b border-border/60 transition-colors last:border-0 hover:bg-brand-soft/50"
-                >
+                <tr key={i} className="border-b border-border/60 last:border-0 hover:bg-muted/60">
                   {result.columns.map((c) =>
                     ticketCols.includes(c) ? (
                       <td key={c} className="min-w-60 px-3 py-2 align-top">
@@ -339,7 +345,7 @@ export function TabularResultView({
     tickLine: false,
     axisLine: false,
   } as const;
-  const prettyName = (v: string) => v.replace(/_/g, " ");
+  const prettyName = prettyColumn;
 
   let body: React.ReactNode;
   if (chart === "pie") {
@@ -408,7 +414,7 @@ export function TabularResultView({
   }
   return (
     <ChartBody height={height} className="flex flex-col">
-      {truncatedNote}
+      {header}
       <div className="min-h-0 flex-1">
         <ResponsiveContainer width="100%" height="100%">
           {body as React.ReactElement}
@@ -428,11 +434,33 @@ function LoadingBody({ height, text }: { height: number; text: string }) {
   );
 }
 
+/** Falha sem dados anteriores: estado compacto, com a mensagem técnica no balão de detalhes. */
 function ErrorBody({ height, error }: { height: number; error: unknown }) {
   return (
     <ChartBody height={height}>
-      <CenterMessage tone="danger">{(error as Error)?.message ?? String(error)}</CenterMessage>
+      <CenterMessage>
+        <DataIssue
+          details={errorText(error)}
+          hint="A fonte deste gráfico não respondeu como esperado. Uma nova tentativa é feita a cada atualização."
+        />
+      </CenterMessage>
     </ChartBody>
+  );
+}
+
+const errorText = (e: unknown) => (e as Error)?.message ?? String(e);
+
+/** A última atualização falhou, mas os dados anteriores continuam na tela. */
+function StaleNote({ error }: { error: unknown }) {
+  if (!error) return null;
+  return (
+    <DataIssue
+      label="Dados anteriores"
+      tone="warning"
+      className="mb-1.5"
+      details={errorText(error)}
+      hint="A última atualização desta fonte falhou; estes são os últimos dados recebidos."
+    />
   );
 }
 
@@ -479,11 +507,12 @@ export function SqlWidgetView({
       valueColumns={widget.valueColumns}
       ticketColumns={widget.ticketColumns}
       kpiMode={widget.kpiMode}
+      note={<StaleNote error={q.error} />}
     />
   );
 }
 
-/** Gráfico de fonte JSON (ex.: PowerDash). A URL e o token ficam no servidor; atualiza a cada 5 minutos. */
+/** Gráfico de fonte JSON (ex.: PowerDash). A URL e o token ficam no servidor; atualiza com o painel. */
 export function JsonWidgetView({
   widget,
   panelId,
@@ -509,7 +538,6 @@ export function JsonWidgetView({
     ],
     queryFn: () => run({ data: { panelId, widgetId: widget.id, params } }),
     staleTime: 5 * 60_000,
-    refetchInterval: 5 * 60_000,
     retry: 1,
   });
   const filtered = useFilteredJson(q.data, widget.applyFilters !== false);
@@ -525,7 +553,12 @@ export function JsonWidgetView({
       ticketBaseUrl={q.data!.origin ?? undefined}
       ticketColumns={widget.ticketColumns}
       kpiMode={widget.kpiMode}
-      note={filtered!.note}
+      note={
+        <>
+          <StaleNote error={q.error} />
+          {filtered!.note}
+        </>
+      }
       emptyMessage={
         filtered!.filteredOut
           ? "Nenhum dado para os filtros do painel (período/equipe)."
@@ -567,27 +600,27 @@ function useFilteredJson<
     if (data.teamBySource && !data.columns.length) out.ignored.length = 0;
     const note =
       out.applied.length || out.ignored.length ? (
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {out.applied.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-brand">
+            <span className="inline-flex items-center gap-1">
               <Filter className="h-3 w-3" /> Filtrado por {out.applied.join(", ")}
             </span>
           )}
           {out.ignored.length > 0 && (
-            <span
-              className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 font-medium text-warning"
-              title={
-                out.ignored.includes("equipe")
-                  ? "Esta fonte não tem coluna de equipe. Defina a equipe da fonte em Configurações → Fontes JSON."
-                  : "Esta fonte não tem coluna para estes filtros; as linhas não foram recortadas por eles."
-              }
-            >
-              Filtro não aplicado: {out.ignored.join(", ")}
-              {out.ignored.includes("equipe") &&
-                " — defina a equipe da fonte em Configurações → Fontes JSON"}
-              {out.ignored.includes("período") &&
-                " — esta fonte não tem coluna de data; o período é definido no próprio PowerDash"}
-            </span>
+            <DataIssue
+              tone="warning"
+              label={`Filtro não aplicado: ${out.ignored.join(", ")}`}
+              hint="As linhas desta fonte não foram recortadas por este filtro."
+              details={[
+                out.ignored.includes("período") &&
+                  "Período: a fonte não tem coluna de data; o período é definido no próprio PowerDash.",
+                out.ignored.includes("equipe") &&
+                  "Equipe: a fonte não tem coluna de equipe. Defina a equipe dela em Configurações → Fontes JSON.",
+                out.ignored.includes("cliente") && "Cliente: a fonte não tem coluna de cliente.",
+              ]
+                .filter(Boolean)
+                .join("\n")}
+            />
           )}
         </div>
       ) : null;
@@ -858,7 +891,7 @@ export function SqlEditor({
         </Notice>
       )}
       {preview && (
-        <div className="rounded-xl border bg-background/50 p-3">
+        <div className="rounded-lg border p-3">
           <TabularResultView
             result={preview}
             chart={value.chart}
@@ -1156,7 +1189,7 @@ export function JsonEditor({
             </button>
           </div>
           {result.comment && <p className="text-xs text-muted-foreground">{result.comment}</p>}
-          <div className="rounded-xl border bg-background/50 p-3">
+          <div className="rounded-lg border p-3">
             <TabularResultView
               result={filteredPreview?.result ?? result}
               chart={value.chart}

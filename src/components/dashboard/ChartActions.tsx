@@ -77,7 +77,7 @@ export function ChartActionsProvider({ children }: { children: React.ReactNode }
           <div
             ref={menuRef}
             style={{ left: state.x + 6, top: state.y + 6 }}
-            className="fixed z-[60] w-64 rounded-xl border bg-card p-1.5 text-sm shadow-2xl animate-scale-in"
+            className="fixed z-[60] w-64 rounded-xl border bg-card p-1.5 text-sm shadow-hover animate-scale-in"
             role="menu"
           >
             <div className="truncate px-2.5 pb-1.5 pt-1 text-xs text-muted-foreground">

@@ -42,7 +42,7 @@ export function KpiSourcesSection() {
   }, [doc.data]);
 
   const loadColumns = React.useCallback(
-    async (sourceId: string) => {
+    async (sourceId: string, silent = false) => {
       if (columns[sourceId]) return columns[sourceId];
       setLoading(sourceId);
       try {
@@ -51,7 +51,8 @@ export function KpiSourcesSection() {
         setColumns((c) => ({ ...c, [sourceId]: info }));
         return info;
       } catch (e: any) {
-        toast.error(e?.message ?? String(e));
+        // ao abrir a tela não avisa: a falha já aparece no quadrado e em "Testar" (Fontes JSON)
+        if (!silent) toast.error(e?.message ?? String(e));
         return { numeric: [] as string[], period: null as string | null };
       } finally {
         setLoading(null);
@@ -62,7 +63,7 @@ export function KpiSourcesSection() {
 
   // carrega as colunas das fontes já configuradas
   React.useEffect(() => {
-    for (const it of items) if (!columns[it.sourceId]) void loadColumns(it.sourceId);
+    for (const it of items) if (!columns[it.sourceId]) void loadColumns(it.sourceId, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.map((i) => i.sourceId).join(",")]);
 

@@ -30,7 +30,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap",
       },
     ],
     scripts: [{ children: THEME_BOOTSTRAP }],
@@ -72,10 +72,24 @@ function RootComponent() {
       <QueryClientProvider client={queryClient}>
         <Outlet />
         <Toaster
-          richColors
           position="bottom-right"
           closeButton
-          toastOptions={{ style: { borderRadius: 14 } }}
+          toastOptions={{
+            // cores do próprio tema (claro/escuro); só o ícone indica a situação
+            style: {
+              borderRadius: 10,
+              background: "var(--card)",
+              color: "var(--foreground)",
+              borderColor: "var(--border)",
+              boxShadow: "var(--shadow-hover)",
+            },
+            classNames: {
+              success: "[&_[data-icon]]:text-success",
+              error: "[&_[data-icon]]:text-danger",
+              warning: "[&_[data-icon]]:text-warning",
+              closeButton: "!border-border !bg-card !text-muted-foreground",
+            },
+          }}
         />
       </QueryClientProvider>
     </RootDocument>

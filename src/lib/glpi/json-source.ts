@@ -444,6 +444,50 @@ export interface KpiSourceValue {
   /** Fonte excluída pelo filtro de equipe (equipe cadastrada na fonte). */
   hiddenByTeam?: boolean;
   error?: string;
+  /** A última atualização falhou: `value` é o último valor válido e este é o motivo. */
+  staleError?: string;
+}
+
+/**
+ * Junta a resposta nova com a anterior (mesmos filtros): quando uma fonte falha,
+ * mantém o último valor válido na tela e guarda o motivo da falha.
+ */
+export function keepLastValidKpis(
+  previous: Partial<Record<SummaryKpiKey, KpiSourceValue>> | undefined,
+  next: Partial<Record<SummaryKpiKey, KpiSourceValue>>,
+): Partial<Record<SummaryKpiKey, KpiSourceValue>> {
+  const out = { ...next };
+  for (const key of Object.keys(next) as SummaryKpiKey[]) {
+    const cur = next[key]!;
+    const old = previous?.[key];
+    if (cur.error && old && !old.error && old.value != null && old.sourceName === cur.sourceName)
+      out[key] = { ...old, staleError: cur.error };
+  }
+  return out;
+}
+
+const COLUMN_WORDS: Record<string, string> = {
+  variacao: "variação",
+  resolucao: "resolução",
+  solucao: "solução",
+  tecnico: "técnico",
+  media: "média",
+  mao: "mão",
+  mes: "mês",
+  periodo: "período",
+  resp: "resposta",
+  pct: "(%)",
+};
+
+/** Nome de coluna para exibição: "variacao_resp_media_pct" → "Variação resposta média (%)". */
+export function prettyColumn(c: string): string {
+  const text = c
+    .replace(/_/g, " ")
+    .trim()
+    .split(/\s+/)
+    .map((w) => COLUMN_WORDS[w.toLowerCase()] ?? w)
+    .join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Valor especial: o quadrado conta as linhas (ex.: um chamado por linha). */

@@ -73,18 +73,18 @@ const TONE_TEXT: Record<Tone, string> = {
   danger: "text-danger",
   warning: "text-warning",
 };
-const TONE_CHIP: Record<Tone, string> = {
-  default: "bg-brand-soft text-brand",
-  success: "bg-success-soft text-success",
-  danger: "bg-danger-soft text-danger",
-  warning: "bg-warning-soft text-warning",
-};
 const TONE_COLOR: Record<Tone, string> = {
-  default: "var(--brand)",
+  default: "var(--neutral)",
   success: "var(--success)",
   danger: "var(--danger)",
   warning: "var(--warning)",
 };
+
+/** Dentro do SLA: verde quando saudável; âmbar e vermelho quando não está. */
+export function slaTone(pct: number | null): Tone {
+  if (pct == null) return "default";
+  return pct >= 85 ? "success" : pct >= 70 ? "warning" : "danger";
+}
 
 export interface KpiDelta {
   /** Variação já formatada (ex.: "+4,2%"). */
@@ -122,68 +122,77 @@ export function KpiCard({
   delta?: KpiDelta | null;
 }) {
   const Comp = onClick ? "button" : "div";
+  const hasTrend = !!trend && trend.filter((v) => v != null).length > 1;
   const DeltaIcon =
     delta?.direction === "up" ? ArrowUpRight : delta?.direction === "down" ? ArrowDownRight : Minus;
   return (
     <Comp
       onClick={onClick}
       className={cn(
-        "surface print-avoid-break group relative flex flex-col gap-2 overflow-hidden p-4 text-left",
+        "surface print-avoid-break flex flex-col text-left",
+        large ? "gap-3 p-6" : "gap-1.5 px-4 py-3.5",
         onClick &&
-          "lift cursor-pointer hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+          "lift cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
       )}
-      title={onClick ? "Clique para ver os chamados" : undefined}
+      title={onClick ? "Ver os chamados" : undefined}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {label}
-        </span>
+      <div className="flex items-center gap-1.5 text-muted-foreground">
         {icon && (
           <span
             className={cn(
-              "grid h-8 w-8 shrink-0 place-items-center rounded-lg [&_svg]:h-4 [&_svg]:w-4",
-              TONE_CHIP[tone],
+              "shrink-0",
+              large ? "[&_svg]:h-5 [&_svg]:w-5" : "[&_svg]:h-3.5 [&_svg]:w-3.5",
+              tone !== "default" && TONE_TEXT[tone],
             )}
           >
             {icon}
           </span>
         )}
+        <span className={cn("truncate font-medium", large ? "text-base" : "text-[13px]")}>
+          {label}
+        </span>
       </div>
-      <div
-        className={cn(
-          "num font-semibold leading-none",
-          large ? "text-5xl md:text-6xl" : "text-[1.7rem]",
-          TONE_TEXT[tone],
-        )}
-      >
-        {amount !== undefined && format ? <AnimatedNumber value={amount} format={format} /> : value}
-      </div>
-      {delta && (
-        <span
-          className={cn(
-            "inline-flex w-fit items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
-            delta.good == null
-              ? "bg-muted text-muted-foreground"
-              : delta.good
-                ? "bg-success-soft text-success"
-                : "bg-danger-soft text-danger",
+      <div className="flex min-w-0 items-end justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span
+            className={cn(
+              "num whitespace-nowrap font-semibold leading-none tracking-tight",
+              large ? "text-5xl" : "text-2xl",
+              TONE_TEXT[tone],
+            )}
+          >
+            {amount !== undefined && format ? (
+              <AnimatedNumber value={amount} format={format} />
+            ) : (
+              value
+            )}
+          </span>
+          {delta && (
+            <span
+              className={cn(
+                "num inline-flex items-center gap-0.5 font-medium",
+                large ? "text-base" : "text-xs",
+                delta.good == null
+                  ? "text-muted-foreground"
+                  : delta.good
+                    ? "text-success"
+                    : "text-danger",
+              )}
+              title="Variação em relação ao período anterior"
+            >
+              <DeltaIcon className="h-3 w-3" />
+              {delta.label}
+            </span>
           )}
-        >
-          <DeltaIcon className="h-3 w-3" />
-          {delta.label}
-        </span>
-      )}
-      {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
-      {trend && trend.length > 1 && (
-        <div className="-mx-1 mt-auto pt-1 opacity-80 transition-opacity group-hover:opacity-100">
-          <Sparkline values={trend} color={TONE_COLOR[tone]} height={large ? 48 : 32} />
         </div>
-      )}
-      {onClick && (
-        <span className="pointer-events-none absolute bottom-2 right-3 text-[10px] font-medium text-brand opacity-0 transition-opacity group-hover:opacity-100">
-          ver chamados →
-        </span>
-      )}
+        {hasTrend && !large && (
+          <div className="hidden w-16 shrink-0 sm:block">
+            <Sparkline values={trend!} color={TONE_COLOR[tone]} height={22} />
+          </div>
+        )}
+      </div>
+      {hasTrend && large && <Sparkline values={trend!} color={TONE_COLOR[tone]} height={36} />}
+      {hint && <div className="min-w-0 truncate text-xs text-muted-foreground">{hint}</div>}
     </Comp>
   );
 }
@@ -245,7 +254,7 @@ export function CenterMessage({ children, tone }: { children: React.ReactNode; t
 export const tooltipStyle: React.CSSProperties = {
   background: "var(--card)",
   border: "1px solid var(--border)",
-  borderRadius: 12,
+  borderRadius: 8,
   color: "var(--foreground)",
   fontSize: 12,
   boxShadow: "var(--shadow-hover)",

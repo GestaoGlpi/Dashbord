@@ -15,7 +15,7 @@ export function DropdownMenuContent({
       <DM.Content
         sideOffset={sideOffset}
         className={cn(
-          "z-50 min-w-48 rounded-xl border bg-card p-1.5 text-sm shadow-xl animate-scale-in",
+          "z-50 min-w-48 rounded-xl border bg-card p-1.5 text-sm shadow-hover animate-scale-in",
           className,
         )}
         {...props}
@@ -28,7 +28,7 @@ export function DropdownMenuItem({ className, ...props }: React.ComponentProps<t
   return (
     <DM.Item
       className={cn(
-        "flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-brand-soft data-[highlighted]:text-brand [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0",
+        "flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-muted data-[highlighted]:text-foreground [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0",
         className,
       )}
       {...props}
@@ -39,10 +39,7 @@ export function DropdownMenuItem({ className, ...props }: React.ComponentProps<t
 export function DropdownMenuLabel({ className, ...props }: React.ComponentProps<typeof DM.Label>) {
   return (
     <DM.Label
-      className={cn(
-        "px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
-        className,
-      )}
+      className={cn("px-2.5 py-1.5 text-xs font-medium text-muted-foreground", className)}
       {...props}
     />
   );

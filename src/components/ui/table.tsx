@@ -12,7 +12,7 @@ export const THead = (p: React.HTMLAttributes<HTMLTableSectionElement>) => (
   <thead
     {...p}
     className={cn(
-      "sticky top-0 z-[1] bg-muted/95 text-left text-[11px] uppercase tracking-wider text-muted-foreground backdrop-blur",
+      "sticky top-0 z-[1] bg-card text-left text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]",
       p.className,
     )}
   />
@@ -22,7 +22,7 @@ export const TR = (p: React.HTMLAttributes<HTMLTableRowElement>) => (
   <tr
     {...p}
     className={cn(
-      "border-b border-border/70 transition-colors last:border-0 hover:bg-brand-soft/50",
+      "border-b border-border/70 transition-colors last:border-0 hover:bg-muted/60",
       p.className,
     )}
   />

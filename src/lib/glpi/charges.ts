@@ -274,8 +274,14 @@ export function batchChargeMessage(
   ticketUrl: (id: number) => string | null,
   recipient: string,
 ): string {
+  // lote por equipe: cada linha identifica o técnico responsável
+  const several = new Set(items.map((c) => c.ticket.technician)).size > 1;
+  const itemTemplate =
+    several && !cfg.batchItemTemplate.includes("{tecnico}")
+      ? cfg.batchItemTemplate.replace("{titulo}", "{titulo} · {tecnico}")
+      : cfg.batchItemTemplate;
   const lista = items
-    .map((c) => fillTemplate(cfg.batchItemTemplate, ticketVars(c, ticketUrl(c.ticket.id))).trim())
+    .map((c) => fillTemplate(itemTemplate, ticketVars(c, ticketUrl(c.ticket.id))).trim())
     .join("\n");
   const teams = Array.from(new Set(items.map((c) => c.ticket.team))).join(", ");
   return tidy(
