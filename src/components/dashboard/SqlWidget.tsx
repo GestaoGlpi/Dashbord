@@ -536,7 +536,7 @@ function useFilteredJson<
                 out.ignored.includes("período") &&
                   "Período: a fonte não tem coluna de data; o período é definido no próprio PowerDash.",
                 out.ignored.includes("equipe") &&
-                  "Equipe: a fonte não tem coluna de equipe. Defina a equipe dela em Configurações → Fontes JSON.",
+                  "Equipe: a fonte não tem coluna de equipe. Defina a equipe dela em Configurações → Dados.",
                 out.ignored.includes("técnico") && "Técnico: a fonte não tem coluna de técnico.",
                 out.ignored.includes("categoria") &&
                   "Categoria: a fonte não tem coluna de categoria.",

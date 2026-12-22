@@ -64,3 +64,24 @@ export function listRecentCharges(now = Date.now()): ChargeRecord[] {
     count: Number(r.n),
   }));
 }
+
+/** Cobranças feitas a um técnico, da mais recente para a mais antiga. */
+export function listTechnicianCharges(technician: string, limit = 50) {
+  const rows = getDb()
+    .prepare(
+      `SELECT ticket_id, created_at, actor_label, channel FROM ticket_charges
+        WHERE technician = ? ORDER BY id DESC LIMIT ?`,
+    )
+    .all(technician, limit) as {
+    ticket_id: number;
+    created_at: string;
+    actor_label: string | null;
+    channel: ChargeChannel;
+  }[];
+  return rows.map((r) => ({
+    ticketId: Number(r.ticket_id),
+    at: r.created_at,
+    by: r.actor_label ?? "—",
+    channel: r.channel,
+  }));
+}

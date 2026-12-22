@@ -72,6 +72,10 @@ describe("cobranças", () => {
       by: "Gustavo",
     });
     expect(list.find((r) => r.ticketId === 11)?.count).toBe(1);
+    const { listTechnicianCharges } = await import("../charges.server");
+    expect(listTechnicianCharges("Ana").map((r) => [r.ticketId, r.channel])).toEqual([
+      [10, "copy"],
+    ]);
     // fora da janela de 30 dias
     expect(listRecentCharges(new Date("2027-02-01T00:00:00Z").getTime())).toEqual([]);
   });

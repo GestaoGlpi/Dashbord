@@ -29,7 +29,18 @@ export interface CrossFilter {
 
 /** Abas do painel. */
 export type TabId =
-  "overview" | "panels" | "query" | "charges" | "compare" | "settings" | "users" | "activity";
+  | "overview"
+  | "panels"
+  | "query"
+  | "charges"
+  | "compare"
+  | "technician"
+  | "settings"
+  | "users"
+  | "activity";
+
+/** Partes da tela de Configurações. */
+export type SettingsSection = "dados" | "painel" | "avisos" | "sistema";
 
 export interface DashboardContextValue {
   user: CurrentUser;
@@ -56,7 +67,16 @@ export interface DashboardContextValue {
   clearCrossFilters: () => void;
   /** Uma fonte JSON informa equipes, técnicos etc. que os filtros do topo podem oferecer. */
   registerFilterValues: (v: FilterValues) => void;
-  goTo: (tab: TabId) => void;
+  goTo: (tab: TabId, opts?: { settings?: SettingsSection }) => void;
+  settingsSection: SettingsSection;
+  /** Painel aberto em Meus Painéis. */
+  panelId: string | null;
+  setPanelId: (id: string | null) => void;
+  /** Técnico da página "por técnico". */
+  technician: string | null;
+  openTechnician: (name: string) => void;
+  /** Técnicos com chamados carregados: nome normalizado → nome. */
+  knownTechnicians: Map<string, string>;
 }
 
 const DashboardContext = React.createContext<DashboardContextValue | null>(null);

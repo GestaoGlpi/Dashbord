@@ -254,6 +254,7 @@ const fold = (v: unknown) =>
 /** Nomes de coluna de equipe (pt-BR, pt-PT e inglês): equipe, equipa, grupo, setor, fila, área, time, team, group. */
 const TEAM_COL = /(equipe|equipa|grupo|team|group|setor|fila|^[aá]rea|^time$|^times?_)/i;
 const TECHNICIAN_COL = /(t[eé]cnico|technician|atribu[ií]do|respons[aá]vel|analista)/i;
+export const isTechnicianColumn = (c: string) => TECHNICIAN_COL.test(c);
 const CATEGORY_COL = /(categoria|category)/i;
 const CLIENT_COL = /(cliente|entidade|client|entity|empresa|unidade|filial|loja)/i;
 const PERIOD_COL =

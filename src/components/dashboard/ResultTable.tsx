@@ -1,7 +1,13 @@
 import * as React from "react";
 import { ExternalLink, ListTree } from "lucide-react";
 import { SortableTH } from "@/components/ui/sortable";
-import { parseTicketIds, prettyColumn, toNumber, type JsonCell } from "@/lib/glpi/json-source";
+import {
+  isTechnicianColumn,
+  parseTicketIds,
+  prettyColumn,
+  toNumber,
+  type JsonCell,
+} from "@/lib/glpi/json-source";
 import { glpiTicketUrl } from "@/lib/glpi/operations";
 import {
   pairVariation,
@@ -14,6 +20,7 @@ import {
 } from "@/lib/glpi/table-view";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "./shared";
+import { TechnicianLink } from "./technician/TechnicianLink";
 import { useTicketDetails } from "./TicketDetails";
 
 export function formatCell(v: unknown) {
@@ -153,6 +160,8 @@ export function ResultTable({
       return <TicketLinks ids={parseTicketIds(value)} baseUrl={baseUrl} raw={formatCell(value)} />;
     if (v.kind === "pair")
       return <PairCell value={value} variation={v.variation ? r[v.variation] : null} />;
+    if (typeof value === "string" && isTechnicianColumn(v.column))
+      return <TechnicianLink name={value} />;
     return formatCell(value);
   };
 

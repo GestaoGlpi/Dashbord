@@ -19,6 +19,7 @@ import {
   Sun,
   Tv,
   Users,
+  UserRound,
   UsersRound,
   X,
 } from "lucide-react";
@@ -29,7 +30,11 @@ import { CommandPalette, type Command } from "@/components/dashboard/CommandPale
 import { CompareTab } from "@/components/dashboard/CompareTab";
 import { ExecutiveSummary } from "@/components/dashboard/ExecutiveSummary";
 import { OverviewTab } from "@/components/dashboard/overview/OverviewTab";
-import { loadFilters, saveFilters } from "@/lib/filter-storage";
+import { decodeFilters, encodeFilters, loadFilters, saveFilters } from "@/lib/filter-storage";
+import type { SavedView, ViewTab } from "@/lib/views";
+import { SavedViews } from "@/components/dashboard/layout/SavedViews";
+import { normName } from "@/components/dashboard/technician/TechnicianLink";
+import { TechnicianPage } from "@/components/dashboard/technician/TechnicianPage";
 import type { FilterValues } from "@/lib/glpi/json-source";
 import { PanelsTab } from "@/components/dashboard/PanelsTab";
 import { QueryTab } from "@/components/dashboard/QueryTab";
@@ -38,6 +43,7 @@ import {
   DashboardProvider,
   uniqueSorted,
   type CrossFilter,
+  type SettingsSection,
   type TabId,
   type DashboardContextValue,
 } from "@/components/dashboard/shared";
@@ -90,6 +96,8 @@ const TABS: {
   description: string;
   icon: React.ReactNode;
   admin?: boolean;
+  /** Fora do menu (aberta a partir de outras telas). */
+  hidden?: boolean;
 }[] = [
   {
     id: "overview",
@@ -111,6 +119,13 @@ const TABS: {
     icon: <Megaphone />,
   },
   { id: "compare", label: "Comparar", description: "Períodos A × B", icon: <GitCompare /> },
+  {
+    id: "technician",
+    label: "Técnico",
+    description: "Indicadores, chamados e cobranças de um técnico",
+    icon: <UserRound />,
+    hidden: true,
+  },
   {
     id: "settings",
     label: "Configurações",
@@ -195,10 +210,29 @@ function PendingAccess({ name }: { name: string }) {
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** Abas de análise: todas usam a mesma barra de filtros. */
-const FILTER_TABS: TabId[] = ["overview", "panels", "query", "charges", "compare"];
+const FILTER_TABS: TabId[] = ["overview", "panels", "query", "charges", "compare", "technician"];
 /** Tratam do momento atual ou escolhem os próprios períodos. */
 const NO_PERIOD_TABS: TabId[] = ["charges", "compare"];
 const TAB_KEY = "pontestur.tab";
+
+/** Estado que sobrevive ao recarregar a página, só nesta aba do navegador. */
+function useSessionState<T extends string>(key: string, initial: T | null) {
+  const [value, setValue] = React.useState<T | null>(
+    () => (sessionStorage.getItem(key) as T | null) ?? initial,
+  );
+  const set = React.useCallback(
+    (v: T | null) => {
+      if (v == null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, v);
+      setValue(v);
+    },
+    [key],
+  );
+  return [value, set] as const;
+}
+
+/** Nome usado quando o chamado não tem técnico. */
+const UNASSIGNED = "Não atribuído";
 
 const EMPTY_VALUES: FilterValues = { teams: [], people: [], categories: [], clients: [] };
 
@@ -236,6 +270,27 @@ function Dashboard({ userId }: { userId: string }) {
     sessionStorage.setItem(TAB_KEY, t);
     setTabState(t);
   }, []);
+  const [panelId, setPanelId] = useSessionState<string>("pontestur.painel", null);
+  const [technician, setTechnician] = useSessionState<string>("pontestur.tecnico", null);
+  const [settingsSection, setSettingsSection] = useSessionState<SettingsSection>(
+    "pontestur.config",
+    "dados",
+  );
+  const goTo = React.useCallback(
+    (t: TabId, opts?: { settings?: SettingsSection }) => {
+      if (opts?.settings) setSettingsSection(opts.settings);
+      setTab(t);
+    },
+    [setTab, setSettingsSection],
+  );
+  const openTechnician = React.useCallback(
+    (name: string) => {
+      setTechnician(name);
+      setTab("technician");
+      window.scrollTo(0, 0);
+    },
+    [setTab, setTechnician],
+  );
   // sem chamados carregados, a tela inicial são os painéis (que funcionam só com JSON)
   React.useEffect(() => {
     if (!isLoading && !isShared && !tabChosen.current) setTabState("panels");
@@ -361,10 +416,21 @@ function Dashboard({ userId }: { userId: string }) {
           },
     [options, people, filters.team],
   );
-  const visibleTabs = TABS.filter((t) => !t.admin || isAdmin);
+  /** Técnicos com chamados carregados (têm página própria). */
+  const knownTechnicians = React.useMemo(
+    () =>
+      new Map(
+        allTickets
+          .filter((t) => t.technician !== UNASSIGNED)
+          .map((t) => [normName(t.technician), t.technician]),
+      ),
+    [allTickets],
+  );
+  const allowedTabs = TABS.filter((t) => !t.admin || isAdmin);
+  const visibleTabs = allowedTabs.filter((t) => !t.hidden);
   React.useEffect(() => {
-    if (!visibleTabs.some((t) => t.id === tab)) setTab("overview");
-  }, [visibleTabs, tab, setTab]);
+    if (!allowedTabs.some((t) => t.id === tab)) setTab("overview");
+  }, [allowedTabs, tab, setTab]);
 
   // ---------------- Atalhos de teclado ----------------
   React.useEffect(() => {
@@ -444,7 +510,9 @@ function Dashboard({ userId }: { userId: string }) {
     void recordActivity("export_pdf", periodLabel);
     setTimeout(() => window.print(), 50);
   };
-  const csvDisabled = ["overview", "panels", "query", "compare", "settings"].includes(tab);
+  const csvDisabled = ["overview", "panels", "query", "compare", "technician", "settings"].includes(
+    tab,
+  );
   const exportCsvGeneral = () => {
     downloadCsv("chamados.csv", EXPORT_HEADER, exportRows(tickets, dataset.referenceDate));
     void recordActivity("export_csv", tab, { rows: tickets.length });
@@ -534,6 +602,13 @@ function Dashboard({ userId }: { userId: string }) {
       icon: <UsersRound />,
       run: () => changeFilters({ team: t }),
     })),
+    ...Array.from(knownTechnicians.values(), (t) => ({
+      id: `tech-${t}`,
+      label: `Página de ${t}`,
+      group: "Técnicos",
+      icon: <UserRound />,
+      run: () => openTechnician(t),
+    })),
     {
       id: "logout",
       label: "Sair da conta",
@@ -561,7 +636,13 @@ function Dashboard({ userId }: { userId: string }) {
     params: paramsFromFilters(filters, months),
     crossFilters,
     registerFilterValues,
-    goTo: setTab,
+    goTo,
+    settingsSection: settingsSection ?? "dados",
+    panelId,
+    setPanelId,
+    technician,
+    openTechnician,
+    knownTechnicians,
     addCrossFilter: (f) => {
       // campos que existem na barra de filtros são aplicados nela
       if (
@@ -576,6 +657,14 @@ function Dashboard({ userId }: { userId: string }) {
     },
     removeCrossFilter: (i) => setCrossFilters((cur) => cur.filter((_, k) => k !== i)),
     clearCrossFilters: () => setCrossFilters([]),
+  };
+  const applyView = (v: SavedView) => {
+    const f = decodeFilters(v.filters, periodMonths);
+    if (!f) return void toast.error("Esta visão não pôde ser aberta. Salve-a de novo.");
+    changeFilters(f);
+    setCrossFilters([]);
+    if (v.tab === "panels") setPanelId(v.panelId);
+    setTab(v.tab);
   };
   const current = TABS.find((t) => t.id === tab)!;
 
@@ -742,7 +831,13 @@ function Dashboard({ userId }: { userId: string }) {
                         <FilterBar
                           months={periodMonths}
                           options={filterOptions}
-                          showPeriod={!NO_PERIOD_TABS.includes(tab)}
+                          hide={
+                            tab === "technician"
+                              ? ["team", "technician"]
+                              : NO_PERIOD_TABS.includes(tab)
+                                ? ["period"]
+                                : []
+                          }
                           filters={filters}
                           onChange={changeFilters}
                           crossFilters={crossFilters}
@@ -756,8 +851,24 @@ function Dashboard({ userId }: { userId: string }) {
                             });
                             setCrossFilters([]);
                           }}
-                          count={isShared && !NO_PERIOD_TABS.includes(tab) ? tickets.length : null}
-                        />
+                          count={
+                            isShared && tab !== "technician" && !NO_PERIOD_TABS.includes(tab)
+                              ? tickets.length
+                              : null
+                          }
+                        >
+                          {tab !== "technician" && (
+                            <SavedViews
+                              isAdmin={isAdmin}
+                              current={{
+                                tab: tab as ViewTab,
+                                panelId: tab === "panels" ? panelId : null,
+                                filters: encodeFilters(filters, periodMonths),
+                              }}
+                              onApply={applyView}
+                            />
+                          )}
+                        </FilterBar>
                       </div>
                     )}
                   </header>
@@ -784,7 +895,7 @@ function Dashboard({ userId }: { userId: string }) {
                           {isAdmin && tab !== "settings" ? (
                             <button
                               className="font-medium text-brand underline-offset-4 hover:underline"
-                              onClick={() => setTab("settings")}
+                              onClick={() => goTo("settings", { settings: "dados" })}
                             >
                               Carregar dados
                             </button>
@@ -804,6 +915,7 @@ function Dashboard({ userId }: { userId: string }) {
                       {tab === "query" && !tvMode && <QueryTab />}
                       {tab === "charges" && !tvMode && <ChargesTab />}
                       {tab === "compare" && !tvMode && <CompareTab />}
+                      {tab === "technician" && !tvMode && <TechnicianPage />}
                       {tab === "settings" && isAdmin && !tvMode && <SettingsTab />}
                       {tab === "users" && isAdmin && !tvMode && <UsersTab />}
                       {tab === "activity" && isAdmin && !tvMode && <ActivityTab />}

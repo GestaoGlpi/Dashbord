@@ -1,6 +1,16 @@
 import * as React from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { CloudDownload, FileUp, PlugZap, RefreshCcw, RotateCcw } from "lucide-react";
+import {
+  BellRing,
+  CloudDownload,
+  Database,
+  FileUp,
+  HardDrive,
+  LayoutDashboard,
+  PlugZap,
+  RefreshCcw,
+  RotateCcw,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +42,8 @@ import { KpiSourcesSection } from "./KpiSourcesSection";
 import { SqlSyncSection } from "./SqlSyncSection";
 import { RefreshSettings } from "./RefreshSettings";
 import { ScheduleSection } from "./ScheduleSection";
-import { SectionTitle, useDashboard } from "./shared";
+import { cn } from "@/lib/utils";
+import { SectionTitle, useDashboard, type SettingsSection } from "./shared";
 
 const SOURCE_LABELS: Record<Dataset["source"], string> = {
   none: "Nenhum chamado carregado",
@@ -41,99 +52,122 @@ const SOURCE_LABELS: Record<Dataset["source"], string> = {
   "glpi-api": "API REST GLPI",
 };
 
+const PARTS: { id: SettingsSection; label: string; description: string; icon: React.ReactNode }[] =
+  [
+    {
+      id: "dados",
+      label: "Dados",
+      description: "De onde vêm os chamados e as fontes JSON.",
+      icon: <Database />,
+    },
+    {
+      id: "painel",
+      label: "Painel",
+      description: "O que os indicadores mostram, com que frequência atualizam e os links do GLPI.",
+      icon: <LayoutDashboard />,
+    },
+    {
+      id: "avisos",
+      label: "Avisos",
+      description: "Cobrança de chamados, alertas automáticos e relatórios agendados.",
+      icon: <BellRing />,
+    },
+    {
+      id: "sistema",
+      label: "Sistema",
+      description: "Backup, restauração e migração.",
+      icon: <HardDrive />,
+    },
+  ];
+
 export function SettingsTab() {
+  const { settingsSection: part, goTo } = useDashboard();
+  const current = PARTS.find((p) => p.id === part) ?? PARTS[0];
+  return (
+    <div className="space-y-5">
+      <div
+        role="tablist"
+        aria-label="Partes das configurações"
+        className="no-print flex gap-5 overflow-x-auto border-b [scrollbar-width:none]"
+      >
+        {PARTS.map((p) => (
+          <button
+            key={p.id}
+            role="tab"
+            aria-selected={p.id === current.id}
+            onClick={() => goTo("settings", { settings: p.id })}
+            className={cn(
+              "-mb-px flex shrink-0 items-center gap-2 border-b-2 pb-2.5 pt-1 text-sm transition-colors [&_svg]:h-4 [&_svg]:w-4",
+              p.id === current.id
+                ? "border-brand font-semibold text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {p.icon} {p.label}
+          </button>
+        ))}
+      </div>
+      <SectionTitle title={current.label} description={current.description} />
+      {current.id === "dados" && (
+        <>
+          <CurrentSource />
+          <DbConnectionSection />
+          <SqlSyncSection />
+          <div className="grid gap-5 xl:grid-cols-2">
+            <CsvImportSection />
+            <GlpiApiSection />
+          </div>
+          <JsonSourcesSection />
+        </>
+      )}
+      {current.id === "painel" && (
+        <>
+          <RefreshSettings />
+          <KpiSourcesSection />
+        </>
+      )}
+      {current.id === "avisos" && (
+        <>
+          <ChargeSettingsSection />
+          <AlertsSection />
+          <ScheduleSection />
+        </>
+      )}
+      {current.id === "sistema" && <BackupSection />}
+    </div>
+  );
+}
+
+function CurrentSource() {
   const { dataset, isSharedDataset } = useDashboard();
   return (
-    <div className="space-y-6">
-      <SectionTitle
-        title="Configurações"
-        description="Fontes de dados, conexões com o GLPI, atualização, relatórios, alertas e backup."
-      />
-      <nav className="no-print flex flex-wrap gap-1.5">
-        {[
-          ["sec-sql", "Conexão SQL"],
-          ["sec-banco", "Indicadores do banco"],
-          ["sec-outras", "CSV e API"],
-          ["sec-json", "Fontes JSON"],
-          ["sec-quadros", "Quadrados do resumo"],
-          ["sec-atualizacao", "Atualização"],
-          ["sec-relatorios", "Relatórios"],
-          ["sec-alertas", "Alertas"],
-          ["sec-cobranca", "Cobrança"],
-          ["sec-backup", "Backup"],
-        ].map(([id, label]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            onClick={(e) => {
-              e.preventDefault();
-              document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-            className="rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground transition hover:border-brand/50 hover:bg-brand-soft hover:text-brand"
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
-      <Card>
-        <CardHeader>
-          <CardTitle>Fonte atual das métricas automáticas</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
-          <Info
-            label="Origem"
-            value={
-              <Badge variant={dataset.source === "none" ? "warning" : "default"}>
-                {SOURCE_LABELS[dataset.source]}
-              </Badge>
-            }
-          />
-          <Info label="Identificação" value={dataset.label ?? "—"} />
-          <Info label="Chamados" value={fmtNumber(dataset.tickets.length)} />
-          <Info label="Cobertura desde" value={fmtDateTime(dataset.coverageStart)} />
-          <Info label="Última sincronização" value={fmtDateTime(dataset.syncedAt)} />
+    <Card>
+      <CardHeader>
+        <CardTitle>Fonte atual das métricas automáticas</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+        <Info
+          label="Origem"
+          value={
+            <Badge variant={dataset.source === "none" ? "warning" : "default"}>
+              {SOURCE_LABELS[dataset.source]}
+            </Badge>
+          }
+        />
+        <Info label="Identificação" value={dataset.label ?? "—"} />
+        <Info label="Chamados" value={fmtNumber(dataset.tickets.length)} />
+        <Info label="Cobertura desde" value={fmtDateTime(dataset.coverageStart)} />
+        <Info label="Última sincronização" value={fmtDateTime(dataset.syncedAt)} />
+      </CardContent>
+      {!isSharedDataset && (
+        <CardContent>
+          <Notice variant="warning">
+            Nenhum chamado carregado. Conecte o banco do GLPI (Conexão SQL direta → Indicadores
+            direto do banco do GLPI), sincronize a API ou importe um CSV.
+          </Notice>
         </CardContent>
-        {!isSharedDataset && (
-          <CardContent>
-            <Notice variant="warning">
-              Nenhum chamado carregado. Conecte o banco do GLPI (Conexão SQL direta → Indicadores
-              direto do banco do GLPI), sincronize a API ou importe um CSV.
-            </Notice>
-          </CardContent>
-        )}
-      </Card>
-      <div id="sec-sql" className="scroll-mt-40">
-        <DbConnectionSection />
-      </div>
-      <div className="scroll-mt-40">
-        <SqlSyncSection />
-      </div>
-      <div id="sec-outras" className="grid scroll-mt-40 gap-6 xl:grid-cols-2">
-        <CsvImportSection />
-        <GlpiApiSection />
-      </div>
-      <div className="scroll-mt-40">
-        <JsonSourcesSection />
-      </div>
-      <div className="scroll-mt-40">
-        <KpiSourcesSection />
-      </div>
-      <div id="sec-atualizacao" className="scroll-mt-40">
-        <RefreshSettings />
-      </div>
-      <div id="sec-relatorios" className="scroll-mt-40">
-        <ScheduleSection />
-      </div>
-      <div className="scroll-mt-40">
-        <AlertsSection />
-      </div>
-      <div id="sec-cobranca" className="scroll-mt-40">
-        <ChargeSettingsSection />
-      </div>
-      <div className="scroll-mt-40">
-        <BackupSection />
-      </div>
-    </div>
+      )}
+    </Card>
   );
 }
 

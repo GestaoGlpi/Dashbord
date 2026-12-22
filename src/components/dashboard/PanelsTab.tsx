@@ -22,6 +22,7 @@ import {
   PieChart as PieIcon,
   Pencil,
   Plus,
+  Rows3,
   Send,
   Settings2,
   Sparkles,
@@ -83,11 +84,15 @@ import {
   type Panel,
   type JsonWidget,
   type SqlWidget,
+  type ChartWidget,
+  type SectionWidget,
   type Widget,
   type WidgetWidth,
 } from "@/lib/glpi/widgets";
 import { recordActivity } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
+import { addToSection, groupSections, moveWidget, shiftSection } from "@/lib/glpi/sections";
+import { SectionDialog, SectionHeader, useClosedSections } from "./panels/PanelSection";
 import { HelpHint } from "@/components/ui/help-hint";
 import { HeightControl } from "./HeightControl";
 import { MetricWidgetView } from "./MetricWidgetView";
@@ -141,17 +146,26 @@ function usePanels() {
 }
 
 export function PanelsTab() {
-  const { isAdmin, tvMode } = useDashboard();
+  const { isAdmin, tvMode, panelId: selectedId, setPanelId: setSelectedId } = useDashboard();
   const { panels, loading, upsert, remove } = usePanels();
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [panelDialog, setPanelDialog] = React.useState<Panel | "new" | null>(null);
-  const [editing, setEditing] = React.useState<{ widget: Widget; isNew: boolean } | null>(null);
+  const [editing, setEditing] = React.useState<{
+    widget: ChartWidget;
+    isNew: boolean;
+    /** Seção onde o gráfico novo entra (null = fim do painel). */
+    sectionId?: string | null;
+  } | null>(null);
+  const [editingSection, setEditingSection] = React.useState<{
+    section: SectionWidget;
+    isNew: boolean;
+  } | null>(null);
+  const [closed, toggleClosed] = useClosedSections();
   const [confirmPanel, setConfirmPanel] = React.useState(false);
   const [confirmWidget, setConfirmWidget] = React.useState<Widget | null>(null);
   const [sendOpen, setSendOpen] = React.useState(false);
   const [dragId, setDragId] = React.useState<string | null>(null);
   const [overId, setOverId] = React.useState<string | null>(null);
-  const [maximized, setMaximized] = React.useState<Widget | null>(null);
+  const [maximized, setMaximized] = React.useState<ChartWidget | null>(null);
 
   const panel = panels.find((p) => p.id === selectedId) ?? panels[0] ?? null;
   const canEdit = isAdmin && !tvMode;
@@ -164,6 +178,22 @@ export function PanelsTab() {
       toast.error(e?.message ?? "Falha ao salvar.");
     }
   };
+
+  const addSection = () =>
+    setEditingSection({ section: { id: newId("s"), kind: "section", title: "" }, isNew: true });
+  const endDrag = () => {
+    setDragId(null);
+    setOverId(null);
+  };
+  const dropOn = (targetId: string) => {
+    if (panel && dragId && dragId !== targetId) {
+      const next = moveWidget(panel.widgets, dragId, targetId);
+      if (next !== panel.widgets) void saveWidgets(next);
+    }
+    endDrag();
+  };
+  const groups = groupSections(panel?.widgets ?? []);
+  const sections = groups.filter((g) => g.section);
 
   if (loading) {
     return (
@@ -208,7 +238,7 @@ export function PanelsTab() {
             <HelpHint label="Como usar os gráficos">
               Clique nos gráficos para ver os chamados ou filtrar o painel por um item.
               {canEdit &&
-                " Arraste os cartões para reorganizar; ao passar o mouse aparecem as opções de cada um."}
+                " Arraste os cartões para reorganizar; ao passar o mouse aparecem as opções de cada um. No menu “…” dá para criar seções e agrupar os gráficos por assunto."}
             </HelpHint>
             {canEdit && (
               <Button
@@ -234,9 +264,14 @@ export function PanelsTab() {
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel className="max-w-56 truncate">{panel.name}</DropdownMenuLabel>
                 {canEdit && (
-                  <DropdownMenuItem onSelect={() => setPanelDialog(panel)}>
-                    <Pencil /> Configurar painel
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuItem onSelect={addSection}>
+                      <Rows3 /> Adicionar seção
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setPanelDialog(panel)}>
+                      <Pencil /> Configurar painel
+                    </DropdownMenuItem>
+                  </>
                 )}
                 <DropdownMenuItem onSelect={() => setSendOpen(true)}>
                   <Send /> Enviar resumo
@@ -307,46 +342,98 @@ export function PanelsTab() {
                 : "Este painel ainda não possui gráficos."}
             </EmptyState>
           ) : (
-            <div className="print-grid stagger grid grid-cols-1 gap-4 lg:grid-cols-6">
-              {panel.widgets.map((w, i) => (
-                <WidgetCard
-                  panelId={panel.id}
-                  key={w.id}
-                  widget={w}
-                  canEdit={canEdit}
-                  isFirst={i === 0}
-                  isLast={i === panel.widgets.length - 1}
-                  dragging={dragId === w.id}
-                  dropTarget={overId === w.id && dragId !== w.id}
-                  onDragStart={() => setDragId(w.id)}
-                  onDragEnter={() => setOverId(w.id)}
-                  onDragEnd={() => {
-                    setDragId(null);
-                    setOverId(null);
-                  }}
-                  onDrop={() => {
-                    if (!dragId || dragId === w.id) return;
-                    const from = panel.widgets.findIndex((x) => x.id === dragId);
-                    const next = [...panel.widgets];
-                    const [item] = next.splice(from, 1);
-                    next.splice(i, 0, item);
-                    setDragId(null);
-                    setOverId(null);
-                    void saveWidgets(next);
-                  }}
-                  onMove={(to) => saveWidgets(moveItem(panel.widgets, i, to))}
-                  onPatch={(patch) =>
-                    saveWidgets(
-                      panel.widgets.map((x) =>
-                        x.id === w.id ? ({ ...x, ...patch } as Widget) : x,
-                      ),
-                    )
-                  }
-                  onEdit={() => setEditing({ widget: w, isNew: false })}
-                  onRemove={() => setConfirmWidget(w)}
-                  onMaximize={() => setMaximized(w)}
-                />
-              ))}
+            <div className="space-y-4">
+              {groups.map(({ section, items }) => {
+                const pos = sections.findIndex((g) => g.section === section);
+                // no Modo TV todas as seções ficam abertas
+                const open = !section || tvMode || !closed.has(section.id);
+                return (
+                  <section key={section?.id ?? "top"} className="space-y-3">
+                    {section && (
+                      <SectionHeader
+                        section={section}
+                        count={items.length}
+                        open={open}
+                        onToggle={() => toggleClosed(section.id)}
+                        canEdit={canEdit}
+                        isFirst={pos === 0}
+                        isLast={pos === sections.length - 1}
+                        dropTarget={overId === section.id && dragId !== section.id}
+                        drag={{
+                          onDragStart: (e) => {
+                            e.dataTransfer.effectAllowed = "move";
+                            setDragId(section.id);
+                          },
+                          onDragEnter: () => setOverId(section.id),
+                          onDragOver: (e) => canEdit && e.preventDefault(),
+                          onDragEnd: endDrag,
+                          onDrop: (e) => {
+                            e.preventDefault();
+                            dropOn(section.id);
+                          },
+                        }}
+                        onAdd={() =>
+                          setEditing({
+                            widget: newMetricWidget(),
+                            isNew: true,
+                            sectionId: section.id,
+                          })
+                        }
+                        onEdit={() => setEditingSection({ section, isNew: false })}
+                        onShift={(dir) => saveWidgets(shiftSection(panel.widgets, section.id, dir))}
+                        onRemove={() => setConfirmWidget(section)}
+                      />
+                    )}
+                    {open && !items.length && canEdit && (
+                      <div
+                        onDragEnter={() => section && setOverId(section.id)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (section) dropOn(section.id);
+                        }}
+                        className="no-print rounded-xl border border-dashed p-6 text-center text-[13px] text-muted-foreground"
+                      >
+                        Arraste gráficos para cá ou use “+ Gráfico”.
+                      </div>
+                    )}
+                    {open && items.length > 0 && (
+                      <div className="print-grid stagger grid grid-cols-1 gap-4 lg:grid-cols-6">
+                        {items.map((w) => {
+                          const i = panel.widgets.indexOf(w);
+                          return (
+                            <WidgetCard
+                              panelId={panel.id}
+                              key={w.id}
+                              widget={w}
+                              canEdit={canEdit}
+                              isFirst={i === 0}
+                              isLast={i === panel.widgets.length - 1}
+                              dragging={dragId === w.id}
+                              dropTarget={overId === w.id && dragId !== w.id}
+                              onDragStart={() => setDragId(w.id)}
+                              onDragEnter={() => setOverId(w.id)}
+                              onDragEnd={endDrag}
+                              onDrop={() => dropOn(w.id)}
+                              onMove={(to) => saveWidgets(moveItem(panel.widgets, i, to))}
+                              onPatch={(patch) =>
+                                saveWidgets(
+                                  panel.widgets.map((x) =>
+                                    x.id === w.id ? ({ ...x, ...patch } as Widget) : x,
+                                  ),
+                                )
+                              }
+                              onEdit={() => setEditing({ widget: w, isNew: false })}
+                              onRemove={() => setConfirmWidget(w)}
+                              onMaximize={() => setMaximized(w)}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
           )}
         </>
@@ -369,11 +456,27 @@ export function PanelsTab() {
           onSave={async (w) => {
             if (!panel) return;
             const widgets = editing.isNew
-              ? [...panel.widgets, w]
+              ? addToSection(panel.widgets, w, editing.sectionId ?? null)
               : panel.widgets.map((x) => (x.id === w.id ? w : x));
             await saveWidgets(widgets);
             setEditing(null);
             toast.success("Gráfico salvo.");
+          }}
+        />
+      )}
+      {editingSection && (
+        <SectionDialog
+          value={editingSection.section}
+          isNew={editingSection.isNew}
+          onClose={() => setEditingSection(null)}
+          onSave={async (sec) => {
+            if (!panel) return;
+            await saveWidgets(
+              editingSection.isNew
+                ? [...panel.widgets, sec]
+                : panel.widgets.map((x) => (x.id === sec.id ? sec : x)),
+            );
+            setEditingSection(null);
           }}
         />
       )}
@@ -393,8 +496,12 @@ export function PanelsTab() {
         open={!!confirmWidget}
         onOpenChange={(o) => !o && setConfirmWidget(null)}
         destructive
-        title="Remover gráfico?"
-        description={`“${confirmWidget?.title}” será removido do painel.`}
+        title={confirmWidget?.kind === "section" ? "Remover seção?" : "Remover gráfico?"}
+        description={
+          confirmWidget?.kind === "section"
+            ? `O título “${confirmWidget.title}” será removido. Os gráficos continuam no painel.`
+            : `“${confirmWidget?.title}” será removido do painel.`
+        }
         confirmLabel="Remover"
         onConfirm={() => saveWidgets(panel!.widgets.filter((w) => w.id !== confirmWidget!.id))}
       />
@@ -457,7 +564,7 @@ function WidgetCard({
   onMaximize,
 }: {
   panelId: string;
-  widget: Widget;
+  widget: ChartWidget;
   canEdit: boolean;
   isFirst: boolean;
   isLast: boolean;
@@ -468,7 +575,7 @@ function WidgetCard({
   onDragEnd: () => void;
   onDrop: () => void;
   onMove: (to: "first" | "up" | "down" | "last") => void;
-  onPatch: (patch: Partial<Widget>) => void;
+  onPatch: (patch: Partial<ChartWidget>) => void;
   onEdit: () => void;
   onRemove: () => void;
   onMaximize: () => void;
@@ -533,7 +640,7 @@ function WidgetCard({
                 {(Object.keys(METRIC_CHART_LABELS) as MetricChartType[]).map((c) => (
                   <DropdownMenuItem
                     key={c}
-                    onSelect={() => onPatch({ chart: c } as Partial<Widget>)}
+                    onSelect={() => onPatch({ chart: c } as Partial<ChartWidget>)}
                     className={cn(widget.chart === c && "text-brand")}
                   >
                     {CHART_ICONS[c]} {METRIC_CHART_LABELS[c]}
@@ -617,7 +724,7 @@ function WidgetBody({
   height,
 }: {
   panelId: string;
-  widget: Widget;
+  widget: ChartWidget;
   height: number;
 }) {
   if (widget.kind === "metric") return <MetricWidgetView widget={widget} height={height} />;
@@ -748,18 +855,18 @@ function WidgetEditorDialog({
   onClose,
   onSave,
 }: {
-  initial: Widget;
+  initial: ChartWidget;
   isNew: boolean;
   onClose: () => void;
-  onSave: (w: Widget) => Promise<void>;
+  onSave: (w: ChartWidget) => Promise<void>;
 }) {
-  const [w, setW] = React.useState<Widget>(initial);
+  const [w, setW] = React.useState<ChartWidget>(initial);
   const [busy, setBusy] = React.useState(false);
   const metric = w.kind === "metric" ? w : null;
   const setMetric = (patch: Partial<MetricWidget>) =>
     setW((cur) => ({ ...(cur as MetricWidget), ...patch }));
 
-  const switchKind = (kind: Widget["kind"]) => {
+  const switchKind = (kind: ChartWidget["kind"]) => {
     if (kind === w.kind) return;
     const base = { id: w.id, title: w.title, width: w.width, height: w.height };
     setW(
@@ -778,7 +885,7 @@ function WidgetEditorDialog({
       return toast.error("Selecione ao menos uma fonte JSON.");
     setBusy(true);
     try {
-      await onSave({ ...w, title: w.title.trim() } as Widget);
+      await onSave({ ...w, title: w.title.trim() } as ChartWidget);
     } catch (e: any) {
       toast.error(e?.message ?? "Falha ao salvar.");
     } finally {
@@ -1007,6 +1114,10 @@ export function buildPanelSummary(
     "",
   ];
   for (const w of panel.widgets) {
+    if (w.kind === "section") {
+      lines.push("", w.title.toUpperCase());
+      continue;
+    }
     if (w.kind !== "metric") {
       lines.push(
         `• ${w.title}: ${w.kind === "json" ? "fonte JSON" : "consulta SQL"} (resultado não incluído no resumo)`,

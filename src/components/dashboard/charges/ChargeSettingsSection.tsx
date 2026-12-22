@@ -19,7 +19,7 @@ import { webhookKind } from "@/lib/glpi/webhook";
 const textareaClass =
   "w-full resize-y rounded-lg border border-input bg-card p-3 font-mono text-[13px] leading-relaxed shadow-xs focus-visible:border-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/15";
 
-/** Configurações → Cobrança de chamados: limites, modelos de mensagem e canal do Teams/Slack. */
+/** Configurações → Avisos → Cobrança de chamados: limites, modelos de mensagem e canal do Teams/Slack. */
 export function ChargeSettingsSection() {
   const current = useChargeConfig();
   const save = useSaveDoc<ChargeConfig>("charge_config");

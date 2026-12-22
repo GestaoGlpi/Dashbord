@@ -33,6 +33,7 @@ import { EXPORT_HEADER, exportRows, glpiTicketUrl } from "@/lib/glpi/operations"
 import { applyQuery, looksLikeSql, QUERY_EXAMPLES } from "@/lib/glpi/query";
 import { newId } from "@/lib/glpi/widgets";
 import { recordActivity } from "@/lib/workspace";
+import { TechnicianLink } from "./technician/TechnicianLink";
 import { SortableTH } from "@/components/ui/sortable";
 import { sortRows, type SortState } from "@/lib/glpi/table-view";
 import type { Ticket } from "@/lib/glpi/types";
@@ -408,7 +409,9 @@ export function QueryTab() {
                           <TD>{t.title}</TD>
                           <TD>{t.client}</TD>
                           <TD>{t.team}</TD>
-                          <TD>{t.technician}</TD>
+                          <TD>
+                            <TechnicianLink name={t.technician} />
+                          </TD>
                           <TD>{t.category}</TD>
                           <TD className="whitespace-nowrap">{fmtDateTime(t.openedAt)}</TD>
                           <TD className="num text-right">

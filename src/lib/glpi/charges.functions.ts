@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "../server/auth.server";
-import { listRecentCharges, recordCharges } from "../server/charges.server";
+import { listRecentCharges, listTechnicianCharges, recordCharges } from "../server/charges.server";
 import { audit, readSetting, writeSetting } from "../server/db.server";
 import { postWebhook, webhookKind } from "../server/webhook.server";
 
@@ -23,6 +23,14 @@ export const listChargesFn = createServerFn({ method: "GET" }).handler(async () 
   requireUser("viewer");
   return listRecentCharges();
 });
+
+/** Histórico de cobranças de um técnico (até um ano). */
+export const listTechnicianChargesFn = createServerFn({ method: "GET" })
+  .validator(z.object({ technician: z.string().min(1).max(200) }))
+  .handler(async ({ data }) => {
+    requireUser("viewer");
+    return listTechnicianCharges(data.technician);
+  });
 
 /** Registra cobranças feitas fora do painel (texto copiado ou e-mail aberto). */
 export const recordChargesFn = createServerFn({ method: "POST" })

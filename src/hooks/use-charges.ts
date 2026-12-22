@@ -7,7 +7,7 @@ import { useWorkspaceDoc } from "./use-workspace";
 
 export const CHARGES_QUERY_KEY = ["charges"] as const;
 
-/** Regras e modelos de cobrança (Configurações → Cobrança de chamados). */
+/** Regras e modelos de cobrança (Configurações → Avisos). */
 export function useChargeConfig(): ChargeConfig {
   const doc = useWorkspaceDoc<Partial<ChargeConfig>>("charge_config");
   return useMemo(() => ({ ...DEFAULT_CHARGE_CONFIG, ...(doc.data?.data ?? {}) }), [doc.data]);

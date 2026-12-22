@@ -35,10 +35,10 @@ docker compose --profile ferramentas up -d
 
 1. Abra http://localhost:3080, clique em **Criar conta** e use um e-mail `@pontestur.com.br`.
 2. Abra o Mailpit (http://localhost:8025) e clique no link do e-mail de confirmação.
-3. **Configurações → Conexão SQL direta**: informe o banco do GLPI (MySQL/MariaDB) com um usuário
+3. **Configurações → Dados → Conexão SQL direta**: informe o banco do GLPI (MySQL/MariaDB) com um usuário
    somente leitura. Para um banco que roda no **seu computador** (inclusive em outro contêiner com a
    porta publicada), use o host `host.docker.internal`.
-4. **Configurações → Indicadores direto do banco do GLPI** → **Carregar do banco agora**
+4. **Configurações → Dados → Indicadores direto do banco do GLPI** → **Carregar do banco agora**
    (opcional: ligue a atualização automática).
 5. **Meus Painéis → Novo painel → Adicionar gráfico**: modelos prontos, SQL (veja
    `docker/consultas-exemplo.sql`) ou JSON (PowerDash).
@@ -66,11 +66,22 @@ docker compose down -v
 - **Tabelas**: clique no cabeçalho para ordenar. Colunas "anterior x atual" (`42x15`) mostram o valor
   atual, a variação e o anterior em uma só célula.
 
+## Técnicos, seções, visões e configurações
+
+- **Página por técnico**: clique no nome (Visão geral, Cobranças, Pesquisa, detalhes ou tabelas JSON)
+  para ver indicadores contra a equipe, chamados a cobrar, volume por mês e histórico de cobranças.
+  Só para técnicos com chamados carregados.
+- **Seções do painel**: menu "…" do painel → Adicionar seção. Agrupam os gráficos, recolhem e se
+  movem em bloco. São um item `kind: "section"` na lista de gráficos (`src/lib/glpi/sections.ts`).
+- **Visões**: botão à direita dos filtros. Guardam aba, painel e filtros no servidor; cada pessoa tem
+  as suas e administradores podem compartilhar com todos. Não entram no backup.
+- **Configurações**: Dados, Painel, Avisos e Sistema.
+
 ## Cobrança de chamados e atualização automática
 
 - **Cobranças** (menu): chamados em aberto sem atualização, sem primeira resposta ou com SLA em
   risco/estourado. Permite cobrar um chamado ou todos de um técnico (copiar, e-mail ou Teams/Slack).
-  Limites, modelos e canal ficam em Configurações → Cobrança. Usa os chamados carregados no painel
+  Limites, modelos e canal ficam em Configurações → Avisos. Usa os chamados carregados no painel
   (banco do GLPI, API ou CSV), não as fontes JSON; o CSV não informa a última atualização.
 - **Sincronizar** (cabeçalho): manual ou automático — desligado, 30s, 1, 5 (padrão) ou 15 min, por
   navegador. Pausa com a aba em segundo
@@ -141,7 +152,7 @@ Os valores vão como parâmetros do driver (não são colados no texto da consul
 
 ## Fontes JSON (PowerDash do GLPI)
 
-Cadastre as URLs uma vez em **Configurações → Fontes JSON** e use em **Adicionar gráfico → JSON
+Cadastre as URLs uma vez em **Configurações → Dados → Fontes JSON** e use em **Adicionar gráfico → JSON
 (PowerDash)**. Ao selecionar várias fontes de mesmo formato (ex.: um JSON por técnico), o gráfico as
 combina lado a lado.
 

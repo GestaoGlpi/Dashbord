@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowRight, CheckCircle2, CloudDownload, Database, FileUp, Settings2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Database } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, Segmented } from "@/components/ui/misc";
@@ -9,7 +9,9 @@ import { workload } from "@/lib/glpi/workload";
 import { ChargeRow } from "../charges/ChargeRow";
 import { useChargeCandidates } from "../charges/use-charge-candidates";
 import { ExecutiveSummary } from "../ExecutiveSummary";
+import { SetupChecklist } from "../onboarding/SetupChecklist";
 import { useDashboard } from "../shared";
+import { normName } from "../technician/TechnicianLink";
 import { useTicketDetails } from "../TicketDetails";
 
 const MAX_ACTIONS = 6;
@@ -20,6 +22,7 @@ export function OverviewTab() {
   if (!isSharedDataset) return <NoTickets />;
   return (
     <div className="space-y-5">
+      <SetupChecklist />
       <ExecutiveSummary />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ActionList />
@@ -88,7 +91,7 @@ function ActionList() {
 
 /** Chamados em aberto por técnico ou equipe, com a parte crítica destacada. */
 function Workload() {
-  const { scopedTickets } = useDashboard();
+  const { scopedTickets, knownTechnicians, openTechnician } = useDashboard();
   const candidates = useChargeCandidates(scopedTickets);
   const openDetails = useTicketDetails();
   const [by, setBy] = React.useState<"technician" | "team">("technician");
@@ -97,6 +100,7 @@ function Workload() {
     [scopedTickets, candidates, by],
   );
   const total = React.useMemo(() => scopedTickets.filter(isOpen).length, [scopedTickets]);
+  const hasPage = (name: string) => by === "technician" && knownTechnicians.has(normName(name));
   const max = Math.max(1, ...rows.map((r) => r.open));
   return (
     <Card className="overflow-hidden">
@@ -119,8 +123,12 @@ function Workload() {
           {rows.map((r) => (
             <li key={r.name}>
               <button
-                onClick={() => openDetails({ title: `Em aberto · ${r.name}`, tickets: r.tickets })}
-                title="Ver os chamados"
+                onClick={() =>
+                  hasPage(r.name)
+                    ? openTechnician(r.name)
+                    : openDetails({ title: `Em aberto · ${r.name}`, tickets: r.tickets })
+                }
+                title={hasPage(r.name) ? "Ver a página do técnico" : "Ver os chamados"}
                 className="block w-full px-4 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
               >
                 <span className="flex items-baseline justify-between gap-3">
@@ -163,43 +171,25 @@ function Workload() {
   );
 }
 
-/** Sem chamados: mostra só os indicadores com fonte JSON e como carregar o restante. */
+/** Sem chamados: os indicadores com fonte JSON e, para administradores, os primeiros passos. */
 function NoTickets() {
-  const { isAdmin, goTo } = useDashboard();
+  const { isAdmin } = useDashboard();
   return (
     <div className="space-y-5">
       <ExecutiveSummary variant="sources" />
-      <EmptyState
-        icon={<Database />}
-        title="Carregue os chamados para ver a Visão geral"
-        action={
-          isAdmin ? (
-            <Button onClick={() => goTo("settings")}>
-              <Settings2 /> Abrir Configurações
-            </Button>
-          ) : undefined
-        }
-      >
-        {isAdmin ? (
-          <>
+      {isAdmin ? (
+        <>
+          <SetupChecklist />
+          <p className="text-[13px] text-muted-foreground">
             O que precisa de ação e a carga por técnico vêm da lista de chamados, que os JSONs do
-            PowerDash não trazem. Escolha uma origem:
-            <span className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <Database className="h-3.5 w-3.5" /> Banco do GLPI
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CloudDownload className="h-3.5 w-3.5" /> API do GLPI
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <FileUp className="h-3.5 w-3.5" /> Arquivo CSV
-              </span>
-            </span>
-          </>
-        ) : (
-          "Aguarde um administrador carregar os dados."
-        )}
-      </EmptyState>
+            PowerDash não trazem.
+          </p>
+        </>
+      ) : (
+        <EmptyState icon={<Database />} title="Chamados ainda não carregados">
+          Aguarde um administrador carregar os dados.
+        </EmptyState>
+      )}
     </div>
   );
 }

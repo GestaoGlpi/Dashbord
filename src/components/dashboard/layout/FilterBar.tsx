@@ -23,17 +23,19 @@ export interface FilterOptions {
 export function FilterBar({
   months,
   options,
-  showPeriod = true,
+  hide = [],
   filters,
   onChange,
   crossFilters,
   onRemoveCrossFilter,
   onClear,
   count,
+  children,
 }: {
   months: string[];
   options: FilterOptions;
-  showPeriod?: boolean;
+  /** Filtros que a aba define por conta própria. */
+  hide?: ("period" | "team" | "technician")[];
   filters: DashboardFilters;
   onChange: (patch: Partial<DashboardFilters>) => void;
   crossFilters: CrossFilter[];
@@ -41,9 +43,14 @@ export function FilterBar({
   onClear: () => void;
   /** Chamados no recorte (null = nenhum chamado carregado). */
   count: number | null;
+  /** Ações à direita (ex.: visões salvas). */
+  children?: React.ReactNode;
 }) {
   const active =
-    [filters.team, filters.technician, filters.category, filters.client].some((v) => v !== ALL) ||
+    (!hide.includes("team") && filters.team !== ALL) ||
+    (!hide.includes("technician") && filters.technician !== ALL) ||
+    filters.category !== ALL ||
+    filters.client !== ALL ||
     crossFilters.length > 0;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -52,26 +59,35 @@ export function FilterBar({
         aria-label="Filtros"
         className="flex max-w-full divide-x overflow-x-auto rounded-lg border bg-card [scrollbar-width:none]"
       >
-        {showPeriod && <PeriodPicker months={months} value={filters} onChange={onChange} />}
-        <OptionPicker
-          icon={<UsersRound />}
-          placeholder="Todas as equipes"
-          searchPlaceholder="Buscar equipe…"
-          options={options.teams}
-          value={filters.team}
-          onChange={(team) => onChange({ team })}
-        />
-        <OptionPicker
-          icon={<UserRound />}
-          placeholder="Todos os técnicos"
-          searchPlaceholder="Buscar técnico…"
-          options={options.technicians}
-          value={filters.technician}
-          onChange={(technician) => onChange({ technician })}
-        />
+        {!hide.includes("period") && (
+          <PeriodPicker months={months} value={filters} onChange={onChange} />
+        )}
+        {!hide.includes("team") && (
+          <OptionPicker
+            icon={<UsersRound />}
+            label="Equipe"
+            allLabel="Todas as equipes"
+            searchPlaceholder="Buscar equipe…"
+            options={options.teams}
+            value={filters.team}
+            onChange={(team) => onChange({ team })}
+          />
+        )}
+        {!hide.includes("technician") && (
+          <OptionPicker
+            icon={<UserRound />}
+            label="Técnico"
+            allLabel="Todos os técnicos"
+            searchPlaceholder="Buscar técnico…"
+            options={options.technicians}
+            value={filters.technician}
+            onChange={(technician) => onChange({ technician })}
+          />
+        )}
         <OptionPicker
           icon={<Tag />}
-          placeholder="Todas as categorias"
+          label="Categoria"
+          allLabel="Todas as categorias"
           searchPlaceholder="Buscar categoria…"
           options={options.categories}
           value={filters.category}
@@ -79,7 +95,8 @@ export function FilterBar({
         />
         <OptionPicker
           icon={<Building2 />}
-          placeholder="Todos os clientes"
+          label="Cliente"
+          allLabel="Todos os clientes"
           searchPlaceholder="Buscar cliente…"
           options={options.clients}
           value={filters.client}
@@ -109,11 +126,14 @@ export function FilterBar({
           Limpar filtros
         </button>
       )}
-      {count != null && (
-        <span className="num ml-auto text-xs text-muted-foreground">
-          {fmtNumber(count)} {count === 1 ? "chamado" : "chamados"}
-        </span>
-      )}
+      <div className="ml-auto flex items-center gap-1">
+        {count != null && (
+          <span className="num text-xs text-muted-foreground">
+            {fmtNumber(count)} {count === 1 ? "chamado" : "chamados"}
+          </span>
+        )}
+        {children}
+      </div>
     </div>
   );
 }
@@ -121,14 +141,18 @@ export function FilterBar({
 /** Seletor com busca. */
 function OptionPicker({
   icon,
-  placeholder,
+  label,
+  allLabel,
   searchPlaceholder,
   options,
   value,
   onChange,
 }: {
   icon: React.ReactNode;
-  placeholder: string;
+  /** Texto do botão sem filtro escolhido. */
+  label: string;
+  /** Opção que remove o filtro. */
+  allLabel: string;
   searchPlaceholder: string;
   options: string[];
   value: string;
@@ -141,9 +165,12 @@ function OptionPicker({
   return (
     <Popover.Root open={open} onOpenChange={(o) => (setOpen(o), o && setQ(""))}>
       <Popover.Trigger asChild>
-        <button className={cn(filterSegmentClass, active && "font-medium [&_svg]:text-brand")}>
+        <button
+          title={active ? `${label}: ${value}` : allLabel}
+          className={cn(filterSegmentClass, active && "font-medium [&_svg]:text-brand")}
+        >
           {icon}
-          <span className="truncate">{active ? value : placeholder}</span>
+          <span className="truncate">{active ? value : label}</span>
           <ChevronDown className="opacity-60" />
         </button>
       </Popover.Trigger>
@@ -183,7 +210,7 @@ function OptionPicker({
                     value === o ? "opacity-100" : "opacity-0",
                   )}
                 />
-                <span className="truncate">{o === ALL ? placeholder : o}</span>
+                <span className="truncate">{o === ALL ? allLabel : o}</span>
               </button>
             ))}
             {!shown.length && (

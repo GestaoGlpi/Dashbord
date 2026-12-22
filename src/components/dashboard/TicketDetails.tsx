@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { ChargeLevelBadge, LastChargeLabel, levelBorder } from "./charges/ChargeBadge";
 import { useCharge } from "./charges/ChargeDialog";
 import { useDashboard } from "./shared";
+import { TechnicianLink } from "./technician/TechnicianLink";
 
 interface DetailsState {
   title: string;
@@ -187,7 +188,9 @@ function TicketDetailsDrawer({
                       </TD>
                       <TD className="min-w-0">
                         <div className="truncate">{t.team}</div>
-                        <div className="truncate text-xs text-muted-foreground">{t.technician}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          <TechnicianLink name={t.technician} onBeforeOpen={onClose} />
+                        </div>
                       </TD>
                       <TD className="text-xs">
                         <div>{fmtDateTime(t.openedAt).split(",")[0]}</div>

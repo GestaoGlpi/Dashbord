@@ -226,7 +226,7 @@ function ChargeDialog({ request, onClose }: { request: ChargeRequest; onClose: (
             title={
               webhook.data?.configured
                 ? `Enviar ao canal do ${webhook.data.kind === "slack" ? "Slack" : "Teams"}`
-                : "Configure um canal do Teams/Slack em Configurações → Cobrança de chamados"
+                : "Configure um canal do Teams/Slack em Configurações → Avisos"
             }
             onClick={() =>
               run("webhook", async () => {

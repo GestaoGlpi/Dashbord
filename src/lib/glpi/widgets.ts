@@ -100,7 +100,17 @@ export interface JsonWidget extends WidgetBase, TabularOptions {
   valueColumns?: string[];
 }
 
-export type Widget = MetricWidget | SqlWidget | JsonWidget;
+/** Título que agrupa os gráficos seguintes, até a próxima seção. */
+export interface SectionWidget {
+  id: string;
+  kind: "section";
+  title: string;
+  description?: string;
+}
+
+/** Itens que são gráficos (tudo, menos os títulos de seção). */
+export type ChartWidget = MetricWidget | SqlWidget | JsonWidget;
+export type Widget = ChartWidget | SectionWidget;
 
 export interface Panel {
   id: string;

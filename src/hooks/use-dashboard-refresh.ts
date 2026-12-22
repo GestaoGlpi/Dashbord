@@ -32,7 +32,7 @@ const PREF_KEY = "painel:auto-refresh";
 
 /**
  * Intervalo escolhido por quem usa o painel (guardado neste navegador). Sem escolha,
- * vale o padrão definido pelo administrador em Configurações → Atualização.
+ * vale o padrão definido pelo administrador em Configurações → Painel.
  */
 export function useAutoRefreshPreference(adminDefaultMin: number) {
   const [pref, setPref] = useState<number | null>(() => {
