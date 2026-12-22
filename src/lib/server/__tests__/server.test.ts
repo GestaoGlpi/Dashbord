@@ -51,3 +51,28 @@ describe("servidor", () => {
     expect(consumeOneTimeToken(old, "reset")).toBeNull();
   });
 });
+
+describe("cobranças", () => {
+  it("registra e devolve a última cobrança de cada chamado", async () => {
+    const { recordCharges, listRecentCharges } = await import("../charges.server");
+    const actor = { id: "u1", label: "Gustavo" };
+    recordCharges(actor, "copy", [{ ticketId: 10, technician: "Ana" }], "2026-12-01T10:00:00.000Z");
+    recordCharges(
+      actor,
+      "webhook",
+      [{ ticketId: 10 }, { ticketId: 11 }],
+      "2026-12-02T10:00:00.000Z",
+    );
+    const list = listRecentCharges(new Date("2026-12-03T00:00:00Z").getTime());
+    const t10 = list.find((r) => r.ticketId === 10)!;
+    expect(t10).toMatchObject({
+      at: "2026-12-02T10:00:00.000Z",
+      channel: "webhook",
+      count: 2,
+      by: "Gustavo",
+    });
+    expect(list.find((r) => r.ticketId === 11)?.count).toBe(1);
+    // fora da janela de 30 dias
+    expect(listRecentCharges(new Date("2027-02-01T00:00:00Z").getTime())).toEqual([]);
+  });
+});

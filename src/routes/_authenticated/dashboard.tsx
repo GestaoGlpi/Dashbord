@@ -17,6 +17,7 @@ import {
   GitCompare,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   Printer,
@@ -46,6 +47,11 @@ import {
   type DashboardContextValue,
 } from "@/components/dashboard/shared";
 import { TicketDetailsProvider } from "@/components/dashboard/TicketDetails";
+import { AutoRefreshControl } from "@/components/dashboard/AutoRefreshControl";
+import { ChargeProvider } from "@/components/dashboard/charges/ChargeDialog";
+import { ChargesTab, useNow } from "@/components/dashboard/charges/ChargesTab";
+import { useChargeConfig } from "@/hooks/use-charges";
+import { chargeCandidates } from "@/lib/glpi/charges";
 import { ActivityTab, UsersTab } from "@/components/dashboard/UsersTab";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,6 +66,7 @@ import { Notice, Skeleton, Spinner } from "@/components/ui/misc";
 import { useAccess } from "@/hooks/use-access";
 import {
   DEFAULT_REFRESH,
+  useAutoRefreshPreference,
   useDashboardRefresh,
   type RefreshConfig,
 } from "@/hooks/use-dashboard-refresh";
@@ -88,7 +95,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   component: DashboardPage,
 });
 
-type TabId = "panels" | "query" | "compare" | "settings" | "users" | "activity";
+type TabId = "panels" | "query" | "charges" | "compare" | "settings" | "users" | "activity";
 
 const TABS: {
   id: TabId;
@@ -104,6 +111,12 @@ const TABS: {
     icon: <LayoutDashboard />,
   },
   { id: "query", label: "Pesquisa", description: "Busca e filtros de chamados", icon: <Search /> },
+  {
+    id: "charges",
+    label: "Cobranças",
+    description: "Chamados parados, sem resposta ou com SLA em risco",
+    icon: <Megaphone />,
+  },
   { id: "compare", label: "Comparar", description: "Períodos A × B", icon: <GitCompare /> },
   {
     id: "settings",
@@ -212,12 +225,15 @@ function Dashboard() {
     () => typeof localStorage !== "undefined" && localStorage.getItem(SIDEBAR_KEY) === "1",
   );
   const [mobileNav, setMobileNav] = React.useState(false);
-  const { refresh, refreshing } = useDashboardRefresh({
+  const [autoRefreshSec, setAutoRefreshSec] = useAutoRefreshPreference(refreshCfg.intervalMin);
+  const refreshState = useDashboardRefresh({
     dataset,
     isShared,
     isAdmin,
-    intervalMin: tvMode ? 0 : refreshCfg.intervalMin,
+    // no Modo TV o próprio contador da TV comanda as atualizações
+    intervalSec: tvMode ? 0 : autoRefreshSec,
   });
+  const { refresh, refreshing } = refreshState;
 
   React.useEffect(() => localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0"), [collapsed]);
 
@@ -225,18 +241,25 @@ function Dashboard() {
   const months = React.useMemo(() => availableMonths(allTickets), [allTickets]);
   // seletor: meses dos chamados + calendário (fontes JSON/SQL funcionam sem chamados carregados)
   const periodMonths = React.useMemo(() => pickerMonths(months), [months]);
+  // chamados críticos para cobrar (selo no menu)
+  const chargeCfg = useChargeConfig();
+  const nowMinute = useNow();
+  const criticalCharges = React.useMemo(
+    () =>
+      chargeCandidates(allTickets, chargeCfg, nowMinute).filter(
+        (c) => c.assessment.level === "critical",
+      ).length,
+    [allTickets, chargeCfg, nowMinute],
+  );
 
-  // Período inicial: últimos 3 meses disponíveis
+  // Período inicial: últimos 3 meses disponíveis (uma vez por origem de dados)
   const initialized = React.useRef<string | null>(null);
   React.useEffect(() => {
-    const key = `${dataset.source}:${dataset.syncedAt ?? dataset.referenceDate}`;
+    // só na primeira carga de cada origem: atualizações/sincronizações não mexem nos filtros
+    const key = dataset.source;
     if (initialized.current === key || !months.length) return;
     initialized.current = key;
-    setFilters((f) => ({
-      ...f,
-      months:
-        f.months.length || f.range ? f.months.filter((m) => months.includes(m)) : months.slice(-3),
-    }));
+    setFilters((f) => (f.months.length || f.range ? f : { ...f, months: months.slice(-3) }));
   }, [months, dataset]);
 
   const tickets = React.useMemo(() => {
@@ -358,7 +381,7 @@ function Dashboard() {
     })),
     {
       id: "sync",
-      label: "Sincronizar agora",
+      label: "Atualizar agora",
       group: "Ações",
       icon: <RefreshCw />,
       run: () => void refresh(),
@@ -524,6 +547,17 @@ function Dashboard() {
               {t.icon}
             </span>
             {!collapsed && t.label}
+            {t.id === "charges" && criticalCharges > 0 && (
+              <span
+                className={cn(
+                  "num rounded-full bg-danger px-1.5 text-[10px] font-semibold leading-4 text-white",
+                  collapsed ? "absolute right-1.5 top-1" : "ml-auto",
+                )}
+                title={`${criticalCharges} chamado(s) crítico(s) para cobrar`}
+              >
+                {criticalCharges}
+              </span>
+            )}
           </button>
         </React.Fragment>
       ))}
@@ -582,264 +616,268 @@ function Dashboard() {
 
   return (
     <DashboardProvider value={ctx}>
-      <TicketDetailsProvider>
-        <ChartActionsProvider>
-          <div className={cn("flex min-h-screen", tvMode && "tv-mode")}>
-            {!tvMode && (
-              <aside
-                className={cn(
-                  "no-print sticky top-0 hidden h-screen shrink-0 transition-[width] duration-300 lg:block",
-                  collapsed ? "w-[76px]" : "w-64",
-                )}
-              >
-                {sidebar}
-              </aside>
-            )}
-            {mobileNav && !tvMode && (
-              <div className="fixed inset-0 z-50 lg:hidden">
-                <div
-                  className="absolute inset-0 bg-black/50 animate-fade-in"
-                  onClick={() => setMobileNav(false)}
-                />
-                <div className="absolute inset-y-0 left-0 w-64 animate-[slide-up_0.25s_ease-out]">
-                  {sidebar}
-                </div>
-              </div>
-            )}
-
-            <div className="min-w-0 flex-1">
-              {/* Cabeçalho de impressão */}
-              <div className="print-only mb-4 border-b pb-3">
-                <BrandMark subtitle="Relatório Executivo de Suporte — GLPI" />
-                <div className="mt-2 text-sm">
-                  Período: <b>{periodLabel}</b> · Emitido em {fmtDateTime(new Date().toISOString())}{" "}
-                  · Origem: {SOURCE_LABEL[dataset.source]}
-                </div>
-              </div>
-
-              {tvMode ? (
-                <div className="flex items-center justify-between border-b bg-card/80 px-8 py-4 backdrop-blur">
-                  <BrandMark subtitle={`Modo TV · ${periodLabel}`} />
-                  <div className="flex items-center gap-5 text-sm text-muted-foreground">
-                    <div className="flex items-center gap-3">
-                      <div className="relative h-10 w-10">
-                        <svg viewBox="0 0 36 36" className="h-10 w-10 -rotate-90">
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="15.5"
-                            fill="none"
-                            stroke="var(--border)"
-                            strokeWidth="3"
-                          />
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="15.5"
-                            fill="none"
-                            stroke="var(--brand)"
-                            strokeWidth="3"
-                            strokeLinecap="round"
-                            strokeDasharray={`${(countdown / TV_REFRESH_SECONDS) * 97.4} 97.4`}
-                            className="transition-all duration-1000"
-                          />
-                        </svg>
-                        {refreshing && <Spinner className="absolute inset-0 m-auto" />}
-                      </div>
-                      <span className="num">
-                        Atualiza em {Math.floor(countdown / 60)}:
-                        {String(countdown % 60).padStart(2, "0")}
-                      </span>
-                    </div>
-                    <Button variant="outline" size="sm" onClick={exitTv}>
-                      <X /> Sair (Esc)
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <header className="no-print sticky top-0 z-30 border-b border-border/60 bg-background/75 backdrop-blur-xl">
-                  <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
-                    <button
-                      className="rounded-lg p-2 hover:bg-muted lg:hidden"
-                      onClick={() => setMobileNav(true)}
-                      aria-label="Abrir menu"
-                    >
-                      <Menu className="h-5 w-5" />
-                    </button>
-                    <div className="min-w-0">
-                      <h1 className="truncate text-xl font-semibold">{current.label}</h1>
-                      <p className="hidden truncate text-xs text-muted-foreground sm:block">
-                        {current.description}
-                      </p>
-                    </div>
-                    <div className="ml-auto flex items-center gap-2">
-                      <button
-                        onClick={() => setPaletteOpen(true)}
-                        className="hidden h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground shadow-xs transition hover:border-input hover:text-foreground md:flex"
-                      >
-                        <Search className="h-4 w-4" /> Buscar ações…
-                        <kbd className="ml-4 flex items-center gap-0.5 rounded border bg-muted px-1.5 text-[10px]">
-                          <CommandIcon className="h-2.5 w-2.5" />K
-                        </kbd>
-                      </button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => refresh()}
-                        disabled={refreshing}
-                        title="Sincronizar agora"
-                      >
-                        <RefreshCw className={cn(refreshing && "animate-spin")} />{" "}
-                        <span className="hidden xl:inline">Sincronizar</span>
-                      </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button size="sm" variant="outline" disabled={exporting}>
-                            {exporting ? <Spinner /> : <Download />}{" "}
-                            <span className="hidden xl:inline">Exportar</span>{" "}
-                            <ChevronDown className="opacity-60" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>Exportar · {periodLabel}</DropdownMenuLabel>
-                          <DropdownMenuItem onSelect={() => void exportExcel()}>
-                            <FileSpreadsheet /> Excel executivo (.xlsx)
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={exportPdf}>
-                            <Printer /> PDF (impressão do navegador)
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem disabled={csvDisabled} onSelect={exportCsvGeneral}>
-                            <FileDown /> CSV{" "}
-                            {csvDisabled && <span className="ml-auto text-[10px]">use a aba</span>}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                      <Button size="sm" onClick={enterTv} title="Modo TV">
-                        <Tv /> <span className="hidden xl:inline">Modo TV</span>
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={toggle}
-                        title="Alternar tema"
-                        aria-label="Alternar tema"
-                      >
-                        <span key={theme} className="animate-scale-in">
-                          {theme === "dark" ? <Sun /> : <Moon />}
-                        </span>
-                      </Button>
-                    </div>
-                  </div>
-                  {(tab === "panels" || tab === "query") && (
-                    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 lg:px-6">
-                      <PeriodPicker
-                        months={periodMonths}
-                        value={filters}
-                        onChange={(p) => setFilters((f) => ({ ...f, ...p }))}
-                      />
-                      <OptionPicker
-                        icon={<UsersRound />}
-                        placeholder="Todas as equipes"
-                        searchPlaceholder="Buscar equipe…"
-                        options={options.teams}
-                        value={filters.team}
-                        onChange={(team) => setFilters((f) => ({ ...f, team }))}
-                      />
-                      <OptionPicker
-                        icon={<Building2 />}
-                        placeholder="Todos os clientes"
-                        searchPlaceholder="Buscar cliente…"
-                        options={options.clients}
-                        value={filters.client}
-                        onChange={(client) => setFilters((f) => ({ ...f, client }))}
-                      />
-                      {crossFilters.map((f, i) => (
-                        <span
-                          key={`${f.field}-${f.value}`}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft py-1 pl-3 pr-1.5 text-xs font-medium text-brand animate-scale-in"
-                        >
-                          <Filter className="h-3 w-3" />
-                          {GROUP_BY_LABELS[f.field]}: {f.label}
-                          <button
-                            onClick={() => ctx.removeCrossFilter(i)}
-                            className="rounded-full p-0.5 hover:bg-brand/15"
-                            aria-label={`Remover filtro ${f.label}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))}
-                      {hasFilters && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setFilters((f) => ({ ...f, team: ALL, client: ALL }));
-                            setCrossFilters([]);
-                          }}
-                        >
-                          Limpar filtros
-                        </Button>
-                      )}
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        <b className="num text-foreground">{fmtNumber(tickets.length)}</b> chamados
-                        no recorte
-                      </span>
-                    </div>
+      <ChargeProvider>
+        <TicketDetailsProvider>
+          <ChartActionsProvider>
+            <div className={cn("flex min-h-screen", tvMode && "tv-mode")}>
+              {!tvMode && (
+                <aside
+                  className={cn(
+                    "no-print sticky top-0 hidden h-screen shrink-0 transition-[width] duration-300 lg:block",
+                    collapsed ? "w-[76px]" : "w-64",
                   )}
-                </header>
+                >
+                  {sidebar}
+                </aside>
+              )}
+              {mobileNav && !tvMode && (
+                <div className="fixed inset-0 z-50 lg:hidden">
+                  <div
+                    className="absolute inset-0 bg-black/50 animate-fade-in"
+                    onClick={() => setMobileNav(false)}
+                  />
+                  <div className="absolute inset-y-0 left-0 w-64 animate-[slide-up_0.25s_ease-out]">
+                    {sidebar}
+                  </div>
+                </div>
               )}
 
-              <main
-                key={tab}
-                className={cn("print-main space-y-6 p-4 animate-fade-in lg:p-6", tvMode && "p-8")}
-              >
-                {isLoading ? (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                      {Array.from({ length: 8 }).map((_, i) => (
-                        <Skeleton key={i} className="h-32" />
-                      ))}
+              <div className="min-w-0 flex-1">
+                {/* Cabeçalho de impressão */}
+                <div className="print-only mb-4 border-b pb-3">
+                  <BrandMark subtitle="Relatório Executivo de Suporte — GLPI" />
+                  <div className="mt-2 text-sm">
+                    Período: <b>{periodLabel}</b> · Emitido em{" "}
+                    {fmtDateTime(new Date().toISOString())} · Origem: {SOURCE_LABEL[dataset.source]}
+                  </div>
+                </div>
+
+                {tvMode ? (
+                  <div className="flex items-center justify-between border-b bg-card/80 px-8 py-4 backdrop-blur">
+                    <BrandMark subtitle={`Modo TV · ${periodLabel}`} />
+                    <div className="flex items-center gap-5 text-sm text-muted-foreground">
+                      <div className="flex items-center gap-3">
+                        <div className="relative h-10 w-10">
+                          <svg viewBox="0 0 36 36" className="h-10 w-10 -rotate-90">
+                            <circle
+                              cx="18"
+                              cy="18"
+                              r="15.5"
+                              fill="none"
+                              stroke="var(--border)"
+                              strokeWidth="3"
+                            />
+                            <circle
+                              cx="18"
+                              cy="18"
+                              r="15.5"
+                              fill="none"
+                              stroke="var(--brand)"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                              strokeDasharray={`${(countdown / TV_REFRESH_SECONDS) * 97.4} 97.4`}
+                              className="transition-all duration-1000"
+                            />
+                          </svg>
+                          {refreshing && <Spinner className="absolute inset-0 m-auto" />}
+                        </div>
+                        <span className="num">
+                          Atualiza em {Math.floor(countdown / 60)}:
+                          {String(countdown % 60).padStart(2, "0")}
+                        </span>
+                      </div>
+                      <Button variant="outline" size="sm" onClick={exitTv}>
+                        <X /> Sair (Esc)
+                      </Button>
                     </div>
-                    <Skeleton className="h-80" />
                   </div>
                 ) : (
-                  <>
-                    {!isShared && !tvMode && (
-                      <Notice
-                        variant="warning"
-                        title="Nenhum chamado carregado"
-                        className="no-print"
-                        action={
-                          isAdmin && tab !== "settings" ? (
-                            <Button size="sm" variant="outline" onClick={() => setTab("settings")}>
-                              Carregar dados
-                            </Button>
-                          ) : undefined
-                        }
+                  <header className="no-print sticky top-0 z-30 border-b border-border/60 bg-background/75 backdrop-blur-xl">
+                    <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
+                      <button
+                        className="rounded-lg p-2 hover:bg-muted lg:hidden"
+                        onClick={() => setMobileNav(true)}
+                        aria-label="Abrir menu"
                       >
-                        Os indicadores ficam vazios até os chamados serem carregados.{" "}
-                        {isAdmin
-                          ? "Conecte o banco do GLPI em Configurações (ou use a API ou um CSV)."
-                          : "Aguarde um administrador carregar os dados."}
-                      </Notice>
+                        <Menu className="h-5 w-5" />
+                      </button>
+                      <div className="min-w-0">
+                        <h1 className="truncate text-xl font-semibold">{current.label}</h1>
+                        <p className="hidden truncate text-xs text-muted-foreground sm:block">
+                          {current.description}
+                        </p>
+                      </div>
+                      <div className="ml-auto flex items-center gap-2">
+                        <button
+                          onClick={() => setPaletteOpen(true)}
+                          className="hidden h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground shadow-xs transition hover:border-input hover:text-foreground md:flex"
+                        >
+                          <Search className="h-4 w-4" /> Buscar ações…
+                          <kbd className="ml-4 flex items-center gap-0.5 rounded border bg-muted px-1.5 text-[10px]">
+                            <CommandIcon className="h-2.5 w-2.5" />K
+                          </kbd>
+                        </button>
+                        <AutoRefreshControl
+                          state={refreshState}
+                          intervalSec={autoRefreshSec}
+                          onIntervalChange={setAutoRefreshSec}
+                        />
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="outline" disabled={exporting}>
+                              {exporting ? <Spinner /> : <Download />}{" "}
+                              <span className="hidden xl:inline">Exportar</span>{" "}
+                              <ChevronDown className="opacity-60" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Exportar · {periodLabel}</DropdownMenuLabel>
+                            <DropdownMenuItem onSelect={() => void exportExcel()}>
+                              <FileSpreadsheet /> Excel executivo (.xlsx)
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={exportPdf}>
+                              <Printer /> PDF (impressão do navegador)
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem disabled={csvDisabled} onSelect={exportCsvGeneral}>
+                              <FileDown /> CSV{" "}
+                              {csvDisabled && (
+                                <span className="ml-auto text-[10px]">use a aba</span>
+                              )}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                        <Button size="sm" onClick={enterTv} title="Modo TV">
+                          <Tv /> <span className="hidden xl:inline">Modo TV</span>
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={toggle}
+                          title="Alternar tema"
+                          aria-label="Alternar tema"
+                        >
+                          <span key={theme} className="animate-scale-in">
+                            {theme === "dark" ? <Sun /> : <Moon />}
+                          </span>
+                        </Button>
+                      </div>
+                    </div>
+                    {(tab === "panels" || tab === "query") && (
+                      <div className="flex flex-wrap items-center gap-2 px-4 pb-3 lg:px-6">
+                        <PeriodPicker
+                          months={periodMonths}
+                          value={filters}
+                          onChange={(p) => setFilters((f) => ({ ...f, ...p }))}
+                        />
+                        <OptionPicker
+                          icon={<UsersRound />}
+                          placeholder="Todas as equipes"
+                          searchPlaceholder="Buscar equipe…"
+                          options={options.teams}
+                          value={filters.team}
+                          onChange={(team) => setFilters((f) => ({ ...f, team }))}
+                        />
+                        <OptionPicker
+                          icon={<Building2 />}
+                          placeholder="Todos os clientes"
+                          searchPlaceholder="Buscar cliente…"
+                          options={options.clients}
+                          value={filters.client}
+                          onChange={(client) => setFilters((f) => ({ ...f, client }))}
+                        />
+                        {crossFilters.map((f, i) => (
+                          <span
+                            key={`${f.field}-${f.value}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft py-1 pl-3 pr-1.5 text-xs font-medium text-brand animate-scale-in"
+                          >
+                            <Filter className="h-3 w-3" />
+                            {GROUP_BY_LABELS[f.field]}: {f.label}
+                            <button
+                              onClick={() => ctx.removeCrossFilter(i)}
+                              className="rounded-full p-0.5 hover:bg-brand/15"
+                              aria-label={`Remover filtro ${f.label}`}
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
+                        {hasFilters && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setFilters((f) => ({ ...f, team: ALL, client: ALL }));
+                              setCrossFilters([]);
+                            }}
+                          >
+                            Limpar filtros
+                          </Button>
+                        )}
+                        <span className="ml-auto text-xs text-muted-foreground">
+                          <b className="num text-foreground">{fmtNumber(tickets.length)}</b>{" "}
+                          chamados no recorte
+                        </span>
+                      </div>
                     )}
-                    {(tab === "panels" || tvMode) && <ExecutiveSummary />}
-                    {tab === "panels" && <PanelsTab />}
-                    {tab === "query" && !tvMode && <QueryTab />}
-                    {tab === "compare" && !tvMode && <CompareTab />}
-                    {tab === "settings" && isAdmin && !tvMode && <SettingsTab />}
-                    {tab === "users" && isAdmin && !tvMode && <UsersTab />}
-                    {tab === "activity" && isAdmin && !tvMode && <ActivityTab />}
-                  </>
+                  </header>
                 )}
-              </main>
+
+                <main
+                  key={tab}
+                  className={cn("print-main space-y-6 p-4 animate-fade-in lg:p-6", tvMode && "p-8")}
+                >
+                  {isLoading ? (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        {Array.from({ length: 8 }).map((_, i) => (
+                          <Skeleton key={i} className="h-32" />
+                        ))}
+                      </div>
+                      <Skeleton className="h-80" />
+                    </div>
+                  ) : (
+                    <>
+                      {!isShared && !tvMode && (
+                        <Notice
+                          variant="warning"
+                          title="Nenhum chamado carregado"
+                          className="no-print"
+                          action={
+                            isAdmin && tab !== "settings" ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setTab("settings")}
+                              >
+                                Carregar dados
+                              </Button>
+                            ) : undefined
+                          }
+                        >
+                          Os indicadores ficam vazios até os chamados serem carregados.{" "}
+                          {isAdmin
+                            ? "Conecte o banco do GLPI em Configurações (ou use a API ou um CSV)."
+                            : "Aguarde um administrador carregar os dados."}
+                        </Notice>
+                      )}
+                      {(tab === "panels" || tvMode) && <ExecutiveSummary />}
+                      {tab === "panels" && <PanelsTab />}
+                      {tab === "query" && !tvMode && <QueryTab />}
+                      {tab === "charges" && !tvMode && <ChargesTab />}
+                      {tab === "compare" && !tvMode && <CompareTab />}
+                      {tab === "settings" && isAdmin && !tvMode && <SettingsTab />}
+                      {tab === "users" && isAdmin && !tvMode && <UsersTab />}
+                      {tab === "activity" && isAdmin && !tvMode && <ActivityTab />}
+                    </>
+                  )}
+                </main>
+              </div>
             </div>
-          </div>
-          <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
-        </ChartActionsProvider>
-      </TicketDetailsProvider>
+            <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
+          </ChartActionsProvider>
+        </TicketDetailsProvider>
+      </ChargeProvider>
     </DashboardProvider>
   );
 }

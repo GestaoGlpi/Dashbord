@@ -28,13 +28,14 @@ export function RefreshSettings() {
           <Timer className="h-4 w-4 text-brand" /> Atualização e links de chamados
         </CardTitle>
         <CardDescription>
-          A atualização automática é um temporizador no navegador: depende da aplicação aberta e não
-          equivale a uma sincronização permanente do GLPI no servidor.
+          Intervalo padrão para quem ainda não escolheu no cabeçalho (cada pessoa pode mudar o seu
+          em "Auto"). É um temporizador no navegador: depende da aplicação aberta e não equivale a
+          uma sincronização permanente do GLPI no servidor.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Atualização automática">
+          <Field label="Atualização automática (padrão)">
             <Select
               value={String(cfg.intervalMin)}
               onChange={(v) =>

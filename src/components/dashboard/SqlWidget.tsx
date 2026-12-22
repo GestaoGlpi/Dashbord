@@ -469,7 +469,7 @@ export function SqlWidgetView({
     retry: false,
   });
   if (q.isLoading) return <LoadingBody height={height} text="Executando consulta…" />;
-  if (q.error) return <ErrorBody height={height} error={q.error} />;
+  if (q.error && !q.data) return <ErrorBody height={height} error={q.error} />;
   return (
     <TabularResultView
       result={q.data!}
@@ -514,7 +514,7 @@ export function JsonWidgetView({
   });
   const filtered = useFilteredJson(q.data, widget.applyFilters !== false);
   if (q.isLoading) return <LoadingBody height={height} text="Buscando dados…" />;
-  if (q.error) return <ErrorBody height={height} error={q.error} />;
+  if (q.error && !q.data) return <ErrorBody height={height} error={q.error} />;
   return (
     <TabularResultView
       result={filtered!.result}

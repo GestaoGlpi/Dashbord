@@ -25,6 +25,7 @@ import type { Dataset } from "@/lib/glpi/types";
 import { recordActivity } from "@/lib/workspace";
 import { AlertsSection } from "./AlertsSection";
 import { BackupSection } from "./BackupSection";
+import { ChargeSettingsSection } from "./charges/ChargeSettingsSection";
 import { DbConnectionSection } from "./DbConnectionSection";
 import { JsonSourcesSection } from "./JsonSourcesSection";
 import { KpiSourcesSection } from "./KpiSourcesSection";
@@ -58,6 +59,7 @@ export function SettingsTab() {
           ["sec-atualizacao", "Atualização"],
           ["sec-relatorios", "Relatórios"],
           ["sec-alertas", "Alertas"],
+          ["sec-cobranca", "Cobrança"],
           ["sec-backup", "Backup"],
         ].map(([id, label]) => (
           <a
@@ -124,6 +126,9 @@ export function SettingsTab() {
       </div>
       <div className="scroll-mt-40">
         <AlertsSection />
+      </div>
+      <div id="sec-cobranca" className="scroll-mt-40">
+        <ChargeSettingsSection />
       </div>
       <div className="scroll-mt-40">
         <BackupSection />

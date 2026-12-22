@@ -55,6 +55,15 @@ docker compose down -v
 > para o servidor de e-mail da empresa, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
 > de HTTPS.
 
+## Cobrança de chamados e atualização automática
+
+- **Cobranças** (menu): chamados em aberto sem atualização, sem primeira resposta ou com SLA em
+  risco/estourado. Permite cobrar um chamado ou todos de um técnico (copiar, e-mail ou Teams/Slack).
+  Limites, modelos e canal ficam em Configurações → Cobrança. Usa os chamados carregados no painel
+  (banco do GLPI, API ou CSV), não as fontes JSON; o CSV não informa a última atualização.
+- **Auto** (cabeçalho): desligado, 30s, 1, 5 ou 15 min, por navegador. Pausa com a aba em segundo
+  plano e, em caso de falha, mantém os últimos dados e tenta de novo no próximo ciclo.
+
 ## Consultas do PowerDash que seguem os filtros do painel
 
 Para que um JSON do PowerDash acompanhe o período e a equipe escolhidos no topo, a consulta deve

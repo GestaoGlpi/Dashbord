@@ -59,7 +59,16 @@ const normalize = (h: string) =>
 
 /** Aliases de colunas em português e inglês. */
 export const COLUMN_ALIASES: Record<
-  | keyof Omit<Ticket, "status" | "solutionHours" | "reopened" | "updatedAt" | "dueAt">
+  | keyof Omit<
+      Ticket,
+      | "status"
+      | "solutionHours"
+      | "reopened"
+      | "updatedAt"
+      | "dueAt"
+      | "glpiStatus"
+      | "awaitingFirstResponse"
+    >
   | "solvedAt"
   | "status",
   string[]

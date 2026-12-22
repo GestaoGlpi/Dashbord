@@ -67,6 +67,8 @@ export function mapGlpiRow(row: Record<string, unknown>): Ticket | null {
     // O mapeamento atual da API não carrega o histórico de reabertura.
     reopened: null,
     updatedAt: glpiDate(row[F.modifiedAt])?.toISOString() ?? null,
+    glpiStatus: Number.isFinite(statusCode) ? statusCode : null,
+    awaitingFirstResponse: solved ? false : !(delaySec > 0),
   };
 }
 
@@ -165,5 +167,7 @@ export function mapSqlRow(r: GlpiSqlRow, offset = "-03:00", useGlpiSla = true): 
     reopened: refused > 0 || solutions > 1,
     updatedAt: dbDate(r.date_mod, offset)?.toISOString() ?? null,
     dueAt: due?.toISOString() ?? null,
+    glpiStatus: Number.isFinite(status) ? status : null,
+    awaitingFirstResponse: solved ? false : !(delay > 0),
   };
 }

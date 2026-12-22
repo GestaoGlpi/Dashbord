@@ -5,7 +5,10 @@ import type { Dataset } from "@/lib/glpi/types";
 
 export const docQueryKey = (key: DocumentKey) => ["workspace", key] as const;
 
-/** Lê um documento compartilhado do servidor; recarrega ao voltar à aba e a cada 2 minutos. */
+/**
+ * Lê um documento compartilhado do servidor; recarrega ao voltar à aba. A atualização
+ * periódica fica com o controle de atualização automática do cabeçalho.
+ */
 export function useWorkspaceDoc<T>(key: DocumentKey, enabled = true) {
   return useQuery({
     queryKey: docQueryKey(key),
@@ -13,7 +16,6 @@ export function useWorkspaceDoc<T>(key: DocumentKey, enabled = true) {
     enabled,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
-    refetchInterval: key === "dataset" ? 120_000 : false,
   });
 }
 

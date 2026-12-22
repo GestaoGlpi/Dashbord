@@ -14,6 +14,7 @@ export const DOCUMENT_KEYS = [
   "json_sources",
   "alert_rules",
   "kpi_sources",
+  "charge_config",
 ] as const;
 export type DocumentKey = (typeof DOCUMENT_KEYS)[number];
 

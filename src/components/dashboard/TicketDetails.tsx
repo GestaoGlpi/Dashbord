@@ -1,5 +1,12 @@
 import * as React from "react";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, FileSpreadsheet } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  Megaphone,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +25,11 @@ import { fmtDateTime, isLate } from "@/lib/glpi/metrics";
 import { EXPORT_HEADER, exportRows, glpiTicketUrl, paginate } from "@/lib/glpi/operations";
 import type { Ticket } from "@/lib/glpi/types";
 import { recordActivity } from "@/lib/workspace";
+import { useChargeConfig, useChargeRecords } from "@/hooks/use-charges";
+import { assessTicket } from "@/lib/glpi/charges";
+import { cn } from "@/lib/utils";
+import { ChargeLevelBadge, LastChargeLabel, levelBorder } from "./charges/ChargeBadge";
+import { useCharge } from "./charges/ChargeDialog";
 import { useDashboard } from "./shared";
 
 interface DetailsState {
@@ -60,6 +72,10 @@ function TicketDetailsDrawer({
   onClose: () => void;
 }) {
   const { referenceDate, glpiBaseUrl } = useDashboard();
+  const chargeCfg = useChargeConfig();
+  const { byTicket } = useChargeRecords();
+  const charge = useCharge();
+  const now = React.useMemo(() => Date.now(), [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const [page, setPage] = React.useState(1);
   React.useEffect(() => setPage(1), [state]);
   const sorted = React.useMemo(
@@ -117,7 +133,7 @@ function TicketDetailsDrawer({
                 <col className="w-[22%]" />
                 <col className="w-[118px]" />
                 <col className="w-[92px]" />
-                <col className="w-[128px]" />
+                <col className="w-[150px]" />
               </colgroup>
               <THead>
                 <tr>
@@ -141,8 +157,9 @@ function TicketDetailsDrawer({
                         (new Date(referenceDate).getTime() - new Date(t.openedAt).getTime()) /
                           3_600_000,
                       );
+                  const assessment = assessTicket(t, chargeCfg, now);
                   return (
-                    <TR key={t.id}>
+                    <TR key={t.id} className={cn(!solved && levelBorder(assessment.level))}>
                       <TD className="num align-top">
                         {url ? (
                           <a
@@ -194,6 +211,18 @@ function TicketDetailsDrawer({
                           <Badge variant={late ? "danger" : "success"}>
                             SLA {late ? "fora" : "dentro"}
                           </Badge>
+                          <ChargeLevelBadge assessment={assessment} />
+                          {assessment.level !== "ok" && (
+                            <button
+                              type="button"
+                              onClick={() => charge({ items: [{ ticket: t, assessment }] })}
+                              className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-brand hover:underline"
+                              title={assessment.reasons.map((r) => r.text).join("\n")}
+                            >
+                              <Megaphone className="h-3 w-3" /> Cobrar
+                            </button>
+                          )}
+                          <LastChargeLabel record={byTicket.get(t.id)} cfg={chargeCfg} />
                         </div>
                       </TD>
                     </TR>

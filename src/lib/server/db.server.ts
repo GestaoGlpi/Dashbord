@@ -81,6 +81,19 @@ const MIGRATIONS: string[] = [
      status TEXT NOT NULL,
      message TEXT
    );`,
+  // cobranças de chamados (registro para evitar cobranças duplicadas)
+  `CREATE TABLE ticket_charges (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     ticket_id INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     actor_id TEXT,
+     actor_label TEXT,
+     channel TEXT NOT NULL,
+     technician TEXT,
+     team TEXT
+   );
+   CREATE INDEX ticket_charges_ticket ON ticket_charges(ticket_id, created_at DESC);
+   CREATE INDEX ticket_charges_created ON ticket_charges(created_at DESC);`,
 ];
 
 export function getDb(): DatabaseSync {

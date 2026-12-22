@@ -9,6 +9,9 @@ export function useAccess() {
   const refresh = useCallback(async () => {
     try {
       setUser(await getCurrentUser());
+    } catch {
+      // falha de rede: mantém a conta atual e tenta de novo na próxima verificação
+      // (o servidor continua validando a sessão em cada operação)
     } finally {
       setLoading(false);
     }
@@ -17,7 +20,10 @@ export function useAccess() {
   useEffect(() => {
     void refresh();
     const off = onAuthChange(() => void refresh());
-    const timer = setInterval(() => void refresh(), 30_000);
+    const timer = setInterval(() => {
+      // aba em segundo plano: verifica de novo só ao voltar
+      if (document.visibilityState !== "hidden") void refresh();
+    }, 30_000);
     const onStorage = (e: StorageEvent) => e.key === "pontestur.session" && void refresh();
     window.addEventListener("storage", onStorage);
     return () => {

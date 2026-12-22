@@ -29,6 +29,10 @@ export interface Ticket {
    * e horário comercial ao calcular esse prazo.
    */
   dueAt?: string | null;
+  /** Status do GLPI (1 Novo, 2 Atribuído, 3 Planejado, 4 Pendente, 5 Solucionado, 6 Fechado). */
+  glpiStatus?: number | null;
+  /** Em aberto e ainda sem primeira resposta/atendimento (null = desconhecido). */
+  awaitingFirstResponse?: boolean | null;
 }
 
 export type DatasetSource = "none" | "csv" | "glpi-api" | "glpi-sql";
