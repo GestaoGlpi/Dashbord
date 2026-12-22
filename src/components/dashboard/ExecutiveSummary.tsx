@@ -23,7 +23,6 @@ import {
   previousPeriodFilters,
   type Kpis,
 } from "@/lib/glpi/metrics";
-import { ALL } from "@/lib/glpi/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getKpiSourceValuesFn } from "@/lib/glpi/kpi-sources.functions";
@@ -62,6 +61,7 @@ function Kpi({
   }
   const pp = sk === "slaPct" || sk === "reopenPct";
   const fixedPeriod = ov.periodActive && !ov.periodApplied;
+  const ignored = ov.ignored ?? [];
   const hint = ov.hiddenByTeam ? (
     <span title={`A fonte “${ov.sourceName}” é de outra equipe`}>Sem dados para esta equipe</span>
   ) : ov.error ? (
@@ -81,11 +81,14 @@ function Kpi({
       title={
         fixedPeriod
           ? `Fonte ${ov.sourceName}: o período é definido no PowerDash e não segue o filtro do painel`
-          : `Fonte ${ov.sourceName}`
+          : ignored.length
+            ? `Fonte ${ov.sourceName}: não tem coluna para filtrar por ${ignored.join(", ")}`
+            : `Fonte ${ov.sourceName}`
       }
     >
       {ov.sourceName}
       {fixedPeriod && " · período fixo"}
+      {ignored.length > 0 && ` · sem filtro de ${ignored.join(", ")}`}
     </span>
   );
   // cor só quando há valor (e, em "Fora do SLA", só quando há atrasos)
@@ -121,7 +124,15 @@ function Kpi({
 /** Volume de chamados: a variação informa, mas não é boa nem ruim. */
 const neutralDelta = (d: KpiDelta | null) => d && { ...d, good: null };
 
-export function ExecutiveSummary() {
+/** Indicadores da Visão geral; os demais aparecem em "Ver todos". */
+const MAIN: SummaryKpiKey[] = ["total", "slaPct", "avgSolution", "open"];
+const EXPANDED_KEY = "pontestur.kpis-expandidos";
+
+/**
+ * @param variant "main": quatro principais, com opção de ver todos;
+ * "sources": só os que têm fonte JSON (usado quando não há chamados carregados).
+ */
+export function ExecutiveSummary({ variant = "main" }: { variant?: "main" | "sources" }) {
   const { params } = useDashboard();
   const qc = useQueryClient();
   const getSources = useServerFn(getKpiSourceValuesFn);
@@ -136,29 +147,34 @@ export function ExecutiveSummary() {
   });
   return (
     <SourceCtx.Provider value={sources.data ?? {}}>
-      <ExecutiveSummaryCards />
+      <ExecutiveSummaryCards variant={variant} />
     </SourceCtx.Provider>
   );
 }
 
-function ExecutiveSummaryCards() {
-  const { tickets, allTickets, filters, referenceDate, tvMode } = useDashboard();
+function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
+  const { tickets, allTickets, scopedTickets, filters, referenceDate, tvMode } = useDashboard();
+  const sources = React.useContext(SourceCtx);
+  const [expanded, setExpanded] = React.useState(
+    () => typeof localStorage !== "undefined" && localStorage.getItem(EXPANDED_KEY) === "1",
+  );
+  const toggle = () => {
+    localStorage.setItem(EXPANDED_KEY, expanded ? "0" : "1");
+    setExpanded(!expanded);
+  };
+  const shows = (sk: SummaryKpiKey) =>
+    variant === "sources" ? !!sources[sk] : expanded || MAIN.includes(sk);
   const open = useTicketDetails();
   const k = computeKpis(tickets, referenceDate);
   const prevF = previousPeriodFilters(filters);
   const prev = prevF ? computeKpis(filterTickets(allTickets, prevF), referenceDate) : null;
   const solved = tickets.filter(isSolved);
 
-  // Tendência mensal (últimos 12 meses, mesmos filtros de equipe/cliente)
+  // Tendência mensal (últimos 12 meses, mesmos filtros, sem o período)
   const series = React.useMemo(() => {
-    const scoped = allTickets.filter(
-      (t) =>
-        (filters.team === ALL || t.team === filters.team) &&
-        (filters.client === ALL || t.client === filters.client),
-    );
-    const months = availableMonths(scoped).slice(-12);
-    const byMonth = new Map<string, typeof scoped>();
-    for (const t of scoped) {
+    const months = availableMonths(scopedTickets).slice(-12);
+    const byMonth = new Map<string, typeof scopedTickets>();
+    for (const t of scopedTickets) {
       const m = monthKey(t.openedAt);
       if (!byMonth.has(m)) byMonth.set(m, []);
       byMonth.get(m)!.push(t);
@@ -175,7 +191,7 @@ function ExecutiveSummaryCards() {
       reopen: pick((x) => x.reopenPct),
       reopened: pick((x) => x.reopened),
     };
-  }, [allTickets, filters.team, filters.client, referenceDate]);
+  }, [scopedTickets, referenceDate]);
 
   const reopenHint = k.reopenCoverage
     ? `histórico em ${fmtNumber(k.reopenCoverage)} de ${fmtNumber(k.total)}`
@@ -236,112 +252,146 @@ function ExecutiveSummaryCards() {
     );
   }
 
+  if (variant === "sources" && !Object.keys(sources).length) return null;
   return (
-    <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4">
-      <Kpi
-        sk="total"
-        higherIsBetter={false}
-        label="Chamados"
-        amount={k.total}
-        format={(v) => fmtNumber(v)}
-        icon={<TicketIcon />}
-        trend={series.total}
-        delta={prev ? neutralDelta(deltaFrom(k.total, prev.total, false)) : null}
-        onClick={() => open({ title: "Todos os chamados", tickets })}
-      />
-      <Kpi
-        sk="slaPct"
-        higherIsBetter={true}
-        label="Dentro do SLA"
-        amount={k.slaPct}
-        format={(v) => fmtPct(v)}
-        tone={slaTone(k.slaPct)}
-        icon={<CheckCircle2 />}
-        trend={series.sla}
-        delta={prev ? deltaFrom(k.slaPct, prev.slaPct, true, "pp") : null}
-        onClick={() => open({ title: "Chamados solucionados (base do SLA)", tickets: solved })}
-      />
-      <Kpi
-        sk="avgSolution"
-        higherIsBetter={false}
-        label="Solução média"
-        amount={k.avgSolutionHours}
-        format={fmtHours}
-        icon={<Clock />}
-        trend={series.sol}
-        delta={prev ? deltaFrom(k.avgSolutionHours, prev.avgSolutionHours, false) : null}
-        onClick={() => open({ title: "Chamados com solução informada", tickets: solved })}
-      />
-      <Kpi
-        sk="avgFirstResponse"
-        higherIsBetter={false}
-        label="1ª resposta média"
-        amount={k.avgFirstResponseMin}
-        format={fmtMinutes}
-        icon={<MessageSquare />}
-        trend={series.fr}
-        delta={prev ? deltaFrom(k.avgFirstResponseMin, prev.avgFirstResponseMin, false) : null}
-        onClick={() => open({ title: "Chamados (primeira resposta)", tickets })}
-      />
-      <Kpi
-        sk="open"
-        higherIsBetter={false}
-        label="Em aberto"
-        amount={k.open}
-        format={(v) => fmtNumber(v)}
-        hint={
-          toCharge ? (
-            <span className="font-medium text-danger">{fmtNumber(toCharge)} para cobrar</span>
-          ) : undefined
-        }
-        icon={<FolderOpen />}
-        trend={series.open}
-        onClick={() =>
-          open({ title: "Chamados em aberto", tickets: tickets.filter((t) => !isSolved(t)) })
-        }
-      />
-      <Kpi
-        sk="late"
-        higherIsBetter={false}
-        label="Fora do SLA"
-        amount={k.late}
-        format={(v) => fmtNumber(v)}
-        tone={k.late ? "danger" : "default"}
-        icon={<AlertTriangle />}
-        trend={series.late}
-        delta={prev ? deltaFrom(k.late, prev.late, false) : null}
-        onClick={() =>
-          open({
-            title: "Chamados fora do SLA (24 h)",
-            tickets: tickets.filter((t) => isLate(t, referenceDate)),
-          })
-        }
-      />
-      <Kpi
-        sk="reopenPct"
-        higherIsBetter={false}
-        label="% Reabertura"
-        amount={k.reopenCoverage ? k.reopenPct : null}
-        format={(v) => (k.reopenCoverage ? fmtPct(v) : "—")}
-        hint={reopenHint}
-        icon={<RotateCcw />}
-        trend={series.reopen}
-        onClick={() =>
-          open({ title: "Chamados reabertos", tickets: tickets.filter((t) => t.reopened === true) })
-        }
-      />
-      <Kpi
-        sk="reopened"
-        higherIsBetter={false}
-        label="Reabertos"
-        amount={k.reopenCoverage ? k.reopened : null}
-        format={(v) => (k.reopenCoverage ? fmtNumber(v) : "—")}
-        icon={<Timer />}
-        trend={series.reopened}
-        onClick={() =>
-          open({ title: "Chamados reabertos", tickets: tickets.filter((t) => t.reopened === true) })
-        }
-      />
+    <div className="space-y-2">
+      <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4">
+        {shows("total") && (
+          <Kpi
+            sk="total"
+            higherIsBetter={false}
+            label="Chamados"
+            amount={k.total}
+            format={(v) => fmtNumber(v)}
+            icon={<TicketIcon />}
+            trend={series.total}
+            delta={prev ? neutralDelta(deltaFrom(k.total, prev.total, false)) : null}
+            onClick={() => open({ title: "Todos os chamados", tickets })}
+          />
+        )}
+        {shows("slaPct") && (
+          <Kpi
+            sk="slaPct"
+            higherIsBetter={true}
+            label="Dentro do SLA"
+            amount={k.slaPct}
+            format={(v) => fmtPct(v)}
+            tone={slaTone(k.slaPct)}
+            icon={<CheckCircle2 />}
+            trend={series.sla}
+            delta={prev ? deltaFrom(k.slaPct, prev.slaPct, true, "pp") : null}
+            onClick={() => open({ title: "Chamados solucionados (base do SLA)", tickets: solved })}
+          />
+        )}
+        {shows("avgSolution") && (
+          <Kpi
+            sk="avgSolution"
+            higherIsBetter={false}
+            label="Solução média"
+            amount={k.avgSolutionHours}
+            format={fmtHours}
+            icon={<Clock />}
+            trend={series.sol}
+            delta={prev ? deltaFrom(k.avgSolutionHours, prev.avgSolutionHours, false) : null}
+            onClick={() => open({ title: "Chamados com solução informada", tickets: solved })}
+          />
+        )}
+        {shows("avgFirstResponse") && (
+          <Kpi
+            sk="avgFirstResponse"
+            higherIsBetter={false}
+            label="1ª resposta média"
+            amount={k.avgFirstResponseMin}
+            format={fmtMinutes}
+            icon={<MessageSquare />}
+            trend={series.fr}
+            delta={prev ? deltaFrom(k.avgFirstResponseMin, prev.avgFirstResponseMin, false) : null}
+            onClick={() => open({ title: "Chamados (primeira resposta)", tickets })}
+          />
+        )}
+        {shows("open") && (
+          <Kpi
+            sk="open"
+            higherIsBetter={false}
+            label="Em aberto"
+            amount={k.open}
+            format={(v) => fmtNumber(v)}
+            hint={
+              toCharge ? (
+                <span className="font-medium text-danger">{fmtNumber(toCharge)} para cobrar</span>
+              ) : undefined
+            }
+            icon={<FolderOpen />}
+            trend={series.open}
+            onClick={() =>
+              open({ title: "Chamados em aberto", tickets: tickets.filter((t) => !isSolved(t)) })
+            }
+          />
+        )}
+        {shows("late") && (
+          <Kpi
+            sk="late"
+            higherIsBetter={false}
+            label="Fora do SLA"
+            amount={k.late}
+            format={(v) => fmtNumber(v)}
+            tone={k.late ? "danger" : "default"}
+            icon={<AlertTriangle />}
+            trend={series.late}
+            delta={prev ? deltaFrom(k.late, prev.late, false) : null}
+            onClick={() =>
+              open({
+                title: "Chamados fora do SLA (24 h)",
+                tickets: tickets.filter((t) => isLate(t, referenceDate)),
+              })
+            }
+          />
+        )}
+        {shows("reopenPct") && (
+          <Kpi
+            sk="reopenPct"
+            higherIsBetter={false}
+            label="% Reabertura"
+            amount={k.reopenCoverage ? k.reopenPct : null}
+            format={(v) => (k.reopenCoverage ? fmtPct(v) : "—")}
+            hint={reopenHint}
+            icon={<RotateCcw />}
+            trend={series.reopen}
+            onClick={() =>
+              open({
+                title: "Chamados reabertos",
+                tickets: tickets.filter((t) => t.reopened === true),
+              })
+            }
+          />
+        )}
+        {shows("reopened") && (
+          <Kpi
+            sk="reopened"
+            higherIsBetter={false}
+            label="Reabertos"
+            amount={k.reopenCoverage ? k.reopened : null}
+            format={(v) => (k.reopenCoverage ? fmtNumber(v) : "—")}
+            icon={<Timer />}
+            trend={series.reopened}
+            onClick={() =>
+              open({
+                title: "Chamados reabertos",
+                tickets: tickets.filter((t) => t.reopened === true),
+              })
+            }
+          />
+        )}
+      </div>
+      {variant === "main" && (
+        <button
+          onClick={toggle}
+          aria-expanded={expanded}
+          className="no-print text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          {expanded ? "Ver só os principais" : "Ver todos os indicadores"}
+        </button>
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   type JsonTable,
 } from "./json-source";
 import { bindUrlParams } from "./sql-params";
+import { paramsInput } from "./params-schema";
 
 export interface JsonSourceResult extends JsonTable {
   /** O filtro de equipe foi aplicado pela equipe cadastrada nas fontes. */
@@ -40,16 +41,6 @@ const compareInput = z
 
 /** Linhas lidas da fonte quando o painel agrupa (uma linha por chamado). */
 const COMPARE_MAX_ROWS = 200_000;
-
-const paramsInput = z
-  .object({
-    inicio: z.string().max(30).nullable(),
-    fim: z.string().max(30).nullable(),
-    equipe: z.string().max(200).nullable(),
-    cliente: z.string().max(200).nullable(),
-  })
-  .partial()
-  .optional();
 
 type Params = z.infer<typeof paramsInput>;
 
@@ -118,6 +109,8 @@ async function load(
       start: params?.inicio,
       end: params?.fim,
       team: byTeam.applied ? null : params?.equipe,
+      technician: params?.tecnico,
+      category: params?.categoria,
       client: params?.cliente,
     });
     if (byTeam.applied && params?.equipe) r.applied.push("equipe (cadastro da fonte)");

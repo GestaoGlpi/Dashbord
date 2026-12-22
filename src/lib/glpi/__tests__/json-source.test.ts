@@ -5,6 +5,7 @@ import {
   isPerTicketTable,
   keepLastValidKpis,
   prettyColumn,
+  filterValuesOf,
   computeKpiFromTable,
   COUNT_ROWS,
   periodColumnOf,
@@ -301,7 +302,13 @@ describe("quadrados com lista de chamados (contagem por período)", () => {
       { valueColumn: COUNT_ROWS, previousColumn: AUTO_PREVIOUS },
       { start: "2026-11-01", end: "2026-11-30" },
     );
-    expect(r).toEqual({ value: 3, previous: 2, periodApplied: true, periodActive: true });
+    expect(r).toEqual({
+      value: 3,
+      previous: 2,
+      periodApplied: true,
+      periodActive: true,
+      ignored: [],
+    });
   });
 
   it("sem coluna de data, não aplica o período nem calcula variação automática", () => {
@@ -310,7 +317,13 @@ describe("quadrados com lista de chamados (contagem por período)", () => {
       { valueColumn: "chamados", previousColumn: AUTO_PREVIOUS },
       { start: "2026-11-01", end: "2026-11-30" },
     );
-    expect(r).toEqual({ value: 1233, previous: null, periodApplied: false, periodActive: true });
+    expect(r).toEqual({
+      value: 1233,
+      previous: null,
+      periodApplied: false,
+      periodActive: true,
+      ignored: [],
+    });
   });
 });
 
@@ -473,4 +486,27 @@ it("nome de coluna para exibição", () => {
   expect(prettyColumn("variacao_resp_media_pct")).toBe("Variação resposta média (%)");
   expect(prettyColumn("tecnico")).toBe("Técnico");
   expect(prettyColumn("SLA")).toBe("SLA");
+});
+
+describe("filtros de técnico e categoria em fontes JSON", () => {
+  const t = {
+    columns: ["equipa", "tecnico", "categoria", "chamados"],
+    rows: [
+      { equipa: "Sistemas", tecnico: "Ana Souza", categoria: "ERP", chamados: 3 },
+      { equipa: "Infraestrutura", tecnico: "Bruno Reis", categoria: "Rede", chamados: 5 },
+    ],
+  };
+  it("recorta quando há coluna e avisa quando não há", () => {
+    const r = filterTable(t, { technician: "ana souza", client: "Matriz" });
+    expect(r.table.rows.map((x) => x.chamados)).toEqual([3]);
+    expect(r.applied).toEqual(["técnico (tecnico)"]);
+    expect(r.ignored).toEqual(["cliente"]);
+    expect(filterTable(t, { category: "Rede" }).table.rows).toHaveLength(1);
+  });
+  it("lista os valores disponíveis para os filtros", () => {
+    const v = filterValuesOf(t);
+    expect(v.teams).toEqual(["Sistemas", "Infraestrutura"]);
+    expect(v.people[1]).toEqual({ technician: "Bruno Reis", team: "Infraestrutura" });
+    expect(v.clients).toEqual([]);
+  });
 });

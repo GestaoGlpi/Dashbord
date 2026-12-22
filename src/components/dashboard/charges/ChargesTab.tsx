@@ -1,53 +1,36 @@
 import * as React from "react";
-import { BellRing, ExternalLink, Megaphone, Search, Siren, AlertTriangle } from "lucide-react";
+import { BellRing, Megaphone, Search, Siren, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmptyState, Segmented } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { useChargeConfig, useChargeRecords } from "@/hooks/use-charges";
-import {
-  chargeStatus,
-  formatElapsed,
-  ticketStatusLabel,
-  type ChargeCandidate,
-} from "@/lib/glpi/charges";
-import { glpiTicketUrl } from "@/lib/glpi/operations";
-import { ALL } from "@/lib/glpi/types";
+import { chargeStatus, type ChargeCandidate } from "@/lib/glpi/charges";
 import { cn } from "@/lib/utils";
 import { uniqueSorted, useDashboard } from "../shared";
-import { ChargeLevelBadge, LastChargeLabel, levelBorder } from "./ChargeBadge";
 import { useCharge } from "./ChargeDialog";
+import { ChargeRow } from "./ChargeRow";
 import { useChargeCandidates } from "./use-charge-candidates";
 
 type LevelFilter = "all" | "critical" | "attention";
 type GroupMode = "technician" | "team";
 
 export function ChargesTab() {
-  const { allTickets, glpiBaseUrl, dataset } = useDashboard();
+  const { allTickets, scopedTickets, dataset } = useDashboard();
   const cfg = useChargeConfig();
   const { byTicket } = useChargeRecords();
   const charge = useCharge();
-  const candidates = useChargeCandidates(allTickets);
+  const candidates = useChargeCandidates(scopedTickets);
   const [level, setLevel] = React.useState<LevelFilter>("all");
-  const [team, setTeam] = React.useState(ALL);
-  const [tech, setTech] = React.useState(ALL);
   const [groupMode, setGroupMode] = React.useState<GroupMode>("technician");
   const [q, setQ] = React.useState("");
   const [hideRecent, setHideRecent] = React.useState(false);
 
-  const teams = uniqueSorted(candidates.map((c) => c.ticket.team));
-  const techs = uniqueSorted(
-    candidates
-      .filter((c) => team === ALL || c.ticket.team === team)
-      .map((c) => c.ticket.technician),
-  );
   const isRecent = (c: ChargeCandidate) => !!chargeStatus(byTicket.get(c.ticket.id), cfg)?.recent;
 
   const filtered = candidates.filter((c) => {
     if (level !== "all" && c.assessment.level !== level) return false;
-    if (team !== ALL && c.ticket.team !== team) return false;
-    if (tech !== ALL && c.ticket.technician !== tech) return false;
     if (hideRecent && isRecent(c)) return false;
     if (q.trim()) {
       const s = q.trim().toLowerCase();
@@ -130,27 +113,6 @@ export function ChargesTab() {
         />
         <Select
           className="w-48"
-          value={team}
-          onChange={(v) => {
-            setTeam(v);
-            setTech(ALL);
-          }}
-          options={[
-            { value: ALL, label: "Todas as equipes" },
-            ...teams.map((t) => ({ value: t, label: t })),
-          ]}
-        />
-        <Select
-          className="w-52"
-          value={tech}
-          onChange={setTech}
-          options={[
-            { value: ALL, label: "Todos os técnicos" },
-            ...techs.map((t) => ({ value: t, label: t })),
-          ]}
-        />
-        <Select
-          className="w-48"
           aria-label="Agrupar por"
           value={groupMode}
           onChange={setGroupMode}
@@ -207,73 +169,13 @@ export function ChargesTab() {
                 )}
               </div>
               <ul className="divide-y">
-                {items.map((c) => {
-                  const t = c.ticket;
-                  const url = glpiTicketUrl(glpiBaseUrl, t.id);
-                  return (
-                    <li
-                      key={t.id}
-                      className={cn(
-                        "grid items-center gap-x-4 gap-y-1 px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_150px_minmax(0,220px)_auto]",
-                        levelBorder(c.assessment.level),
-                      )}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          {url ? (
-                            <a
-                              href={url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="num inline-flex items-center gap-1 text-sm text-brand hover:underline"
-                            >
-                              #{t.id} <ExternalLink className="h-3 w-3" />
-                            </a>
-                          ) : (
-                            <span className="num text-sm">#{t.id}</span>
-                          )}
-                          <span className="truncate font-medium" title={t.title}>
-                            {t.title}
-                          </span>
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {groupMode === "team" && `${t.technician} · `}
-                          {t.category} · {ticketStatusLabel(t)}
-                        </div>
-                      </div>
-                      <div className="text-xs">
-                        <div>
-                          Aberto há <b className="num">{formatElapsed(c.assessment.openHours)}</b>
-                        </div>
-                        <div className="text-muted-foreground">
-                          Sem atualização:{" "}
-                          <span className="num">
-                            {c.assessment.idleHours == null
-                              ? "não informado"
-                              : formatElapsed(c.assessment.idleHours)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="min-w-0 space-y-0.5">
-                        <ChargeLevelBadge assessment={c.assessment} />
-                        <div
-                          className="truncate text-[11px] text-muted-foreground"
-                          title={c.assessment.reasons.map((r) => r.text).join("\n")}
-                        >
-                          {c.assessment.reasons.map((r) => r.text).join(" · ")}
-                        </div>
-                        <LastChargeLabel record={byTicket.get(t.id)} cfg={cfg} />
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={isRecent(c) ? "ghost" : "outline"}
-                        onClick={() => charge({ items: [c] })}
-                      >
-                        <Megaphone /> Cobrar
-                      </Button>
-                    </li>
-                  );
-                })}
+                {items.map((c) => (
+                  <ChargeRow
+                    key={c.ticket.id}
+                    candidate={c}
+                    showTechnician={groupMode === "team"}
+                  />
+                ))}
               </ul>
             </Card>
           );

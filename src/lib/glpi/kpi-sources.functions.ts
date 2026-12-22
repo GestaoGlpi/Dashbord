@@ -12,16 +12,7 @@ import {
   type SummaryKpiKey,
 } from "./json-source";
 import { bindUrlParams } from "./sql-params";
-
-const paramsInput = z
-  .object({
-    inicio: z.string().max(30).nullable(),
-    fim: z.string().max(30).nullable(),
-    equipe: z.string().max(200).nullable(),
-    cliente: z.string().max(200).nullable(),
-  })
-  .partial()
-  .optional();
+import { paramsInput } from "./params-schema";
 
 /**
  * Valores dos quadrados do resumo que usam fontes JSON. A URL (com token) fica no
@@ -60,6 +51,8 @@ export const getKpiSourceValuesFn = createServerFn({ method: "POST" })
           start: data.params?.inicio,
           end: data.params?.fim,
           team: src.team ? null : data.params?.equipe,
+          technician: data.params?.tecnico,
+          category: data.params?.categoria,
           client: data.params?.cliente,
         });
         out[item.key] = { ...r, sourceName: src.name };

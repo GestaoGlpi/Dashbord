@@ -159,16 +159,27 @@ export function inRange(iso: string, range: DateRange): boolean {
   return k >= range.start && k <= range.end;
 }
 
-/** Aplica período e filtros gerais (equipe/cliente). */
+/** Equipe, técnico, categoria e cliente (sem o período). */
+export function inScope(
+  t: Ticket,
+  f: Pick<DashboardFilters, "team" | "technician" | "category" | "client">,
+): boolean {
+  return (
+    (f.team === ALL || t.team === f.team) &&
+    (f.technician === ALL || t.technician === f.technician) &&
+    (f.category === ALL || t.category === f.category) &&
+    (f.client === ALL || t.client === f.client)
+  );
+}
+
+/** Aplica período e filtros gerais (equipe, técnico, categoria e cliente). */
 export function filterTickets(tickets: Ticket[], f: DashboardFilters): Ticket[] {
   const months = new Set(f.months);
   return tickets.filter((t) => {
     if (f.range) {
       if (!inRange(t.openedAt, f.range)) return false;
     } else if (months.size && !months.has(monthKey(t.openedAt))) return false;
-    if (f.team !== ALL && t.team !== f.team) return false;
-    if (f.client !== ALL && t.client !== f.client) return false;
-    return true;
+    return inScope(t, f);
   });
 }
 

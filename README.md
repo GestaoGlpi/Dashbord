@@ -55,6 +55,17 @@ docker compose down -v
 > para o servidor de e-mail da empresa, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
 > de HTTPS.
 
+## Visão geral, filtros e tabelas
+
+- **Visão geral** (tela inicial): quatro indicadores principais, chamados que precisam de ação e
+  carga por técnico/equipe. Depende dos chamados carregados; sem eles, o painel abre em Meus Painéis.
+- **Filtros**: a mesma barra (período, equipe, técnico, categoria e cliente) vale em todas as abas de
+  análise e fica guardada neste navegador, por usuário. Em Cobranças e Comparar o período não se
+  aplica. Fontes JSON são recortadas quando têm a coluna; consultas SQL, quando usam as variáveis
+  `{inicio}`, `{fim}`, `{equipe}`, `{tecnico}`, `{categoria}` e `{cliente}`.
+- **Tabelas**: clique no cabeçalho para ordenar. Colunas "anterior x atual" (`42x15`) mostram o valor
+  atual, a variação e o anterior em uma só célula.
+
 ## Cobrança de chamados e atualização automática
 
 - **Cobranças** (menu): chamados em aberto sem atualização, sem primeira resposta ou com SLA em

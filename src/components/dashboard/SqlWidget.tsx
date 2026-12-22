@@ -16,17 +16,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  Braces,
-  Download,
-  ExternalLink,
-  Filter,
-  Link2,
-  ListTree,
-  Play,
-  Plus,
-  Variable,
-} from "lucide-react";
+import { Braces, Download, Filter, Link2, Play, Plus, Variable } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/label";
 import { Input, Textarea } from "@/components/ui/input";
@@ -42,15 +32,15 @@ import {
   numericColumns,
   type KpiMode,
   detectTicketColumns,
+  filterValuesOf,
   maskUrl,
   parseTicketIds,
   prettyColumn,
   toNumber,
   validateJsonUrl,
 } from "@/lib/glpi/json-source";
-import { glpiTicketUrl } from "@/lib/glpi/operations";
 import { runReadOnlySql, runWidgetSql } from "@/lib/glpi/sql.functions";
-import { usedParams, type DashboardParams } from "@/lib/glpi/sql-params";
+import { PARAM_NAMES, usedParams, type DashboardParams } from "@/lib/glpi/sql-params";
 import { newId } from "@/lib/glpi/widgets";
 import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import type { JsonSourceEntry } from "@/lib/glpi/json-source";
@@ -61,10 +51,9 @@ import {
   type SqlChartType,
   type SqlWidget,
 } from "@/lib/glpi/widgets";
-import { cn } from "@/lib/utils";
 import { DataIssue } from "./DataIssue";
+import { formatCell, ResultTable, TicketLinks } from "./ResultTable";
 import { CenterMessage, CHART_COLORS, ChartBody, tooltipStyle, useDashboard } from "./shared";
-import { useTicketDetails } from "./TicketDetails";
 
 /** Resultado tabular comum a SQL e JSON. */
 export interface TabularResult {
@@ -99,57 +88,6 @@ export function inferColumns(
     ? valueColumns.filter((c) => result.columns.includes(c))
     : numeric.filter((c) => c !== label);
   return { label, values };
-}
-
-function formatCell(v: unknown) {
-  if (v == null) return "—";
-  if (typeof v === "number") return v.toLocaleString("pt-BR");
-  return String(v);
-}
-
-/** Lista de números de chamado como links para o GLPI (+ atalho para o detalhamento). */
-function TicketLinks({ ids, baseUrl, raw }: { ids: number[]; baseUrl: string; raw: string }) {
-  const { allTickets } = useDashboard();
-  const openDetails = useTicketDetails();
-  const known = React.useMemo(() => {
-    const set = new Set(ids);
-    return allTickets.filter((t) => set.has(t.id));
-  }, [ids, allTickets]);
-  if (!ids.length) return <span className="text-muted-foreground">{raw || "—"}</span>;
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {ids.map((id) => {
-        const url = glpiTicketUrl(baseUrl, id);
-        return url ? (
-          <a
-            key={id}
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Abrir chamado no GLPI"
-            className="num inline-flex items-center gap-0.5 rounded-md border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-xs text-brand transition hover:bg-brand hover:text-brand-foreground"
-          >
-            #{id} <ExternalLink className="h-3 w-3" />
-          </a>
-        ) : (
-          <span key={id} className="num rounded-md bg-muted px-1.5 py-0.5 text-xs">
-            #{id}
-          </span>
-        );
-      })}
-      {known.length > 0 && (
-        <button
-          onClick={() =>
-            openDetails({ title: `Chamados ${ids.map((i) => `#${i}`).join(", ")}`, tickets: known })
-          }
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-          title="Ver no detalhamento (chamados presentes nos dados carregados)"
-        >
-          <ListTree className="h-3 w-3" /> ver {known.length}
-        </button>
-      )}
-    </div>
-  );
 }
 
 export function TabularResultView({
@@ -263,9 +201,6 @@ export function TabularResultView({
   }
 
   if (chart === "table" || !label || !values.length) {
-    const rightAligned = new Set(
-      result.columns.filter((c) => !ticketCols.includes(c) && isNumeric(result.rows[0]?.[c])),
-    );
     return (
       <ChartBody height={height} className="flex flex-col">
         {header}
@@ -274,62 +209,12 @@ export function TabularResultView({
             Sem coluna numérica para o gráfico; exibindo tabela.
           </div>
         )}
-        {ticketCols.length > 0 && (
-          <div className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Link2 className="h-3 w-3 text-brand" />
-            Números de chamado viram links para o GLPI
-            {!baseUrl && " (configure a URL base do GLPI em Configurações)"}.
+        {ticketCols.length > 0 && !baseUrl && (
+          <div className="mb-1.5 text-xs text-muted-foreground">
+            Para abrir os chamados por aqui, configure a URL base do GLPI em Configurações.
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-auto rounded-lg">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 z-[1] bg-card/95 text-left text-xs text-muted-foreground">
-              <tr>
-                {result.columns.map((c) => (
-                  <th
-                    key={c}
-                    className={cn(
-                      "min-w-20 px-3 py-2 align-bottom font-medium leading-tight first-letter:uppercase",
-                      rightAligned.has(c) && "text-right",
-                    )}
-                  >
-                    {prettyColumn(c)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((r, i) => (
-                <tr key={i} className="border-b border-border/60 last:border-0 hover:bg-muted/60">
-                  {result.columns.map((c) =>
-                    ticketCols.includes(c) ? (
-                      <td key={c} className="min-w-60 px-3 py-2 align-top">
-                        <TicketLinks
-                          ids={parseTicketIds(r[c])}
-                          baseUrl={baseUrl}
-                          raw={formatCell(r[c])}
-                        />
-                      </td>
-                    ) : (
-                      <td
-                        key={c}
-                        className={
-                          isNumeric(r[c])
-                            ? "num whitespace-nowrap px-3 py-2 text-right align-top"
-                            : String(r[c] ?? "").length <= 32
-                              ? "whitespace-nowrap px-3 py-2 align-top"
-                              : "min-w-48 px-3 py-2 align-top"
-                        }
-                      >
-                        {formatCell(r[c])}
-                      </td>
-                    ),
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResultTable result={result} ticketColumns={ticketCols} baseUrl={baseUrl} />
       </ChartBody>
     );
   }
@@ -464,13 +349,37 @@ function StaleNote({ error }: { error: unknown }) {
   );
 }
 
+const PARAM_LABELS = {
+  equipe: "equipe",
+  tecnico: "técnico",
+  categoria: "categoria",
+  cliente: "cliente",
+} as const;
+
+/** Filtros escolhidos no topo que esta consulta SQL não usa. */
+function UnusedFilters({ sql, params }: { sql: string; params: DashboardParams }) {
+  const used = usedParams(sql);
+  const unused = (Object.keys(PARAM_LABELS) as (keyof typeof PARAM_LABELS)[]).filter(
+    (n) => params[n] != null && !used.includes(n),
+  );
+  if (!unused.length) return null;
+  return (
+    <DataIssue
+      tone="warning"
+      className="mb-1.5"
+      label={`Filtro não aplicado: ${unused.map((n) => PARAM_LABELS[n]).join(", ")}`}
+      hint="Esta consulta SQL não usa este filtro, então mostra os dados de todos."
+      details={`Para aplicar, inclua na consulta: ${unused.map((n) => `{${n}}`).join(", ")}`}
+    />
+  );
+}
+
 /** Somente as variáveis usadas entram na chave de cache (evita reconsultas desnecessárias). */
 function pickParams(text: string, params: DashboardParams): Partial<DashboardParams> {
   const out: Partial<DashboardParams> = {};
   for (const n of usedParams(text)) out[n] = params[n];
   // URLs: variáveis podem estar codificadas fora de aspas
-  for (const n of ["inicio", "fim", "equipe", "cliente"] as const)
-    if (text.includes(`{${n}}`)) out[n] = params[n];
+  for (const n of PARAM_NAMES) if (text.includes(`{${n}}`)) out[n] = params[n];
   return out;
 }
 
@@ -507,7 +416,12 @@ export function SqlWidgetView({
       valueColumns={widget.valueColumns}
       ticketColumns={widget.ticketColumns}
       kpiMode={widget.kpiMode}
-      note={<StaleNote error={q.error} />}
+      note={
+        <>
+          <StaleNote error={q.error} />
+          <UnusedFilters sql={widget.sql} params={params} />
+        </>
+      }
     />
   );
 }
@@ -541,6 +455,11 @@ export function JsonWidgetView({
     retry: 1,
   });
   const filtered = useFilteredJson(q.data, widget.applyFilters !== false);
+  // equipes, técnicos etc. desta fonte alimentam os filtros do topo
+  const { registerFilterValues } = useDashboard();
+  React.useEffect(() => {
+    if (q.data) registerFilterValues(filterValuesOf(q.data));
+  }, [q.data, registerFilterValues]);
   if (q.isLoading) return <LoadingBody height={height} text="Buscando dados…" />;
   if (q.error && !q.data) return <ErrorBody height={height} error={q.error} />;
   return (
@@ -561,7 +480,7 @@ export function JsonWidgetView({
       }
       emptyMessage={
         filtered!.filteredOut
-          ? "Nenhum dado para os filtros do painel (período/equipe)."
+          ? "Nenhum dado para os filtros escolhidos."
           : "A fonte não retornou linhas."
       }
     />
@@ -592,6 +511,8 @@ function useFilteredJson<
           end: params.fim,
           // equipe já aplicada pelo cadastro da fonte (biblioteca)
           team: data.teamBySource ? null : params.equipe,
+          technician: params.tecnico,
+          category: params.categoria,
           client: params.cliente,
         });
     if (!data.preFiltered && data.teamBySource && params.equipe)
@@ -616,6 +537,9 @@ function useFilteredJson<
                   "Período: a fonte não tem coluna de data; o período é definido no próprio PowerDash.",
                 out.ignored.includes("equipe") &&
                   "Equipe: a fonte não tem coluna de equipe. Defina a equipe dela em Configurações → Fontes JSON.",
+                out.ignored.includes("técnico") && "Técnico: a fonte não tem coluna de técnico.",
+                out.ignored.includes("categoria") &&
+                  "Categoria: a fonte não tem coluna de categoria.",
                 out.ignored.includes("cliente") && "Cliente: a fonte não tem coluna de cliente.",
               ]
                 .filter(Boolean)
@@ -674,7 +598,7 @@ function TabularOptionsFields({
       {json && (
         <Field
           label="Filtros do painel"
-          hint="Recorta as linhas pelo período, equipe e cliente escolhidos no topo, quando a fonte tem essas colunas."
+          hint="Recorta as linhas pelos filtros do topo (período, equipe, técnico, categoria e cliente), quando a fonte tem essas colunas."
         >
           <label className="flex h-9 items-center gap-2 text-sm">
             <Switch
@@ -804,7 +728,7 @@ function VariablesHelp({ kind }: { kind: "sql" | "url" }) {
         </p>
         <table className="w-full">
           <tbody>
-            {(["inicio", "fim", "equipe", "cliente"] as const).map((n) => (
+            {PARAM_NAMES.map((n) => (
               <tr key={n}>
                 <td className="pr-3 font-mono text-foreground">{`{${n}}`}</td>
                 <td>valor atual: {show(params[n])}</td>
@@ -830,7 +754,9 @@ export function SqlEditor({
   const [preview, setPreview] = React.useState<TabularResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const guard = validateReadOnlySql(value.sql.replace(/\{(inicio|fim|equipe|cliente)\}/g, "?"));
+  const guard = validateReadOnlySql(
+    value.sql.replace(/\{(inicio|fim|equipe|tecnico|categoria|cliente)\}/g, "?"),
+  );
 
   const execute = async () => {
     setError(null);

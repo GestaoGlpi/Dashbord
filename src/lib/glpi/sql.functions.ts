@@ -11,6 +11,7 @@ import {
 } from "../server/glpi-sql.server";
 import { findAccessibleWidget } from "../server/widgets.server";
 import { bindParams } from "./sql-params";
+import { paramsInput } from "./params-schema";
 import { SQL_QUERY_TIMEOUT_MS } from "./sql-guard";
 
 export type { SqlCell, SqlResult } from "../server/glpi-sql.server";
@@ -23,16 +24,6 @@ const configInput = z.object({
   /** Vazio = manter a senha salva. */
   password: z.string().max(200).optional().default(""),
 });
-
-const paramsInput = z
-  .object({
-    inicio: z.string().max(30).nullable(),
-    fim: z.string().max(30).nullable(),
-    equipe: z.string().max(200).nullable(),
-    cliente: z.string().max(200).nullable(),
-  })
-  .partial()
-  .optional();
 
 /** Lê a configuração para a tela — a senha nunca é retornada. */
 export const getSqlConfig = createServerFn({ method: "GET" }).handler(async () => {

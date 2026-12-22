@@ -6,11 +6,11 @@ import { ALL, type DashboardFilters } from "./types";
  *   {inicio}  início do período   ('AAAA-MM-DD 00:00:00')
  *   {fim}     fim do período      ('AAAA-MM-DD 23:59:59')
  *   {equipe}  equipe selecionada  (NULL quando "todas")
- *   {cliente} cliente selecionado (NULL quando "todos")
+ *   {tecnico}, {categoria}, {cliente} seleção correspondente (NULL quando "todos")
  * Na SQL, use SEM aspas: WHERE t.date BETWEEN {inicio} AND {fim}
  *                        AND ({equipe} IS NULL OR g.name = {equipe})
  */
-export const PARAM_NAMES = ["inicio", "fim", "equipe", "cliente"] as const;
+export const PARAM_NAMES = ["inicio", "fim", "equipe", "tecnico", "categoria", "cliente"] as const;
 export type ParamName = (typeof PARAM_NAMES)[number];
 export type DashboardParams = Record<ParamName, string | null>;
 
@@ -32,6 +32,8 @@ export function paramsFromFilters(f: DashboardFilters, availableMonths: string[]
     inicio: `${start} 00:00:00`,
     fim: `${end} 23:59:59`,
     equipe: f.team === ALL ? null : f.team,
+    tecnico: f.technician === ALL ? null : f.technician,
+    categoria: f.category === ALL ? null : f.category,
     cliente: f.client === ALL ? null : f.client,
   };
 }
@@ -57,7 +59,7 @@ function scan(sql: string, onParam: (name: ParamName, start: number, end: number
       continue;
     }
     if (c === "{") {
-      const m = /^\{(inicio|fim|equipe|cliente)\}/.exec(sql.slice(i));
+      const m = /^\{(inicio|fim|equipe|tecnico|categoria|cliente)\}/.exec(sql.slice(i));
       if (m) {
         onParam(m[1] as ParamName, i, i + m[0].length);
         i += m[0].length - 1;
@@ -85,7 +87,7 @@ export function bindParams(
 
 /** Variáveis na URL (valores codificados; datas sem horário; vazio quando "todos"). */
 export function bindUrlParams(url: string, params: Partial<DashboardParams>): string {
-  return url.replace(/\{(inicio|fim|equipe|cliente)\}/g, (_, name: ParamName) => {
+  return url.replace(/\{(inicio|fim|equipe|tecnico|categoria|cliente)\}/g, (_, name: ParamName) => {
     const v = params[name];
     if (v == null) return "";
     return encodeURIComponent(name === "inicio" || name === "fim" ? v.slice(0, 10) : v);

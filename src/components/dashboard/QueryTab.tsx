@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Notice, Segmented } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TD, THead, TR } from "@/components/ui/table";
 import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import { downloadCsv } from "@/lib/glpi/csv";
 import {
@@ -33,7 +33,28 @@ import { EXPORT_HEADER, exportRows, glpiTicketUrl } from "@/lib/glpi/operations"
 import { applyQuery, looksLikeSql, QUERY_EXAMPLES } from "@/lib/glpi/query";
 import { newId } from "@/lib/glpi/widgets";
 import { recordActivity } from "@/lib/workspace";
+import { SortableTH } from "@/components/ui/sortable";
+import { sortRows, type SortState } from "@/lib/glpi/table-view";
+import type { Ticket } from "@/lib/glpi/types";
 import { KpiCard, SectionTitle, slaTone, useDashboard } from "./shared";
+
+/** Colunas do resultado e o valor usado para ordenar. */
+const COLUMNS: {
+  id: string;
+  label: string;
+  right?: boolean;
+  get: (t: Ticket, referenceDate: string) => unknown;
+}[] = [
+  { id: "id", label: "Nº", get: (t) => t.id },
+  { id: "title", label: "Título", get: (t) => t.title },
+  { id: "client", label: "Cliente", get: (t) => t.client },
+  { id: "team", label: "Equipe", get: (t) => t.team },
+  { id: "technician", label: "Técnico", get: (t) => t.technician },
+  { id: "category", label: "Categoria", get: (t) => t.category },
+  { id: "openedAt", label: "Abertura", get: (t) => new Date(t.openedAt).getTime() },
+  { id: "solution", label: "Solução", right: true, get: (t) => t.solutionHours },
+  { id: "sla", label: "SLA", get: (t, ref) => (isLate(t, ref) ? "Fora" : "Dentro") },
+];
 
 interface SavedQuery {
   id: string;
@@ -51,13 +72,11 @@ const SUGGESTIONS = [
 ];
 
 export function QueryTab() {
-  const { tickets, referenceDate, options, isAdmin, glpiBaseUrl } = useDashboard();
+  const { tickets, referenceDate, isAdmin, glpiBaseUrl } = useDashboard();
   const [mode, setMode] = React.useState<"visual" | "advanced">("visual");
   const [text, setText] = React.useState("");
   const [status, setStatus] = React.useState("all");
-  const [team, setTeam] = React.useState("all");
   const [sla, setSla] = React.useState("all");
-  const [category, setCategory] = React.useState("all");
   const [query, setQuery] = React.useState("");
   const [appliedQuery, setAppliedQuery] = React.useState("");
   const saved = useWorkspaceDoc<{ items: SavedQuery[] }>("queries");
@@ -78,8 +97,6 @@ export function QueryTab() {
         list = list.filter((t) => {
           if (status === "open" && isSolved(t)) return false;
           if (status === "solved" && !isSolved(t)) return false;
-          if (team !== "all" && t.team !== team) return false;
-          if (category !== "all" && t.category !== category) return false;
           if (sla !== "all" && isLate(t, referenceDate) !== (sla === "out")) return false;
           if (q) {
             const hay = [t.id, t.title, t.client, t.category, t.technician, t.team, t.requester]
@@ -103,9 +120,12 @@ export function QueryTab() {
     } catch (e: any) {
       return { ok: false as const, error: e?.message ?? "Consulta inválida." };
     }
-  }, [tickets, mode, text, status, team, category, sla, appliedQuery, referenceDate]);
+  }, [tickets, mode, text, status, sla, appliedQuery, referenceDate]);
 
   const list = result.ok ? result.list : [];
+  const [sort, setSort] = React.useState<SortState | null>(null);
+  const col = COLUMNS.find((c) => c.id === sort?.column);
+  const sorted = sort && col ? sortRows(list, (t) => col.get(t, referenceDate), sort.dir) : list;
   const k = computeKpis(list, referenceDate);
 
   const chips: { label: string; clear: () => void }[] = [];
@@ -116,21 +136,16 @@ export function QueryTab() {
         label: `Status: ${status === "open" ? "Em aberto" : "Solucionado"}`,
         clear: () => setStatus("all"),
       });
-    if (team !== "all") chips.push({ label: `Equipe: ${team}`, clear: () => setTeam("all") });
     if (sla !== "all")
       chips.push({
         label: `SLA: ${sla === "out" ? "Fora" : "Dentro"}`,
         clear: () => setSla("all"),
       });
-    if (category !== "all")
-      chips.push({ label: `Categoria: ${category}`, clear: () => setCategory("all") });
   }
   const clearAll = () => {
     setText("");
     setStatus("all");
-    setTeam("all");
     setSla("all");
-    setCategory("all");
     setQuery("");
     setAppliedQuery("");
   };
@@ -153,14 +168,9 @@ export function QueryTab() {
   };
 
   const exportCsv = () => {
-    downloadCsv("pesquisa-chamados.csv", EXPORT_HEADER, exportRows(list, referenceDate));
+    downloadCsv("pesquisa-chamados.csv", EXPORT_HEADER, exportRows(sorted, referenceDate));
     void recordActivity("export_csv", "Pesquisa", { rows: list.length });
   };
-
-  const sel = (opts: string[], all: string) => [
-    { value: "all", label: all },
-    ...opts.map((o) => ({ value: o, label: o })),
-  ];
 
   return (
     <div className="space-y-4">
@@ -182,8 +192,8 @@ export function QueryTab() {
       <Card>
         <CardContent className="space-y-4 pt-4">
           {mode === "visual" ? (
-            <div className="grid gap-3 md:grid-cols-5">
-              <Field label="Texto livre" className="md:col-span-5">
+            <div className="grid gap-3 md:grid-cols-4">
+              <Field label="Texto livre" className="md:col-span-2">
                 <div className="relative">
                   <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -205,9 +215,6 @@ export function QueryTab() {
                   ]}
                 />
               </Field>
-              <Field label="Equipe">
-                <Select value={team} onChange={setTeam} options={sel(options.teams, "Todas")} />
-              </Field>
               <Field label="SLA">
                 <Select
                   value={sla}
@@ -217,13 +224,6 @@ export function QueryTab() {
                     { value: "in", label: "Dentro" },
                     { value: "out", label: "Fora" },
                   ]}
-                />
-              </Field>
-              <Field label="Categoria" className="md:col-span-2">
-                <Select
-                  value={category}
-                  onChange={setCategory}
-                  options={sel(options.categories, "Todas")}
                 />
               </Field>
             </div>
@@ -371,19 +371,22 @@ export function QueryTab() {
                 <Table>
                   <THead>
                     <tr>
-                      <TH>Nº</TH>
-                      <TH>Título</TH>
-                      <TH>Cliente</TH>
-                      <TH>Equipe</TH>
-                      <TH>Técnico</TH>
-                      <TH>Categoria</TH>
-                      <TH>Abertura</TH>
-                      <TH className="text-right">Solução</TH>
-                      <TH>SLA</TH>
+                      {COLUMNS.map((c) => (
+                        <SortableTH
+                          key={c.id}
+                          id={c.id}
+                          sort={sort}
+                          onSort={setSort}
+                          align={c.right ? "right" : "left"}
+                          className="whitespace-nowrap"
+                        >
+                          {c.label}
+                        </SortableTH>
+                      ))}
                     </tr>
                   </THead>
                   <TBody>
-                    {list.slice(0, MAX_ROWS).map((t) => {
+                    {sorted.slice(0, MAX_ROWS).map((t) => {
                       const url = glpiTicketUrl(glpiBaseUrl, t.id);
                       const late = isLate(t, referenceDate);
                       return (

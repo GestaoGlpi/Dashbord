@@ -63,9 +63,18 @@ export interface DashboardFilters {
   /** Intervalo exato de dias; quando presente, substitui `months`. */
   range: DateRange | null;
   team: string;
+  technician: string;
+  category: string;
   client: string;
 }
 
 export const ALL = "__all__";
 
-export const EMPTY_FILTERS: DashboardFilters = { months: [], range: null, team: ALL, client: ALL };
+export const EMPTY_FILTERS: DashboardFilters = {
+  months: [],
+  range: null,
+  team: ALL,
+  technician: ALL,
+  category: ALL,
+  client: ALL,
+};

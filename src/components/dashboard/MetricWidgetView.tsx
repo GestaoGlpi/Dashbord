@@ -32,6 +32,8 @@ import type { Ticket } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
 import { useChartActions } from "./ChartActions";
 import { CenterMessage, CHART_COLORS, ChartBody, useDashboard } from "./shared";
+import { SortableTH } from "@/components/ui/sortable";
+import { sortRows, type SortState } from "@/lib/glpi/table-view";
 import { DataIssue } from "./DataIssue";
 
 const axisProps = {
@@ -91,6 +93,7 @@ export function MetricWidgetView({
   const { referenceDate } = ctx;
   const gid = React.useId().replace(/:/g, "");
   const [active, setActive] = React.useState<number | null>(null);
+  const [sort, setSort] = React.useState<SortState | null>(null);
 
   const result = React.useMemo(() => {
     try {
@@ -210,18 +213,31 @@ export function MetricWidgetView({
     }
     case "table": {
       const max = Math.max(...rows.map((r) => r.value), 1);
+      const sortKey = {
+        // meses ordenam pela data ("2026-11"), não pelo nome
+        label: (r: AggregateRow) => (widget.groupBy === "month" ? r.key : r.label),
+        value: (r: AggregateRow) => r.value,
+        count: (r: AggregateRow) => r.tickets.length,
+      }[sort?.column ?? ""];
+      const sortedRows = sort && sortKey ? sortRows(rows, sortKey, sort.dir) : rows;
       body = (
         <div className="h-full overflow-auto rounded-lg">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 z-[1] bg-card/95 text-left text-[11px] uppercase tracking-wider text-muted-foreground backdrop-blur">
+            <thead className="sticky top-0 z-[1] bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
               <tr>
-                <th className="px-3 py-2 font-medium">{GROUP_BY_LABELS[widget.groupBy]}</th>
-                <th className="px-3 py-2 text-right font-medium">{meta.label}</th>
-                <th className="px-3 py-2 text-right font-medium">Chamados</th>
+                <SortableTH id="label" sort={sort} onSort={setSort}>
+                  {GROUP_BY_LABELS[widget.groupBy]}
+                </SortableTH>
+                <SortableTH id="value" sort={sort} onSort={setSort} align="right">
+                  {meta.label}
+                </SortableTH>
+                <SortableTH id="count" sort={sort} onSort={setSort} align="right">
+                  Chamados
+                </SortableTH>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {sortedRows.map((r) => (
                 <tr
                   key={r.key}
                   className="group cursor-pointer border-b border-border/60 last:border-0 hover:bg-brand-soft/60"

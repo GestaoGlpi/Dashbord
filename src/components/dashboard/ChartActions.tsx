@@ -26,7 +26,7 @@ export function useChartActions() {
 }
 
 export function ChartActionsProvider({ children }: { children: React.ReactNode }) {
-  const { addCrossFilter, crossFilters, tvMode } = useDashboard();
+  const { addCrossFilter, crossFilters, filters, tvMode } = useDashboard();
   const openDetails = useTicketDetails();
   const pointer = React.useRef({ x: 0, y: 0 });
   const [state, setState] = React.useState<(ChartActionTarget & { x: number; y: number }) | null>(
@@ -66,7 +66,9 @@ export function ChartActionsProvider({ children }: { children: React.ReactNode }
   );
 
   const alreadyFiltered =
-    state && crossFilters.some((f) => f.field === state.groupBy && f.value === state.key);
+    state &&
+    (crossFilters.some((f) => f.field === state.groupBy && f.value === state.key) ||
+      (filters as unknown as Record<string, unknown>)[state.groupBy] === state.key);
 
   return (
     <Ctx.Provider value={open}>

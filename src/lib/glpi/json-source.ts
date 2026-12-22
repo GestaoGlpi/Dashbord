@@ -253,6 +253,8 @@ const fold = (v: unknown) =>
 
 /** Nomes de coluna de equipe (pt-BR, pt-PT e inglês): equipe, equipa, grupo, setor, fila, área, time, team, group. */
 const TEAM_COL = /(equipe|equipa|grupo|team|group|setor|fila|^[aá]rea|^time$|^times?_)/i;
+const TECHNICIAN_COL = /(t[eé]cnico|technician|atribu[ií]do|respons[aá]vel|analista)/i;
+const CATEGORY_COL = /(categoria|category)/i;
 const CLIENT_COL = /(cliente|entidade|client|entity|empresa|unidade|filial|loja)/i;
 const PERIOD_COL =
   /(semana|data|dia|mes|mês|periodo|período|date|week|month|abertura|competencia)/i;
@@ -308,7 +310,58 @@ export interface TableFilter {
   start?: string | null;
   end?: string | null;
   team?: string | null;
+  technician?: string | null;
+  category?: string | null;
   client?: string | null;
+}
+
+type TableLike = { columns: string[]; rows: Record<string, JsonCell>[] };
+
+/** Primeira coluna de texto cujo nome combina com o filtro. */
+function textColumn(table: TableLike, re: RegExp): string | undefined {
+  const named = table.columns.filter((c) => re.test(c));
+  if (!named.length) return undefined;
+  const numeric = numericColumns({ columns: named, rows: table.rows });
+  return named.find((c) => !numeric.includes(c));
+}
+
+/** Valores que a fonte oferece para os filtros do painel (úteis sem chamados carregados). */
+export interface FilterValues {
+  teams: string[];
+  people: { technician: string; team: string | null }[];
+  categories: string[];
+  clients: string[];
+}
+
+export function filterValuesOf(table: TableLike): FilterValues {
+  const LIMIT = 300;
+  const cols = {
+    team: textColumn(table, TEAM_COL),
+    technician: textColumn(table, TECHNICIAN_COL),
+    category: textColumn(table, CATEGORY_COL),
+    client: textColumn(table, CLIENT_COL),
+  };
+  const text = (r: Record<string, JsonCell>, c: string | undefined) =>
+    c && r[c] != null ? String(r[c]).trim() : "";
+  const distinct = (c: string | undefined) => {
+    const set = new Set(table.rows.map((r) => text(r, c)).filter(Boolean));
+    return set.size <= LIMIT ? Array.from(set) : [];
+  };
+  const people = new Map<string, { technician: string; team: string | null }>();
+  for (const r of table.rows) {
+    const technician = text(r, cols.technician);
+    if (technician && people.size < LIMIT)
+      people.set(`${technician}|${text(r, cols.team)}`, {
+        technician,
+        team: text(r, cols.team) || null,
+      });
+  }
+  return {
+    teams: distinct(cols.team),
+    people: Array.from(people.values()),
+    categories: distinct(cols.category),
+    clients: distinct(cols.client),
+  };
 }
 
 export interface FilterOutcome<T> {
@@ -321,7 +374,7 @@ export interface FilterOutcome<T> {
 
 /**
  * Recorta as linhas pelos filtros do painel quando a tabela tem colunas
- * reconhecíveis de período (data/semana/mês), equipe ou cliente.
+ * reconhecíveis de período (data/semana/mês), equipe, técnico, categoria ou cliente.
  */
 export function filterTable<T extends { columns: string[]; rows: Record<string, JsonCell>[] }>(
   table: T,
@@ -348,10 +401,12 @@ export function filterTable<T extends { columns: string[]; rows: Record<string, 
   }
   for (const [value, re, label] of [
     [f.team, TEAM_COL, "equipe"],
+    [f.technician, TECHNICIAN_COL, "técnico"],
+    [f.category, CATEGORY_COL, "categoria"],
     [f.client, CLIENT_COL, "cliente"],
   ] as const) {
     if (!value) continue;
-    const col = table.columns.find((c) => re.test(c) && !numericColumns(table).includes(c));
+    const col = textColumn(table, re);
     if (!col) {
       ignored.push(label);
       continue;
@@ -441,6 +496,8 @@ export interface KpiSourceValue {
   periodApplied?: boolean;
   /** Há período escolhido no painel. */
   periodActive?: boolean;
+  /** Outros filtros ativos que a fonte não permite aplicar. */
+  ignored?: string[];
   /** Fonte excluída pelo filtro de equipe (equipe cadastrada na fonte). */
   hiddenByTeam?: boolean;
   error?: string;
@@ -471,6 +528,7 @@ const COLUMN_WORDS: Record<string, string> = {
   resolucao: "resolução",
   solucao: "solução",
   tecnico: "técnico",
+  equipa: "equipe",
   media: "média",
   mao: "mão",
   mes: "mês",
@@ -539,6 +597,8 @@ export function computeKpiFromTable(
   previous: number | null;
   periodApplied: boolean;
   periodActive: boolean;
+  /** Filtros ativos que a fonte não permite aplicar (além do período). */
+  ignored: string[];
 } {
   const periodActive =
     !!(f.start || f.end) && !(f.start?.startsWith("1900") && f.end?.startsWith("2999"));
@@ -560,7 +620,8 @@ export function computeKpiFromTable(
   } else if (item.previousColumn) {
     previous = kpiValue(cur.table.rows, item.previousColumn, mode);
   }
-  return { value, previous, periodApplied, periodActive };
+  const ignored = cur.ignored.filter((x) => x !== "período");
+  return { value, previous, periodApplied, periodActive, ignored };
 }
 
 // ---------------------------------------------------------------------------

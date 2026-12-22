@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Building2, Check, ChevronDown, Search, UsersRound, X } from "lucide-react";
+import { Building2, Check, ChevronDown, Search, Tag, UserRound, UsersRound, X } from "lucide-react";
 import { fmtNumber } from "@/lib/glpi/metrics";
 import { ALL, type DashboardFilters } from "@/lib/glpi/types";
 import { GROUP_BY_LABELS } from "@/lib/glpi/widgets";
@@ -9,11 +9,21 @@ import { PeriodPicker } from "../PeriodPicker";
 import type { CrossFilter } from "../shared";
 import { filterSegmentClass } from "./filter-segment";
 
-/** Período, equipe e cliente em uma única barra, mais os filtros aplicados por clique nos gráficos. */
+export interface FilterOptions {
+  teams: string[];
+  technicians: string[];
+  categories: string[];
+  clients: string[];
+}
+
+/**
+ * Barra única de filtros, igual em todas as abas de análise. Em Cobranças e Comparar o período
+ * não aparece: a primeira trata do que está em aberto agora e a segunda escolhe dois períodos.
+ */
 export function FilterBar({
   months,
-  teams,
-  clients,
+  options,
+  showPeriod = true,
   filters,
   onChange,
   crossFilters,
@@ -22,8 +32,8 @@ export function FilterBar({
   count,
 }: {
   months: string[];
-  teams: string[];
-  clients: string[];
+  options: FilterOptions;
+  showPeriod?: boolean;
   filters: DashboardFilters;
   onChange: (patch: Partial<DashboardFilters>) => void;
   crossFilters: CrossFilter[];
@@ -32,7 +42,9 @@ export function FilterBar({
   /** Chamados no recorte (null = nenhum chamado carregado). */
   count: number | null;
 }) {
-  const active = filters.team !== ALL || filters.client !== ALL || crossFilters.length > 0;
+  const active =
+    [filters.team, filters.technician, filters.category, filters.client].some((v) => v !== ALL) ||
+    crossFilters.length > 0;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div
@@ -40,20 +52,36 @@ export function FilterBar({
         aria-label="Filtros"
         className="flex max-w-full divide-x overflow-x-auto rounded-lg border bg-card [scrollbar-width:none]"
       >
-        <PeriodPicker months={months} value={filters} onChange={onChange} />
+        {showPeriod && <PeriodPicker months={months} value={filters} onChange={onChange} />}
         <OptionPicker
           icon={<UsersRound />}
           placeholder="Todas as equipes"
           searchPlaceholder="Buscar equipe…"
-          options={teams}
+          options={options.teams}
           value={filters.team}
           onChange={(team) => onChange({ team })}
+        />
+        <OptionPicker
+          icon={<UserRound />}
+          placeholder="Todos os técnicos"
+          searchPlaceholder="Buscar técnico…"
+          options={options.technicians}
+          value={filters.technician}
+          onChange={(technician) => onChange({ technician })}
+        />
+        <OptionPicker
+          icon={<Tag />}
+          placeholder="Todas as categorias"
+          searchPlaceholder="Buscar categoria…"
+          options={options.categories}
+          value={filters.category}
+          onChange={(category) => onChange({ category })}
         />
         <OptionPicker
           icon={<Building2 />}
           placeholder="Todos os clientes"
           searchPlaceholder="Buscar cliente…"
-          options={clients}
+          options={options.clients}
           value={filters.client}
           onChange={(client) => onChange({ client })}
         />
@@ -90,7 +118,7 @@ export function FilterBar({
   );
 }
 
-/** Seletor com busca (equipe/cliente). */
+/** Seletor com busca. */
 function OptionPicker({
   icon,
   placeholder,

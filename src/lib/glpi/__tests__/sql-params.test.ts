@@ -8,6 +8,8 @@ describe("variáveis de filtro", () => {
       inicio: "2026-10-01 00:00:00",
       fim: "2026-11-30 23:59:59",
       equipe: null,
+      tecnico: null,
+      categoria: null,
       cliente: null,
     });
     const p = paramsFromFilters(

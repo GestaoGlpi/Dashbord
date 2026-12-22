@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   Filter,
   GitCompare,
+  House,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -27,6 +28,9 @@ import { ChartActionsProvider } from "@/components/dashboard/ChartActions";
 import { CommandPalette, type Command } from "@/components/dashboard/CommandPalette";
 import { CompareTab } from "@/components/dashboard/CompareTab";
 import { ExecutiveSummary } from "@/components/dashboard/ExecutiveSummary";
+import { OverviewTab } from "@/components/dashboard/overview/OverviewTab";
+import { loadFilters, saveFilters } from "@/lib/filter-storage";
+import type { FilterValues } from "@/lib/glpi/json-source";
 import { PanelsTab } from "@/components/dashboard/PanelsTab";
 import { QueryTab } from "@/components/dashboard/QueryTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
@@ -34,6 +38,7 @@ import {
   DashboardProvider,
   uniqueSorted,
   type CrossFilter,
+  type TabId,
   type DashboardContextValue,
 } from "@/components/dashboard/shared";
 import { TicketDetailsProvider } from "@/components/dashboard/TicketDetails";
@@ -64,6 +69,7 @@ import {
   pickerMonths,
   describePeriod,
   filterTickets,
+  inScope,
   fmtDateTime,
 } from "@/lib/glpi/metrics";
 import { EXPORT_HEADER, exportRows } from "@/lib/glpi/operations";
@@ -78,8 +84,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   component: DashboardPage,
 });
 
-type TabId = "panels" | "query" | "charges" | "compare" | "settings" | "users" | "activity";
-
 const TABS: {
   id: TabId;
   label: string;
@@ -88,9 +92,15 @@ const TABS: {
   admin?: boolean;
 }[] = [
   {
+    id: "overview",
+    label: "Visão geral",
+    description: "Situação atual, o que precisa de ação e carga por técnico",
+    icon: <House />,
+  },
+  {
     id: "panels",
     label: "Meus Painéis",
-    description: "Indicadores e painéis personalizados",
+    description: "Painéis personalizados",
     icon: <LayoutDashboard />,
   },
   { id: "query", label: "Pesquisa", description: "Busca e filtros de chamados", icon: <Search /> },
@@ -143,7 +153,7 @@ function DashboardPage() {
     );
   if (!user) return <SignedOut />;
   if (!user.role) return <PendingAccess name={user.label} />;
-  return <Dashboard />;
+  return <Dashboard userId={user.id} />;
 }
 
 function SignedOut() {
@@ -184,15 +194,63 @@ function PendingAccess({ name }: { name: string }) {
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-function Dashboard() {
+/** Abas de análise: todas usam a mesma barra de filtros. */
+const FILTER_TABS: TabId[] = ["overview", "panels", "query", "charges", "compare"];
+/** Tratam do momento atual ou escolhem os próprios períodos. */
+const NO_PERIOD_TABS: TabId[] = ["charges", "compare"];
+const TAB_KEY = "pontestur.tab";
+
+const EMPTY_VALUES: FilterValues = { teams: [], people: [], categories: [], clients: [] };
+
+/** Junta valores de filtro novos; devolve o mesmo objeto quando nada mudou. */
+function mergeValues(cur: FilterValues, add: FilterValues): FilterValues {
+  const union = (a: string[], b: string[]) => Array.from(new Set([...a, ...b]));
+  const key = (p: FilterValues["people"][number]) => `${p.technician}|${p.team ?? ""}`;
+  const known = new Set(cur.people.map(key));
+  const next = {
+    teams: union(cur.teams, add.teams),
+    people: [...cur.people, ...add.people.filter((p) => !known.has(key(p)))],
+    categories: union(cur.categories, add.categories),
+    clients: union(cur.clients, add.clients),
+  };
+  const size = (v: FilterValues) =>
+    v.teams.length + v.people.length + v.categories.length + v.clients.length;
+  return size(next) === size(cur) ? cur : next;
+}
+
+function Dashboard({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const { user, isAdmin } = useAccess();
   const { theme, toggle } = useTheme();
   const { dataset, isShared, isLoading } = useDataset();
   const refreshDoc = useWorkspaceDoc<RefreshConfig>("refresh_config");
   const refreshCfg = { ...DEFAULT_REFRESH, ...(refreshDoc.data?.data ?? {}) };
-  const [tab, setTab] = React.useState<TabId>("panels");
-  const [filters, setFilters] = React.useState<DashboardFilters>(EMPTY_FILTERS);
+  const [savedTab] = React.useState(() => {
+    const t = sessionStorage.getItem(TAB_KEY) as TabId | null;
+    return t && TABS.some((x) => x.id === t) ? t : null;
+  });
+  const [tab, setTabState] = React.useState<TabId>(savedTab ?? "overview");
+  const tabChosen = React.useRef(!!savedTab);
+  const setTab = React.useCallback((t: TabId) => {
+    tabChosen.current = true;
+    sessionStorage.setItem(TAB_KEY, t);
+    setTabState(t);
+  }, []);
+  // sem chamados carregados, a tela inicial são os painéis (que funcionam só com JSON)
+  React.useEffect(() => {
+    if (!isLoading && !isShared && !tabChosen.current) setTabState("panels");
+    if (!isLoading) tabChosen.current = true;
+  }, [isLoading, isShared]);
+
+  // filtros guardados neste navegador, por usuário
+  const [savedFilters] = React.useState(() => loadFilters(userId, pickerMonths([])));
+  const [filters, setFilters] = React.useState<DashboardFilters>(savedFilters ?? EMPTY_FILTERS);
+  const filtersTouched = React.useRef(false);
+  const [jsonValues, setJsonValues] = React.useState<FilterValues>(EMPTY_VALUES);
+  const registerFilterValues = React.useCallback(
+    (v: FilterValues) => setJsonValues((cur) => mergeValues(cur, v)),
+    [],
+  );
   const [crossFilters, setCrossFilters] = React.useState<CrossFilter[]>([]);
   const [tvMode, setTvMode] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
@@ -230,28 +288,83 @@ function Dashboard() {
     const key = dataset.source;
     if (initialized.current === key || !months.length) return;
     initialized.current = key;
+    if (savedFilters || filtersTouched.current) return;
     setFilters((f) => (f.months.length || f.range ? f : { ...f, months: months.slice(-3) }));
-  }, [months, dataset]);
+  }, [months, dataset, savedFilters]);
+
+  React.useEffect(() => {
+    if (filtersTouched.current) saveFilters(userId, filters, periodMonths);
+  }, [userId, filters, periodMonths]);
+
+  /** Técnicos por equipe, dos chamados e das fontes JSON. */
+  const people = React.useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    const add = (technician: string, team: string | null) =>
+      m.set(technician, (m.get(technician) ?? new Set()).add(team ?? ""));
+    for (const t of allTickets) add(t.technician, t.team);
+    for (const p of jsonValues.people) add(p.technician, p.team);
+    return m;
+  }, [allTickets, jsonValues]);
+
+  const changeFilters = React.useCallback(
+    (patch: Partial<DashboardFilters>) => {
+      filtersTouched.current = true;
+      setFilters((f) => {
+        const next = { ...f, ...patch };
+        // ao trocar de equipe, não mantém um técnico de outra equipe
+        if (patch.team && patch.team !== ALL && next.technician !== ALL) {
+          const teams = people.get(next.technician);
+          if (teams && !teams.has(patch.team) && !teams.has("") && !patch.technician)
+            next.technician = ALL;
+        }
+        return next;
+      });
+    },
+    [people],
+  );
 
   const tickets = React.useMemo(() => {
     const base = filterTickets(allTickets, filters);
     if (!crossFilters.length) return base;
     return base.filter((t) => crossFilters.every((f) => groupKey(t, f.field) === f.value));
   }, [allTickets, filters, crossFilters]);
+  // mesmos filtros, sem período (situação atual, tendências e comparações)
+  const scopedTickets = React.useMemo(
+    () =>
+      allTickets.filter(
+        (t) =>
+          inScope(t, filters) &&
+          crossFilters.every((f) => f.field === "month" || groupKey(t, f.field) === f.value),
+      ),
+    [allTickets, filters, crossFilters],
+  );
 
   const options = React.useMemo(
     () => ({
-      teams: uniqueSorted(allTickets.map((t) => t.team)),
-      categories: uniqueSorted(allTickets.map((t) => t.category)),
-      clients: uniqueSorted(allTickets.map((t) => t.client)),
-      technicians: uniqueSorted(allTickets.map((t) => t.technician)),
+      teams: uniqueSorted([...allTickets.map((t) => t.team), ...jsonValues.teams]),
+      categories: uniqueSorted([...allTickets.map((t) => t.category), ...jsonValues.categories]),
+      clients: uniqueSorted([...allTickets.map((t) => t.client), ...jsonValues.clients]),
+      technicians: uniqueSorted(Array.from(people.keys())),
     }),
-    [allTickets],
+    [allTickets, jsonValues, people],
+  );
+  const filterOptions = React.useMemo(
+    () =>
+      filters.team === ALL
+        ? options
+        : {
+            ...options,
+            technicians: options.technicians.filter((t) => {
+              const teams = people.get(t);
+              return teams?.has(filters.team) || teams?.has("");
+            }),
+          },
+    [options, people, filters.team],
   );
   const visibleTabs = TABS.filter((t) => !t.admin || isAdmin);
   React.useEffect(() => {
-    if (!visibleTabs.some((t) => t.id === tab)) setTab("panels");
-  }, [visibleTabs, tab]);
+    if (!visibleTabs.some((t) => t.id === tab)) setTab("overview");
+  }, [visibleTabs, tab, setTab]);
 
   // ---------------- Atalhos de teclado ----------------
   React.useEffect(() => {
@@ -331,7 +444,7 @@ function Dashboard() {
     void recordActivity("export_pdf", periodLabel);
     setTimeout(() => window.print(), 50);
   };
-  const csvDisabled = ["panels", "query", "compare", "settings"].includes(tab);
+  const csvDisabled = ["overview", "panels", "query", "compare", "settings"].includes(tab);
   const exportCsvGeneral = () => {
     downloadCsv("chamados.csv", EXPORT_HEADER, exportRows(tickets, dataset.referenceDate));
     void recordActivity("export_csv", tab, { rows: tickets.length });
@@ -391,35 +504,35 @@ function Dashboard() {
       label: "Período: últimos 3 meses",
       group: "Período",
       icon: <Filter />,
-      run: () => setFilters((f) => ({ ...f, months: periodMonths.slice(-3), range: null })),
+      run: () => changeFilters({ months: periodMonths.slice(-3), range: null }),
     },
     {
       id: "p-6",
       label: "Período: últimos 6 meses",
       group: "Período",
       icon: <Filter />,
-      run: () => setFilters((f) => ({ ...f, months: periodMonths.slice(-6), range: null })),
+      run: () => changeFilters({ months: periodMonths.slice(-6), range: null }),
     },
     {
       id: "p-12",
       label: "Período: últimos 12 meses",
       group: "Período",
       icon: <Filter />,
-      run: () => setFilters((f) => ({ ...f, months: periodMonths.slice(-12), range: null })),
+      run: () => changeFilters({ months: periodMonths.slice(-12), range: null }),
     },
     {
       id: "p-all",
       label: "Período: todo o histórico",
       group: "Período",
       icon: <Filter />,
-      run: () => setFilters((f) => ({ ...f, months: [], range: null })),
+      run: () => changeFilters({ months: [], range: null }),
     },
     ...options.teams.map((t) => ({
       id: `team-${t}`,
       label: `Filtrar equipe: ${t}`,
       group: "Equipes",
       icon: <UsersRound />,
-      run: () => setFilters((f) => ({ ...f, team: t })),
+      run: () => changeFilters({ team: t }),
     })),
     {
       id: "logout",
@@ -437,6 +550,7 @@ function Dashboard() {
     dataset,
     isSharedDataset: isShared,
     tickets,
+    scopedTickets,
     allTickets,
     filters,
     periodLabel,
@@ -446,8 +560,18 @@ function Dashboard() {
     options,
     params: paramsFromFilters(filters, months),
     crossFilters,
+    registerFilterValues,
+    goTo: setTab,
     addCrossFilter: (f) => {
-      setCrossFilters((cur) => [...cur.filter((x) => x.field !== f.field), f]);
+      // campos que existem na barra de filtros são aplicados nela
+      if (
+        f.field === "team" ||
+        f.field === "technician" ||
+        f.field === "category" ||
+        f.field === "client"
+      )
+        changeFilters({ [f.field]: f.value });
+      else setCrossFilters((cur) => [...cur.filter((x) => x.field !== f.field), f]);
       toast.success(`Painel filtrado por ${GROUP_BY_LABELS[f.field].toLowerCase()}: ${f.label}`);
     },
     removeCrossFilter: (i) => setCrossFilters((cur) => cur.filter((_, k) => k !== i)),
@@ -613,21 +737,26 @@ function Dashboard() {
                         />
                       </div>
                     </div>
-                    {(tab === "panels" || tab === "query") && (
+                    {FILTER_TABS.includes(tab) && (
                       <div className="px-4 pb-3 lg:px-6">
                         <FilterBar
                           months={periodMonths}
-                          teams={options.teams}
-                          clients={options.clients}
+                          options={filterOptions}
+                          showPeriod={!NO_PERIOD_TABS.includes(tab)}
                           filters={filters}
-                          onChange={(p) => setFilters((f) => ({ ...f, ...p }))}
+                          onChange={changeFilters}
                           crossFilters={crossFilters}
                           onRemoveCrossFilter={ctx.removeCrossFilter}
                           onClear={() => {
-                            setFilters((f) => ({ ...f, team: ALL, client: ALL }));
+                            changeFilters({
+                              team: ALL,
+                              technician: ALL,
+                              category: ALL,
+                              client: ALL,
+                            });
                             setCrossFilters([]);
                           }}
-                          count={isShared ? tickets.length : null}
+                          count={isShared && !NO_PERIOD_TABS.includes(tab) ? tickets.length : null}
                         />
                       </div>
                     )}
@@ -649,7 +778,7 @@ function Dashboard() {
                     </div>
                   ) : (
                     <>
-                      {!isShared && !tvMode && (
+                      {!isShared && !tvMode && tab !== "overview" && (
                         <p className="no-print flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
                           Nenhum chamado carregado: indicadores e cobranças ficam vazios.
                           {isAdmin && tab !== "settings" ? (
@@ -664,7 +793,13 @@ function Dashboard() {
                           )}
                         </p>
                       )}
-                      {(tab === "panels" || tvMode) && <ExecutiveSummary />}
+                      {tab === "overview" && !tvMode && <OverviewTab />}
+                      {/* TV: indicadores acima do painel; sem chamados, os que têm fonte JSON */}
+                      {tvMode ? (
+                        <ExecutiveSummary />
+                      ) : (
+                        tab === "panels" && !isShared && <ExecutiveSummary variant="sources" />
+                      )}
                       {tab === "panels" && <PanelsTab />}
                       {tab === "query" && !tvMode && <QueryTab />}
                       {tab === "charges" && !tvMode && <ChargesTab />}

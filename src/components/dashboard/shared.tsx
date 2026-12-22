@@ -4,6 +4,7 @@ import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Sparkline } from "@/components/ui/sparkline";
 import type { CurrentUser } from "@/lib/access";
 import type { GroupBy } from "@/lib/glpi/widgets";
+import type { FilterValues } from "@/lib/glpi/json-source";
 import type { DashboardParams } from "@/lib/glpi/sql-params";
 import type { DashboardFilters, Dataset, Ticket } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,10 @@ export interface CrossFilter {
   label: string;
 }
 
+/** Abas do painel. */
+export type TabId =
+  "overview" | "panels" | "query" | "charges" | "compare" | "settings" | "users" | "activity";
+
 export interface DashboardContextValue {
   user: CurrentUser;
   isAdmin: boolean;
@@ -33,6 +38,8 @@ export interface DashboardContextValue {
   isSharedDataset: boolean;
   /** Chamados após período e filtros gerais. */
   tickets: Ticket[];
+  /** Chamados de qualquer período, com os demais filtros (equipe, técnico, categoria, cliente). */
+  scopedTickets: Ticket[];
   /** Todos os chamados do conjunto (sem filtros). */
   allTickets: Ticket[];
   filters: DashboardFilters;
@@ -41,12 +48,15 @@ export interface DashboardContextValue {
   glpiBaseUrl: string;
   tvMode: boolean;
   options: { teams: string[]; categories: string[]; clients: string[]; technicians: string[] };
-  /** Variáveis de filtro para SQL/JSON ({inicio}, {fim}, {equipe}, {cliente}). */
+  /** Variáveis de filtro para SQL/JSON ({inicio}, {fim}, {equipe}, {tecnico}, {categoria}, {cliente}). */
   params: DashboardParams;
   crossFilters: CrossFilter[];
   addCrossFilter: (f: CrossFilter) => void;
   removeCrossFilter: (index: number) => void;
   clearCrossFilters: () => void;
+  /** Uma fonte JSON informa equipes, técnicos etc. que os filtros do topo podem oferecer. */
+  registerFilterValues: (v: FilterValues) => void;
+  goTo: (tab: TabId) => void;
 }
 
 const DashboardContext = React.createContext<DashboardContextValue | null>(null);

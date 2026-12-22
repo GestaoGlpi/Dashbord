@@ -71,7 +71,7 @@ import {
   type GroupBy,
   type MetricId,
 } from "@/lib/glpi/widgets";
-import { ALL, type DateRange } from "@/lib/glpi/types";
+import { type DateRange } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
 import { HeightControl } from "./HeightControl";
 import {
@@ -103,13 +103,10 @@ function fmtDiff(row: KpiComparison) {
 }
 
 export function CompareTab() {
-  const { allTickets, dataset, options, isAdmin, tvMode } = useDashboard();
+  const { scopedTickets: scoped, dataset, isAdmin, tvMode } = useDashboard();
   const ref = dataset.referenceDate;
   const [preset, setPreset] = React.useState<ComparePreset>("month");
   const [custom, setCustom] = React.useState<ComparePeriods>(() => presetPeriods("month", ref));
-  const [team, setTeam] = React.useState(ALL);
-  const [category, setCategory] = React.useState(ALL);
-  const [client, setClient] = React.useState(ALL);
   const [editing, setEditing] = React.useState<ComparisonChart | null>(null);
   const [removing, setRemoving] = React.useState<ComparisonChart | null>(null);
 
@@ -118,16 +115,6 @@ export function CompareTab() {
   const charts = chartsDoc.data?.data?.charts ?? DEFAULT_COMPARISON_CHARTS;
 
   const periods = preset === "custom" ? custom : presetPeriods(preset, ref);
-  const scoped = React.useMemo(
-    () =>
-      allTickets.filter(
-        (t) =>
-          (team === ALL || t.team === team) &&
-          (category === ALL || t.category === category) &&
-          (client === ALL || t.client === client),
-      ),
-    [allTickets, team, category, client],
-  );
   const a = React.useMemo(() => ticketsIn(scoped, periods.a), [scoped, periods.a]);
   const b = React.useMemo(() => ticketsIn(scoped, periods.b), [scoped, periods.b]);
   const kpis = compareKpis(computeKpis(a, ref), computeKpis(b, ref));
@@ -141,10 +128,6 @@ export function CompareTab() {
     }
   };
 
-  const sel = (opts: string[], all: string) => [
-    { value: ALL, label: all },
-    ...opts.map((o) => ({ value: o, label: o })),
-  ];
   const rangeLabel = (r: DateRange) => `${formatDay(r.start)} – ${formatDay(r.end)}`;
   const validCustom = (r: DateRange) => r.start && r.end && r.start <= r.end;
 
@@ -152,7 +135,7 @@ export function CompareTab() {
     <div className="space-y-4">
       <SectionTitle
         title="Comparar períodos"
-        description="A · Atual contra B · Referência, por data de abertura. Os períodos e filtros desta aba são independentes do cabeçalho."
+        description="A · Atual contra B · Referência, por data de abertura."
         actions={
           isAdmin && !tvMode ? (
             <Button
@@ -225,21 +208,6 @@ export function CompareTab() {
               )}
             </div>
           )}
-          <div className="grid gap-3 md:grid-cols-3">
-            <Field label="Equipe">
-              <Select value={team} onChange={setTeam} options={sel(options.teams, "Todas")} />
-            </Field>
-            <Field label="Categoria">
-              <Select
-                value={category}
-                onChange={setCategory}
-                options={sel(options.categories, "Todas")}
-              />
-            </Field>
-            <Field label="Cliente">
-              <Select value={client} onChange={setClient} options={sel(options.clients, "Todos")} />
-            </Field>
-          </div>
           <div className="flex flex-wrap gap-4 text-sm">
             <span className="inline-flex items-center gap-2">
               <span className="h-3 w-3 rounded-sm" style={{ background: COLOR_A }} />{" "}
