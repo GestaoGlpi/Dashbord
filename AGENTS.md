@@ -20,7 +20,10 @@
 - Primeira conta = administrador; novas contas = `NEW_USERS_ROLE` (padrão visualizador).
 - Visualizadores executam apenas SQL/JSON **salvos** em gráficos que podem ver (`findAccessibleWidget`);
   SQL livre e URLs livres só na prévia de administrador.
-- Documentos restritos a administradores: `panels_private`, `report_schedules`, `json_sources`, `alert_rules`.
+- Documentos restritos a administradores: `panels_private`, `report_schedules`, `json_sources`, `alert_rules`,
+  `local_queries`. As chaves da API do GLPI ficam em `settings` e nunca voltam ao navegador.
+- Consultas da Central rodam em processo separado, sem variáveis de ambiente, somente leitura, sobre
+  `DATA_DIR/consulta.db` (sem contas nem chaves), com limite de tempo e de linhas (`local-db.server.ts`).
 - Requisições que alteram dados com `Origin` de outro site são recusadas.
 
 ## Banco da aplicação

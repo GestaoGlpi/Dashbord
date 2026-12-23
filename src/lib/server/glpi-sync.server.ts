@@ -132,20 +132,3 @@ export async function syncFromGlpiDb(
     throw e;
   }
 }
-
-/** Sincronização automática (chamada pelo serviço de agendamento). */
-export async function autoSyncIfDue(now = new Date()): Promise<string> {
-  const cfg = readSyncConfig();
-  if (!cfg.autoMinutes) return "sincronização automática desligada";
-  if (!readSetting("glpi_db")) return "conexão SQL não configurada";
-  const state = readSyncState();
-  const dataset = readDoc<Dataset>("dataset")?.data;
-  if (
-    state.lastRunAt &&
-    now.getTime() - new Date(state.lastRunAt).getTime() < (cfg.autoMinutes - 1) * 60_000
-  )
-    return "ainda no intervalo";
-  const mode = dataset?.source === "glpi-sql" ? "incremental" : "full";
-  const r = await syncFromGlpiDb(mode, { id: null, label: "Sincronização automática" });
-  return `${mode}: ${r.fetched} lidos, ${r.total} no conjunto`;
-}

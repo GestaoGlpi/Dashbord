@@ -19,6 +19,9 @@ interface Stored {
   technician: string;
   category: string;
   client: string;
+  priority?: string;
+  type?: string;
+  location?: string;
 }
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -34,8 +37,18 @@ export function encodeFilters(f: DashboardFilters, calendar: string[]): string {
       : last
         ? { kind: "last", n: last }
         : { kind: "months", months };
-  const { team, technician, category, client } = f;
-  return JSON.stringify({ v: 1, period, team, technician, category, client } satisfies Stored);
+  const { team, technician, category, client, priority, type, location } = f;
+  return JSON.stringify({
+    v: 1,
+    period,
+    team,
+    technician,
+    category,
+    client,
+    priority,
+    type,
+    location,
+  } satisfies Stored);
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,6 +67,9 @@ export function decodeFilters(raw: string | null, calendar: string[]): Dashboard
       technician: str(s.technician),
       category: str(s.category),
       client: str(s.client),
+      priority: str(s.priority),
+      type: str(s.type),
+      location: str(s.location),
     };
     const p = s.period;
     if (p.kind === "range") {

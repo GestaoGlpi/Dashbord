@@ -112,6 +112,9 @@ async function load(
       technician: params?.tecnico,
       category: params?.categoria,
       client: params?.cliente,
+      priority: params?.prioridade,
+      type: params?.tipo,
+      location: params?.localizacao,
     });
     if (byTeam.applied && params?.equipe) r.applied.push("equipe (cadastro da fonte)");
     return {

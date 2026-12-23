@@ -4,7 +4,7 @@ import { buildScheduledSummary, isDue, type ReportSchedule } from "../glpi/sched
 import type { Dataset } from "../glpi/types";
 import { isMailConfigured, serverConfig } from "./config.server";
 import { getDb, nowIso, readDoc } from "./db.server";
-import { autoSyncIfDue } from "./glpi-sync.server";
+import { autoSyncIfDue } from "./dataset-sync.server";
 import { sendMail } from "./mail.server";
 import { postWebhook } from "./webhook.server";
 

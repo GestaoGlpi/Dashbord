@@ -159,16 +159,16 @@ export function inRange(iso: string, range: DateRange): boolean {
   return k >= range.start && k <= range.end;
 }
 
-/** Equipe, técnico, categoria e cliente (sem o período). */
-export function inScope(
-  t: Ticket,
-  f: Pick<DashboardFilters, "team" | "technician" | "category" | "client">,
-): boolean {
+/** Todos os filtros, menos o período. */
+export function inScope(t: Ticket, f: Omit<DashboardFilters, "months" | "range">): boolean {
   return (
     (f.team === ALL || t.team === f.team) &&
     (f.technician === ALL || t.technician === f.technician) &&
     (f.category === ALL || t.category === f.category) &&
-    (f.client === ALL || t.client === f.client)
+    (f.client === ALL || t.client === f.client) &&
+    (f.priority === ALL || t.priority === f.priority) &&
+    (f.type === ALL || t.type === f.type) &&
+    (f.location === ALL || t.location === f.location)
   );
 }
 

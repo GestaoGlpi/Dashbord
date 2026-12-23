@@ -1,3 +1,4 @@
+import { priorityLabel, typeLabel } from "./ticket-fields";
 import { hoursBetween } from "./metrics";
 import type { Dataset, Ticket } from "./types";
 
@@ -68,6 +69,7 @@ export const COLUMN_ALIASES: Record<
       | "dueAt"
       | "glpiStatus"
       | "awaitingFirstResponse"
+      | "extra"
     >
   | "solvedAt"
   | "status",
@@ -129,6 +131,9 @@ export const COLUMN_ALIASES: Record<
   category: ["categoria", "category", "classificacao"],
   client: ["cliente", "entidade", "client", "entity", "customer"],
   requester: ["requerente", "solicitante", "departamento", "requester", "department"],
+  priority: ["prioridade", "priority"],
+  type: ["tipo", "type"],
+  location: ["localizacao", "local", "location"],
   status: ["status", "situacao", "estado"],
 };
 
@@ -222,6 +227,9 @@ export function importTicketsFromCsv(text: string, label = "Importação CSV"): 
       category: get(r, "category") || "Sem categoria",
       client: get(r, "client") || "Sem cliente",
       requester: get(r, "requester") || null,
+      priority: priorityLabel(get(r, "priority")),
+      type: typeLabel(get(r, "type")),
+      location: get(r, "location") || null,
       // O importador CSV atual não popula o histórico de reabertura.
       reopened: null,
     });

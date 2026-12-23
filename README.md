@@ -35,7 +35,9 @@ docker compose --profile ferramentas up -d
 
 1. Abra http://localhost:3080, clique em **Criar conta** e use um e-mail `@pontestur.com.br`.
 2. Abra o Mailpit (http://localhost:8025) e clique no link do e-mail de confirmação.
-3. **Configurações → Dados → Conexão SQL direta**: informe o banco do GLPI (MySQL/MariaDB) com um usuário
+3. Carregue os chamados em **Configurações → Dados**, por uma das origens abaixo. Sem acesso ao banco,
+   use **Chamados pelo PowerDash** (veja "De onde vêm os chamados").
+   Com acesso, em **Conexão SQL direta** informe o banco do GLPI (MySQL/MariaDB) com um usuário
    somente leitura. Para um banco que roda no **seu computador** (inclusive em outro contêiner com a
    porta publicada), use o host `host.docker.internal`.
 4. **Configurações → Dados → Indicadores direto do banco do GLPI** → **Carregar do banco agora**
@@ -54,6 +56,35 @@ docker compose down -v
 > Ambiente local: portas presas a `127.0.0.1`. Para uso real, troque `CRON_SECRET`, aponte `SMTP_*`
 > para o servidor de e-mail da empresa, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
 > de HTTPS.
+
+## De onde vêm os chamados
+
+Em **Configurações → Dados**. Todas alimentam a Visão geral, as Cobranças, os técnicos e as Consultas:
+
+| Origem                  | O que precisa                                                 | Atualização automática |
+| ----------------------- | ------------------------------------------------------------- | ---------------------- |
+| Chamados pelo PowerDash | um gráfico no PowerDash com a query do botão **Copiar query** | sim, pelo servidor     |
+| API REST do GLPI        | URL, App-Token e token de um usuário                          | sim, pelo servidor     |
+| Banco do GLPI           | usuário somente leitura no MySQL/MariaDB                      | sim, pelo servidor     |
+| CSV                     | arquivo exportado do GLPI                                     | não                    |
+
+- Vale a última origem carregada; a atualização automática mantém essa origem.
+- Se uma carga falhar ou vier vazia, os chamados anteriores continuam na tela.
+- As chaves da API ficam só no servidor e não voltam para o navegador. Na API, o servidor busca o que
+  mudou e faz uma carga completa por dia.
+- O link do PowerDash funciona como uma senha: quem o tiver vê os chamados.
+
+## Consultas
+
+A aba **Consultas** (administradores) roda SQL de leitura sobre uma cópia local dos chamados
+(`DATA_DIR/consulta.db`, SQLite), então não pesa no GLPI. Parta de um modelo, salve e use
+**Adicionar ao painel**; o gráfico acompanha a consulta quando ela muda.
+
+- `chamados_filtrados`: período e filtros do topo. `chamados_anterior`: mesmos filtros, período anterior.
+- `chamados`: todos. `cobrancas`: cobranças registradas.
+- Colunas extras da query do PowerDash também aparecem.
+- `comparar(antes, agora)`, `comparar_tempo(antes, agora)` e `duracao(segundos)` formatam o resultado.
+- Limites: 15 segundos e 5.000 linhas por consulta. A cópia não tem contas, senhas nem chaves.
 
 ## Visão geral, filtros e tabelas
 
@@ -140,8 +171,8 @@ Modelo completo em `.env.example`.
 
 ## Variáveis de filtro em SQL e JSON
 
-Consultas SQL e URLs JSON podem usar `{inicio}`, `{fim}`, `{equipe}` e `{cliente}`, que recebem o
-período, a equipe e o cliente escolhidos no topo do painel. Na SQL, sem aspas:
+Consultas SQL e URLs JSON podem usar `{inicio}`, `{fim}`, `{equipe}`, `{tecnico}`, `{categoria}`,
+`{cliente}`, `{prioridade}`, `{tipo}` e `{localizacao}`, que recebem os filtros do topo do painel. Na SQL, sem aspas:
 
 ```sql
 WHERE t.date BETWEEN {inicio} AND {fim}

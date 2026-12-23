@@ -17,7 +17,17 @@ export type MetricId =
   | "reopened";
 
 export type GroupBy =
-  "none" | "month" | "client" | "category" | "team" | "technician" | "status" | "requester";
+  | "none"
+  | "month"
+  | "client"
+  | "category"
+  | "team"
+  | "technician"
+  | "status"
+  | "requester"
+  | "priority"
+  | "type"
+  | "location";
 
 export type MetricChartType = "bar" | "barh" | "line" | "area" | "donut" | "table" | "kpi";
 export type SqlChartType = "table" | "bar" | "line" | "pie" | "kpi";
@@ -100,6 +110,15 @@ export interface JsonWidget extends WidgetBase, TabularOptions {
   valueColumns?: string[];
 }
 
+/** Resultado de uma consulta salva na Central de consultas (cópia local dos chamados). */
+export interface QueryWidget extends WidgetBase, TabularOptions {
+  kind: "query";
+  queryId: string;
+  chart: SqlChartType;
+  labelColumn?: string;
+  valueColumns?: string[];
+}
+
 /** Título que agrupa os gráficos seguintes, até a próxima seção. */
 export interface SectionWidget {
   id: string;
@@ -109,7 +128,7 @@ export interface SectionWidget {
 }
 
 /** Itens que são gráficos (tudo, menos os títulos de seção). */
-export type ChartWidget = MetricWidget | SqlWidget | JsonWidget;
+export type ChartWidget = MetricWidget | SqlWidget | JsonWidget | QueryWidget;
 export type Widget = ChartWidget | SectionWidget;
 
 export interface Panel {
@@ -177,6 +196,9 @@ export const GROUP_BY_LABELS: Record<GroupBy, string> = {
   technician: "Técnico",
   status: "Status",
   requester: "Requerente",
+  priority: "Prioridade",
+  type: "Tipo",
+  location: "Localização",
 };
 
 export const METRIC_CHART_LABELS: Record<MetricChartType, string> = {
@@ -269,6 +291,12 @@ export function groupKey(t: Ticket, g: GroupBy): string {
       return t.status;
     case "requester":
       return t.requester || "Não informado";
+    case "priority":
+      return t.priority || "Não informado";
+    case "type":
+      return t.type || "Não informado";
+    case "location":
+      return t.location || "Não informado";
     default:
       return "Total";
   }
@@ -544,6 +572,19 @@ export function moveItem<T>(list: T[], index: number, to: "first" | "up" | "down
           : Math.min(next.length, index + 1);
   next.splice(target, 0, item);
   return next;
+}
+
+export function newQueryWidget(partial?: Partial<QueryWidget>): QueryWidget {
+  return {
+    id: newId(),
+    kind: "query",
+    title: "Consulta",
+    chart: "table",
+    queryId: "",
+    width: "full",
+    height: DEFAULT_HEIGHT,
+    ...partial,
+  };
 }
 
 export function newJsonWidget(partial?: Partial<JsonWidget>): JsonWidget {

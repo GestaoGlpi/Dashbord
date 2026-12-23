@@ -29,13 +29,20 @@ export interface Ticket {
    * e horário comercial ao calcular esse prazo.
    */
   dueAt?: string | null;
+  /** Prioridade ("Muito baixa" a "Crítica"). */
+  priority?: string | null;
+  /** "Incidente" ou "Requisição". */
+  type?: string | null;
+  location?: string | null;
+  /** Campos a mais que a origem trouxe, disponíveis na Central de consultas. */
+  extra?: Record<string, string | number | boolean | null>;
   /** Status do GLPI (1 Novo, 2 Atribuído, 3 Planejado, 4 Pendente, 5 Solucionado, 6 Fechado). */
   glpiStatus?: number | null;
   /** Em aberto e ainda sem primeira resposta/atendimento (null = desconhecido). */
   awaitingFirstResponse?: boolean | null;
 }
 
-export type DatasetSource = "none" | "csv" | "glpi-api" | "glpi-sql";
+export type DatasetSource = "none" | "csv" | "glpi-api" | "glpi-sql" | "json";
 
 export interface Dataset {
   source: DatasetSource;
@@ -66,6 +73,9 @@ export interface DashboardFilters {
   technician: string;
   category: string;
   client: string;
+  priority: string;
+  type: string;
+  location: string;
 }
 
 export const ALL = "__all__";
@@ -77,4 +87,7 @@ export const EMPTY_FILTERS: DashboardFilters = {
   technician: ALL,
   category: ALL,
   client: ALL,
+  priority: ALL,
+  type: ALL,
+  location: ALL,
 };

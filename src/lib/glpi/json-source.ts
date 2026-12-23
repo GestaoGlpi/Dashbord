@@ -1,3 +1,4 @@
+import { priorityLabel, typeLabel } from "./ticket-fields";
 /**
  * Fontes JSON externas (ex.: plugin PowerDash do GLPI:
  * /plugins/powerdash/front/ajax/graphic.json.php?token=...).
@@ -256,6 +257,9 @@ const TEAM_COL = /(equipe|equipa|grupo|team|group|setor|fila|^[aá]rea|^time$|^t
 const TECHNICIAN_COL = /(t[eé]cnico|technician|atribu[ií]do|respons[aá]vel|analista)/i;
 export const isTechnicianColumn = (c: string) => TECHNICIAN_COL.test(c);
 const CATEGORY_COL = /(categoria|category)/i;
+const PRIORITY_COL = /(prioridade|priority)/i;
+const TYPE_COL = /^(tipo|type)(_chamado)?$/i;
+const LOCATION_COL = /(localiza|location|^local$)/i;
 const CLIENT_COL = /(cliente|entidade|client|entity|empresa|unidade|filial|loja)/i;
 const PERIOD_COL =
   /(semana|data|dia|mes|mês|periodo|período|date|week|month|abertura|competencia)/i;
@@ -314,6 +318,9 @@ export interface TableFilter {
   technician?: string | null;
   category?: string | null;
   client?: string | null;
+  priority?: string | null;
+  type?: string | null;
+  location?: string | null;
 }
 
 type TableLike = { columns: string[]; rows: Record<string, JsonCell>[] };
@@ -400,19 +407,28 @@ export function filterTable<T extends { columns: string[]; rows: Record<string, 
       applied.push(`período (${periodCol})`);
     } else ignored.push("período");
   }
-  for (const [value, re, label] of [
+  for (const [value, re, label, toLabel] of [
     [f.team, TEAM_COL, "equipe"],
     [f.technician, TECHNICIAN_COL, "técnico"],
     [f.category, CATEGORY_COL, "categoria"],
     [f.client, CLIENT_COL, "cliente"],
-  ] as const) {
+    [f.priority, PRIORITY_COL, "prioridade", priorityLabel],
+    [f.type, TYPE_COL, "tipo", typeLabel],
+    [f.location, LOCATION_COL, "localização"],
+  ] as [string | null | undefined, RegExp, string, ((v: unknown) => string | null)?][]) {
     if (!value) continue;
-    const col = textColumn(table, re);
+    // prioridade e tipo podem vir como número do GLPI
+    const col = toLabel ? table.columns.find((c) => re.test(c)) : textColumn(table, re);
     if (!col) {
       ignored.push(label);
       continue;
     }
     const want = fold(value);
+    if (toLabel) {
+      rows = rows.filter((r) => fold(toLabel(r[col]) ?? "") === want);
+      applied.push(`${label} (${col})`);
+      continue;
+    }
     rows = rows.filter(
       (r) =>
         fold(r[col]) === want ||
@@ -527,6 +543,8 @@ export function keepLastValidKpis(
 const COLUMN_WORDS: Record<string, string> = {
   variacao: "variação",
   resolucao: "resolução",
+  localizacao: "localização",
+  situacao: "situação",
   solucao: "solução",
   tecnico: "técnico",
   equipa: "equipe",

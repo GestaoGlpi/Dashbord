@@ -184,6 +184,7 @@ function TicketDetailsDrawer({
                           {t.category}
                           {t.requester ? ` · ${t.requester}` : ""}
                           {t.client ? ` · ${t.client}` : ""}
+                          {t.priority ? ` · Prioridade ${t.priority.toLowerCase()}` : ""}
                         </div>
                       </TD>
                       <TD className="min-w-0">

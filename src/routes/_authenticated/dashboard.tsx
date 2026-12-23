@@ -2,6 +2,7 @@ import * as React from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
+  DatabaseSearch,
   ChevronsLeft,
   FileSpreadsheet,
   Filter,
@@ -37,6 +38,7 @@ import { normName } from "@/components/dashboard/technician/TechnicianLink";
 import { TechnicianPage } from "@/components/dashboard/technician/TechnicianPage";
 import type { FilterValues } from "@/lib/glpi/json-source";
 import { PanelsTab } from "@/components/dashboard/PanelsTab";
+import { QueriesTab } from "@/components/dashboard/queries/QueriesTab";
 import { QueryTab } from "@/components/dashboard/QueryTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import {
@@ -78,6 +80,7 @@ import {
   inScope,
   fmtDateTime,
 } from "@/lib/glpi/metrics";
+import { priorityRank } from "@/lib/glpi/ticket-fields";
 import { EXPORT_HEADER, exportRows } from "@/lib/glpi/operations";
 import { ALL, EMPTY_FILTERS, type DashboardFilters } from "@/lib/glpi/types";
 import { GROUP_BY_LABELS, groupKey } from "@/lib/glpi/widgets";
@@ -112,6 +115,13 @@ const TABS: {
     icon: <LayoutDashboard />,
   },
   { id: "query", label: "Pesquisa", description: "Busca e filtros de chamados", icon: <Search /> },
+  {
+    id: "queries",
+    label: "Consultas",
+    description: "Métricas próprias em SQL sobre os chamados carregados",
+    icon: <DatabaseSearch />,
+    admin: true,
+  },
   {
     id: "charges",
     label: "Cobranças",
@@ -154,6 +164,7 @@ const SOURCE_LABEL = {
   csv: "Importação CSV",
   "glpi-api": "API GLPI",
   "glpi-sql": "Banco GLPI",
+  json: "PowerDash",
 } as const;
 const TV_REFRESH_SECONDS = 300;
 const SIDEBAR_KEY = "pontestur.sidebar";
@@ -210,7 +221,15 @@ function PendingAccess({ name }: { name: string }) {
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** Abas de análise: todas usam a mesma barra de filtros. */
-const FILTER_TABS: TabId[] = ["overview", "panels", "query", "charges", "compare", "technician"];
+const FILTER_TABS: TabId[] = [
+  "overview",
+  "panels",
+  "query",
+  "queries",
+  "charges",
+  "compare",
+  "technician",
+];
 /** Tratam do momento atual ou escolhem os próprios períodos. */
 const NO_PERIOD_TABS: TabId[] = ["charges", "compare"];
 const TAB_KEY = "pontestur.tab";
@@ -400,6 +419,11 @@ function Dashboard({ userId }: { userId: string }) {
       categories: uniqueSorted([...allTickets.map((t) => t.category), ...jsonValues.categories]),
       clients: uniqueSorted([...allTickets.map((t) => t.client), ...jsonValues.clients]),
       technicians: uniqueSorted(Array.from(people.keys())),
+      priorities: Array.from(new Set(allTickets.map((t) => t.priority)))
+        .filter((p): p is string => !!p)
+        .sort((a, b) => (priorityRank(b) ?? 0) - (priorityRank(a) ?? 0)),
+      types: uniqueSorted(allTickets.map((t) => t.type)),
+      locations: uniqueSorted(allTickets.map((t) => t.location)),
     }),
     [allTickets, jsonValues, people],
   );
@@ -429,8 +453,9 @@ function Dashboard({ userId }: { userId: string }) {
   const allowedTabs = TABS.filter((t) => !t.admin || isAdmin);
   const visibleTabs = allowedTabs.filter((t) => !t.hidden);
   React.useEffect(() => {
-    if (!allowedTabs.some((t) => t.id === tab)) setTab("overview");
-  }, [allowedTabs, tab, setTab]);
+    // antes de o perfil chegar, as abas de administrador ainda não estão liberadas
+    if (user && !allowedTabs.some((t) => t.id === tab)) setTab("overview");
+  }, [user, allowedTabs, tab, setTab]);
 
   // ---------------- Atalhos de teclado ----------------
   React.useEffect(() => {
@@ -510,9 +535,15 @@ function Dashboard({ userId }: { userId: string }) {
     void recordActivity("export_pdf", periodLabel);
     setTimeout(() => window.print(), 50);
   };
-  const csvDisabled = ["overview", "panels", "query", "compare", "technician", "settings"].includes(
-    tab,
-  );
+  const csvDisabled = [
+    "overview",
+    "panels",
+    "query",
+    "queries",
+    "compare",
+    "technician",
+    "settings",
+  ].includes(tab);
   const exportCsvGeneral = () => {
     downloadCsv("chamados.csv", EXPORT_HEADER, exportRows(tickets, dataset.referenceDate));
     void recordActivity("export_csv", tab, { rows: tickets.length });
@@ -649,7 +680,10 @@ function Dashboard({ userId }: { userId: string }) {
         f.field === "team" ||
         f.field === "technician" ||
         f.field === "category" ||
-        f.field === "client"
+        f.field === "client" ||
+        f.field === "priority" ||
+        f.field === "type" ||
+        f.field === "location"
       )
         changeFilters({ [f.field]: f.value });
       else setCrossFilters((cur) => [...cur.filter((x) => x.field !== f.field), f]);
@@ -848,6 +882,9 @@ function Dashboard({ userId }: { userId: string }) {
                               technician: ALL,
                               category: ALL,
                               client: ALL,
+                              priority: ALL,
+                              type: ALL,
+                              location: ALL,
                             });
                             setCrossFilters([]);
                           }}
@@ -857,7 +894,7 @@ function Dashboard({ userId }: { userId: string }) {
                               : null
                           }
                         >
-                          {tab !== "technician" && (
+                          {tab !== "technician" && tab !== "queries" && (
                             <SavedViews
                               isAdmin={isAdmin}
                               current={{
@@ -913,6 +950,7 @@ function Dashboard({ userId }: { userId: string }) {
                       )}
                       {tab === "panels" && <PanelsTab />}
                       {tab === "query" && !tvMode && <QueryTab />}
+                      {tab === "queries" && isAdmin && !tvMode && <QueriesTab />}
                       {tab === "charges" && !tvMode && <ChargesTab />}
                       {tab === "compare" && !tvMode && <CompareTab />}
                       {tab === "technician" && !tvMode && <TechnicianPage />}

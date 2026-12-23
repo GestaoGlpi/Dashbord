@@ -54,6 +54,9 @@ export const getKpiSourceValuesFn = createServerFn({ method: "POST" })
           technician: data.params?.tecnico,
           category: data.params?.categoria,
           client: data.params?.cliente,
+          priority: data.params?.prioridade,
+          type: data.params?.tipo,
+          location: data.params?.localizacao,
         });
         out[item.key] = { ...r, sourceName: src.name };
       } catch (e: any) {

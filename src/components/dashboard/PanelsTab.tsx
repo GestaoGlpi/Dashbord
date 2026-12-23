@@ -11,6 +11,7 @@ import {
   Braces,
   Columns2,
   Database,
+  DatabaseSearch,
   Globe,
   GripVertical,
   Hash,
@@ -73,6 +74,7 @@ import {
   newId,
   newMetricWidget,
   newJsonWidget,
+  newQueryWidget,
   newSqlWidget,
   WIDGET_TEMPLATES,
   WIDTH_CLASSES,
@@ -97,6 +99,7 @@ import { HelpHint } from "@/components/ui/help-hint";
 import { HeightControl } from "./HeightControl";
 import { MetricWidgetView } from "./MetricWidgetView";
 import { useDashboard } from "./shared";
+import { QueryWidgetEditor, QueryWidgetView } from "./queries/QueryWidget";
 import { JsonEditor, JsonWidgetView, SqlEditor, SqlWidgetView } from "./SqlWidget";
 import { VisualFilterFields } from "./VisualFilterFields";
 
@@ -515,7 +518,9 @@ export function PanelsTab() {
                 ? METRICS[maximized.metric].help
                 : maximized?.kind === "json"
                   ? "Fonte JSON externa"
-                  : "Consulta SQL direta"}
+                  : maximized?.kind === "query"
+                    ? "Consulta salva"
+                    : "Consulta SQL direta"}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -625,7 +630,9 @@ function WidgetCard({
                   }`
                 : widget.kind === "json"
                   ? "Fonte JSON"
-                  : "Consulta SQL"}
+                  : widget.kind === "query"
+                    ? "Consulta salva"
+                    : "Consulta SQL"}
             </div>
           </div>
         </div>
@@ -730,6 +737,8 @@ function WidgetBody({
   if (widget.kind === "metric") return <MetricWidgetView widget={widget} height={height} />;
   if (widget.kind === "json")
     return <JsonWidgetView panelId={panelId} widget={widget} height={height} />;
+  if (widget.kind === "query")
+    return <QueryWidgetView panelId={panelId} widget={widget} height={height} />;
   return <SqlWidgetView panelId={panelId} widget={widget} height={height} />;
 }
 
@@ -875,7 +884,9 @@ function WidgetEditorDialog({
         : kind === "json"
           ? // tabelas de fontes JSON costumam ser largas
             newJsonWidget({ ...base, width: w.width === "md" ? "full" : w.width })
-          : newSqlWidget(base),
+          : kind === "query"
+            ? newQueryWidget({ ...base, width: w.width === "md" ? "full" : w.width })
+            : newSqlWidget(base),
     );
   };
 
@@ -883,6 +894,7 @@ function WidgetEditorDialog({
     if (!w.title.trim()) return toast.error("Informe o título.");
     if (w.kind === "json" && !w.sourceIds?.length && !w.url.trim())
       return toast.error("Selecione ao menos uma fonte JSON.");
+    if (w.kind === "query" && !w.queryId) return toast.error("Escolha uma consulta salva.");
     setBusy(true);
     try {
       await onSave({ ...w, title: w.title.trim() } as ChartWidget);
@@ -899,8 +911,8 @@ function WidgetEditorDialog({
         <DialogHeader>
           <DialogTitle>{isNew ? "Adicionar gráfico" : "Configurar gráfico"}</DialogTitle>
           <DialogDescription>
-            Configure por assistente (sem SQL), por consulta SQL direta ao banco GLPI ou por uma
-            fonte JSON (ex.: PowerDash).
+            Use o assistente (sem SQL), uma consulta salva em Consultas ou uma fonte JSON (ex.:
+            PowerDash).
           </DialogDescription>
           <Segmented
             className="mt-3 w-fit"
@@ -908,8 +920,9 @@ function WidgetEditorDialog({
             onChange={switchKind}
             options={[
               { value: "metric", label: "Assistente de métricas", icon: <Sparkles /> },
-              { value: "sql", label: "Consulta SQL Direta", icon: <Database /> },
+              { value: "query", label: "Consulta salva", icon: <DatabaseSearch /> },
               { value: "json", label: "JSON (PowerDash)", icon: <Braces /> },
+              { value: "sql", label: "SQL no banco do GLPI", icon: <Database /> },
             ]}
           />
         </DialogHeader>
@@ -941,6 +954,8 @@ function WidgetEditorDialog({
             <MetricAssistant value={metric} onChange={setMetric} height={w.height} />
           ) : w.kind === "json" ? (
             <JsonEditor value={w as JsonWidget} onChange={(v) => setW(v)} />
+          ) : w.kind === "query" ? (
+            <QueryWidgetEditor value={w} onChange={(v) => setW(v)} />
           ) : (
             <SqlEditor value={w as SqlWidget} onChange={(v) => setW(v)} />
           )}
@@ -1120,7 +1135,7 @@ export function buildPanelSummary(
     }
     if (w.kind !== "metric") {
       lines.push(
-        `• ${w.title}: ${w.kind === "json" ? "fonte JSON" : "consulta SQL"} (resultado não incluído no resumo)`,
+        `• ${w.title}: ${w.kind === "json" ? "fonte JSON" : "consulta"} (resultado não incluído no resumo)`,
       );
       continue;
     }

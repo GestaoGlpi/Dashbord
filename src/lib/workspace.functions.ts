@@ -15,6 +15,7 @@ export const DOCUMENT_KEYS = [
   "alert_rules",
   "kpi_sources",
   "charge_config",
+  "local_queries",
 ] as const;
 export type DocumentKey = (typeof DOCUMENT_KEYS)[number];
 
@@ -24,6 +25,7 @@ export const ADMIN_ONLY_DOCS: DocumentKey[] = [
   "report_schedules",
   "json_sources",
   "alert_rules",
+  "local_queries",
 ];
 
 /** Documentos incluídos no backup (o conjunto de chamados é recarregável pela origem). */

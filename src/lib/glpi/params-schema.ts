@@ -11,6 +11,9 @@ export const paramsInput = z
     tecnico: text,
     categoria: text,
     cliente: text,
+    prioridade: text,
+    tipo: text,
+    localizacao: text,
   })
   .partial()
   .optional();

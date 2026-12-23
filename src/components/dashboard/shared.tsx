@@ -32,6 +32,7 @@ export type TabId =
   | "overview"
   | "panels"
   | "query"
+  | "queries"
   | "charges"
   | "compare"
   | "technician"
@@ -58,7 +59,15 @@ export interface DashboardContextValue {
   referenceDate: string;
   glpiBaseUrl: string;
   tvMode: boolean;
-  options: { teams: string[]; categories: string[]; clients: string[]; technicians: string[] };
+  options: {
+    teams: string[];
+    categories: string[];
+    clients: string[];
+    technicians: string[];
+    priorities: string[];
+    types: string[];
+    locations: string[];
+  };
   /** Variáveis de filtro para SQL/JSON ({inicio}, {fim}, {equipe}, {tecnico}, {categoria}, {cliente}). */
   params: DashboardParams;
   crossFilters: CrossFilter[];

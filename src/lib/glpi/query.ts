@@ -26,6 +26,9 @@ export type QueryField =
   | "mes"
   | "id"
   | "requerente"
+  | "prioridade"
+  | "tipo"
+  | "localizacao"
   | "text";
 
 const FIELD_ALIASES: Record<string, QueryField> = {
@@ -58,6 +61,11 @@ const FIELD_ALIASES: Record<string, QueryField> = {
   id: "id",
   numero: "id",
   requerente: "requerente",
+  prioridade: "prioridade",
+  tipo: "tipo",
+  localizacao: "localizacao",
+  localização: "localizacao",
+  local: "localizacao",
   solicitante: "requerente",
 };
 
@@ -201,6 +209,12 @@ function matchTerm(t: Ticket, term: Term, ref: string): boolean {
       return norm(t.technician).includes(v);
     case "requerente":
       return norm(t.requester).includes(v);
+    case "prioridade":
+      return norm(t.priority) === v;
+    case "tipo":
+      return norm(t.type).startsWith(v);
+    case "localizacao":
+      return norm(t.location).includes(v);
     case "solucao":
       return compareNum(t.solutionHours, term.op, term.value);
     case "resposta":

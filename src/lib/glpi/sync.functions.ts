@@ -5,10 +5,10 @@ import { writeSetting } from "../server/db.server";
 import {
   readSyncConfig,
   readSyncState,
-  syncFromGlpiDb,
   SYNC_CONFIG_KEY,
   type SqlSyncConfig,
 } from "../server/glpi-sync.server";
+import { syncDataset } from "../server/dataset-sync.server";
 
 export const getSqlSyncConfigFn = createServerFn({ method: "GET" }).handler(async () => {
   requireUser("admin");
@@ -34,5 +34,5 @@ export const runSqlSyncFn = createServerFn({ method: "POST" })
   .validator(z.object({ mode: z.enum(["full", "incremental"]) }))
   .handler(async ({ data }) => {
     const me = requireUser("admin");
-    return syncFromGlpiDb(data.mode, { id: me.id, label: me.label });
+    return syncDataset("glpi-sql", data.mode, { id: me.id, label: me.label });
   });

@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useWorkspaceDoc } from "@/hooks/use-workspace";
 import { getSqlConfig } from "@/lib/glpi/sql.functions";
-import { loadApiConfig } from "@/lib/glpi/sync";
 import { isSection } from "@/lib/glpi/sections";
 import type { Panel } from "@/lib/glpi/widgets";
 import { cn } from "@/lib/utils";
@@ -38,8 +37,8 @@ export function SetupChecklist() {
   const steps = [
     {
       title: "Conectar o GLPI",
-      text: "Pelo banco de dados, pela API ou importando um CSV.",
-      done: isSharedDataset || !!sql.data?.configured || !!loadApiConfig(),
+      text: "Pelo PowerDash, pela API do GLPI ou importando um CSV.",
+      done: isSharedDataset || !!sql.data?.configured,
       action: "Conectar",
       run: () => goTo("settings", { settings: "dados" }),
     },

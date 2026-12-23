@@ -1,0 +1,148 @@
+// @vitest-environment node
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Ticket } from "../../glpi/types";
+
+const dir = mkdtempSync(path.join(tmpdir(), "painel-local-"));
+process.env.DATA_DIR = dir;
+const { writeDoc } = await import("../db.server");
+const { ensureLocalDb, runLocalQuery } = await import("../local-db.server");
+const { QUERY_TEMPLATES } = await import("../../glpi/local-sql");
+const { LOCAL_COLUMNS } = await import("../../glpi/local-table");
+
+const t = (id: number, day: string, technician: string, extra?: Partial<Ticket>): Ticket => ({
+  id,
+  title: `Chamado ${id}`,
+  openedAt: `${day}T13:00:00.000Z`,
+  firstResponseMin: 30,
+  solutionHours: 2,
+  status: "Solucionado",
+  team: "Sistemas",
+  technician,
+  category: "ERP",
+  client: "Matriz",
+  priority: "Alta",
+  ...extra,
+});
+const save = (tickets: Ticket[]) =>
+  writeDoc(
+    "dataset",
+    {
+      source: "json",
+      referenceDate: "2026-12-10T12:00:00Z",
+      syncedAt: "2026-12-10T12:00:00Z",
+      tickets,
+    },
+    null,
+  );
+const NOV = { inicio: "2026-11-01 00:00:00", fim: "2026-11-30 23:59:59" };
+
+beforeAll(() =>
+  save([
+    t(1, "2026-10-05", "Ana", { extra: { custo: 10.5 } }),
+    t(2, "2026-11-03", "Ana"),
+    t(3, "2026-11-04", "Bruno", { priority: "Baixa", solutionHours: null, status: "Em aberto" }),
+    t(4, "2026-11-05", "Ana", { solutionHours: 6 }),
+  ]),
+);
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("Central de consultas: cópia local", () => {
+  it("todas as colunas documentadas existem e as datas saem no horário de Brasília", async () => {
+    const r = await runLocalQuery("SELECT * FROM chamados WHERE id = 2");
+    expect(r.columns).toEqual([...LOCAL_COLUMNS.map((c) => c.name), "custo"]);
+    expect(r.rows[0]).toMatchObject({
+      abertura: "2026-11-03 10:00:00",
+      solucao: "2026-11-03 12:00:00",
+      mes: "2026-11",
+      hora: 10,
+      dia_semana: "Terça",
+      prioridade_num: 4,
+    });
+    expect(ensureLocalDb()).toMatchObject({ tickets: 4, extras: ["custo"] });
+  });
+
+  it("chamados_filtrados segue os filtros; chamados_anterior, o período anterior", async () => {
+    const n = async (table: string, params: object) =>
+      (await runLocalQuery(`SELECT COUNT(*) AS n FROM ${table}`, params)).rows[0].n;
+    expect(await n("chamados_filtrados", {})).toBe(4);
+    expect(await n("chamados_filtrados", NOV)).toBe(3);
+    expect(await n("chamados_filtrados", { ...NOV, tecnico: "Ana" })).toBe(2);
+    expect(await n("chamados_filtrados", { ...NOV, prioridade: "Baixa" })).toBe(1);
+    expect(await n("chamados_anterior", NOV)).toBe(1);
+    expect(await n("chamados_anterior", {})).toBe(0);
+    const v = await runLocalQuery("SELECT {tecnico} AS t", { tecnico: "x' OR 1=1 --" });
+    expect(v.rows[0].t).toBe("x' OR 1=1 --");
+  });
+
+  it("funções auxiliares e modelos prontos", async () => {
+    const r = await runLocalQuery(
+      `SELECT duracao(9600) AS d, comparar(42, 15) AS c, comparar_tempo(NULL, 60) AS ct,
+              DATE_FORMAT(abertura, '%m/%Y') AS m, YEAR(abertura) AS y,
+              DATEDIFF('2026-11-10', abertura) AS dias, IF(id = 2, 'sim', 'não') AS i
+         FROM chamados WHERE id = 2`,
+    );
+    expect(r.rows[0]).toEqual({
+      d: "0d 2h 40m",
+      c: "42x15",
+      ct: "0d 0h 0m x 0d 0h 1m",
+      m: "11/2026",
+      y: 2026,
+      dias: 7,
+      i: "sim",
+    });
+    for (const q of QUERY_TEMPLATES) {
+      const x = await runLocalQuery(q.sql, NOV);
+      expect(x.rows.length, q.name).toBeGreaterThan(0);
+    }
+    const tec = await runLocalQuery(QUERY_TEMPLATES[0].sql, NOV);
+    expect(tec.rows[0]).toMatchObject({
+      tecnico: "Ana",
+      chamados: "1x2",
+      resolucao: "0d 2h 0m x 0d 4h 0m",
+    });
+  });
+
+  it("não alcança contas nem altera dados", async () => {
+    for (const sql of [
+      "SELECT * FROM users",
+      "SELECT * FROM documents",
+      "DELETE FROM chamados",
+      `ATTACH '${dir}/app.db' AS x`,
+      // aspas dentro de comentário não podem esconder um comando
+      `/*'*/ATTACH '${dir}/app.db' AS x --'*/ SELECT 1`,
+      `SELECT 1 /*'*/; DELETE FROM chamados --'`,
+      "SELECT 1; SELECT 2",
+      "WITH x AS (SELECT 1) INSERT INTO chamados (id) SELECT 1",
+      "PRAGMA database_list",
+      "SELECT load_extension('x')",
+    ])
+      await expect(runLocalQuery(sql), sql).rejects.toThrow();
+    // palavras entre aspas não são bloqueadas
+    expect((await runLocalQuery("SELECT 'delete; drop' AS x")).rows[0].x).toBe("delete; drop");
+    await expect(runLocalQuery("SELECT * FROM glpi_tickets")).rejects.toThrow(
+      /tabela é “chamados”/,
+    );
+  });
+
+  it("consulta sem fim é encerrada e o painel continua respondendo", async () => {
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 100);
+    await expect(
+      runLocalQuery(
+        "WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM x) SELECT COUNT(*) FROM x",
+      ),
+    ).rejects.toThrow(/interrompida/);
+    clearInterval(timer);
+    expect(ticks).toBeGreaterThan(50);
+    expect((await runLocalQuery("SELECT COUNT(*) AS n FROM chamados")).rows[0].n).toBe(4);
+  }, 25_000);
+
+  it("refaz a cópia quando os chamados mudam", async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    save([t(9, "2026-11-03", "Ana")]);
+    expect((await runLocalQuery("SELECT id FROM chamados")).rows).toEqual([{ id: 9 }]);
+  });
+});

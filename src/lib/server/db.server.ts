@@ -192,3 +192,7 @@ export function audit(
       JSON.stringify(details),
     );
 }
+
+export function deleteSetting(key: string) {
+  getDb().prepare("DELETE FROM settings WHERE key = ?").run(key);
+}

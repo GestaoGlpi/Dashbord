@@ -128,7 +128,7 @@ export function TabularResultView({
   );
   const truncatedNote = result.truncated ? (
     <div className="mb-1 text-xs text-warning">
-      Resultado limitado às primeiras {SQL_MAX_ROWS} linhas de {result.totalRows}.
+      Resultado limitado às primeiras {result.rows.length} linhas de {result.totalRows}.
     </div>
   ) : null;
 
@@ -309,7 +309,7 @@ export function TabularResultView({
   );
 }
 
-function LoadingBody({ height, text }: { height: number; text: string }) {
+export function LoadingBody({ height, text }: { height: number; text: string }) {
   return (
     <ChartBody height={height}>
       <CenterMessage>
@@ -320,7 +320,7 @@ function LoadingBody({ height, text }: { height: number; text: string }) {
 }
 
 /** Falha sem dados anteriores: estado compacto, com a mensagem técnica no balão de detalhes. */
-function ErrorBody({ height, error }: { height: number; error: unknown }) {
+export function ErrorBody({ height, error }: { height: number; error: unknown }) {
   return (
     <ChartBody height={height}>
       <CenterMessage>
@@ -336,7 +336,7 @@ function ErrorBody({ height, error }: { height: number; error: unknown }) {
 const errorText = (e: unknown) => (e as Error)?.message ?? String(e);
 
 /** A última atualização falhou, mas os dados anteriores continuam na tela. */
-function StaleNote({ error }: { error: unknown }) {
+export function StaleNote({ error }: { error: unknown }) {
   if (!error) return null;
   return (
     <DataIssue
@@ -354,6 +354,9 @@ const PARAM_LABELS = {
   tecnico: "técnico",
   categoria: "categoria",
   cliente: "cliente",
+  prioridade: "prioridade",
+  tipo: "tipo",
+  localizacao: "localização",
 } as const;
 
 /** Filtros escolhidos no topo que esta consulta SQL não usa. */
@@ -514,6 +517,9 @@ function useFilteredJson<
           technician: params.tecnico,
           category: params.categoria,
           client: params.cliente,
+          priority: params.prioridade,
+          type: params.tipo,
+          location: params.localizacao,
         });
     if (!data.preFiltered && data.teamBySource && params.equipe)
       out.applied.push("equipe (cadastro da fonte)");
@@ -541,6 +547,11 @@ function useFilteredJson<
                 out.ignored.includes("categoria") &&
                   "Categoria: a fonte não tem coluna de categoria.",
                 out.ignored.includes("cliente") && "Cliente: a fonte não tem coluna de cliente.",
+                out.ignored.includes("prioridade") &&
+                  "Prioridade: a fonte não tem coluna de prioridade.",
+                out.ignored.includes("tipo") && "Tipo: a fonte não tem coluna de tipo.",
+                out.ignored.includes("localização") &&
+                  "Localização: a fonte não tem coluna de localização.",
               ]
                 .filter(Boolean)
                 .join("\n")}
@@ -560,7 +571,7 @@ function useFilteredJson<
 }
 
 /** Opções extras: colunas de chamado, modo dos indicadores e filtros do painel (JSON). */
-function TabularOptionsFields({
+export function TabularOptionsFields({
   value,
   result,
   onChange,
@@ -632,7 +643,7 @@ function TabularOptionsFields({
 }
 
 /** Seletores comuns de visualização e colunas. */
-function ChartColumnFields({
+export function ChartColumnFields({
   value,
   columns,
   numericCols,
@@ -755,7 +766,10 @@ export function SqlEditor({
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const guard = validateReadOnlySql(
-    value.sql.replace(/\{(inicio|fim|equipe|tecnico|categoria|cliente)\}/g, "?"),
+    value.sql.replace(
+      /\{(inicio|fim|equipe|tecnico|categoria|cliente|prioridade|tipo|localizacao)\}/g,
+      "?",
+    ),
   );
 
   const execute = async () => {

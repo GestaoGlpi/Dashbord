@@ -11,6 +11,9 @@ describe("variáveis de filtro", () => {
       tecnico: null,
       categoria: null,
       cliente: null,
+      prioridade: null,
+      tipo: null,
+      localizacao: null,
     });
     const p = paramsFromFilters(
       { ...EMPTY_FILTERS, range: { start: "2026-12-01", end: "2026-12-10" }, team: "Sistemas" },

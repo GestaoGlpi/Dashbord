@@ -1,3 +1,4 @@
+import { priorityLabel, typeLabel } from "./ticket-fields";
 import { DEFAULT_FIRST_RESPONSE_MIN } from "./csv";
 import type { Ticket } from "./types";
 
@@ -7,15 +8,19 @@ import type { Ticket } from "./types";
 export const F = {
   name: 1,
   id: 2,
+  priority: 3,
   requester: 4,
   technician: 5,
   category: 7,
   group: 8,
   status: 12,
+  type: 14,
   openedAt: 15,
   solvedAt: 17,
+  dueAt: 18,
   modifiedAt: 19,
   entity: 80,
+  location: 83,
   takeIntoAccountDelay: 150,
 } as const;
 
@@ -39,7 +44,17 @@ function glpiDate(v: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function mapGlpiRow(row: Record<string, unknown>): Ticket | null {
+/** A API devolve usuários como número: troca pelo nome quando a lista foi carregada. */
+function personName(v: unknown, names: Map<number, string> | undefined): string {
+  const s = first(v);
+  if (!/^\d+$/.test(s)) return s;
+  return s === "0" ? "" : names?.get(Number(s)) || `Usuário ${s}`;
+}
+
+export function mapGlpiRow(
+  row: Record<string, unknown>,
+  opts: { names?: Map<number, string>; useGlpiSla?: boolean } = {},
+): Ticket | null {
   const opened = glpiDate(row[F.openedAt]);
   const id = Number(first(row[F.id]));
   if (!opened || !Number.isFinite(id)) return null;
@@ -59,11 +74,15 @@ export function mapGlpiRow(row: Record<string, unknown>): Ticket | null {
       ? Math.max(0, Math.round(((solvedAt!.getTime() - opened.getTime()) / 3_600_000) * 100) / 100)
       : null,
     status: solved ? "Solucionado" : "Em aberto",
-    team: lastSegment(first(row[F.group])) || "Sistemas",
-    technician: first(row[F.technician]) || "Não atribuído",
+    team: lastSegment(first(row[F.group])) || "Sem equipe",
+    technician: personName(row[F.technician], opts.names) || "Não atribuído",
     category: lastSegment(first(row[F.category])) || "Sem categoria",
     client: lastSegment(entity) || "Sem cliente",
-    requester: first(row[F.requester]) || null,
+    requester: personName(row[F.requester], opts.names) || null,
+    priority: priorityLabel(first(row[F.priority])),
+    type: typeLabel(first(row[F.type])),
+    location: lastSegment(first(row[F.location])) || null,
+    dueAt: opts.useGlpiSla === false ? null : (glpiDate(row[F.dueAt])?.toISOString() ?? null),
     // O mapeamento atual da API não carrega o histórico de reabertura.
     reopened: null,
     updatedAt: glpiDate(row[F.modifiedAt])?.toISOString() ?? null,
@@ -91,6 +110,9 @@ export interface GlpiSqlRow {
   category: string | null;
   client: string | null;
   requester: string | null;
+  priority?: number | string | null;
+  type?: number | string | null;
+  location?: string | null;
   refused_solutions: number | string | null;
   solutions: number | string | null;
 }
@@ -106,7 +128,8 @@ export interface GlpiSqlRow {
  */
 export const GLPI_TICKETS_SQL = `
 SELECT t.id, t.name, t.date, t.solvedate, t.date_mod, t.status,
-       t.takeintoaccount_delay_stat, t.time_to_resolve,
+       t.takeintoaccount_delay_stat, t.time_to_resolve, t.priority, t.type,
+       l.name AS location,
        (SELECT g.name FROM glpi_groups_tickets gt JOIN glpi_groups g ON g.id = gt.groups_id
          WHERE gt.tickets_id = t.id AND gt.type = 2 ORDER BY gt.id LIMIT 1) AS team,
        (SELECT TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.realname, ''))) FROM glpi_tickets_users tu
@@ -122,6 +145,7 @@ SELECT t.id, t.name, t.date, t.solvedate, t.date_mod, t.status,
   FROM glpi_tickets t
   LEFT JOIN glpi_itilcategories c ON c.id = t.itilcategories_id
   LEFT JOIN glpi_entities e ON e.id = t.entities_id
+  LEFT JOIN glpi_locations l ON l.id = t.locations_id
  WHERE t.is_deleted = 0 AND t.date >= ? AND t.date_mod >= ? AND t.id > ?
  ORDER BY t.id
  LIMIT ?`;
@@ -164,6 +188,9 @@ export function mapSqlRow(r: GlpiSqlRow, offset = "-03:00", useGlpiSla = true): 
     category: r.category?.trim() || "Sem categoria",
     client: r.client?.trim() || "Sem cliente",
     requester: r.requester?.trim() || null,
+    priority: priorityLabel(r.priority),
+    type: typeLabel(r.type),
+    location: r.location?.trim() || null,
     reopened: refused > 0 || solutions > 1,
     updatedAt: dbDate(r.date_mod, offset)?.toISOString() ?? null,
     dueAt: due?.toISOString() ?? null,

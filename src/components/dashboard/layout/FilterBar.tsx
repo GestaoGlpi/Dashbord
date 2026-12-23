@@ -1,10 +1,22 @@
 import * as React from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Building2, Check, ChevronDown, Search, Tag, UserRound, UsersRound, X } from "lucide-react";
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  Search,
+  SlidersHorizontal,
+  Tag,
+  UserRound,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { fmtNumber } from "@/lib/glpi/metrics";
 import { ALL, type DashboardFilters } from "@/lib/glpi/types";
 import { GROUP_BY_LABELS } from "@/lib/glpi/widgets";
 import { cn } from "@/lib/utils";
+import { Field } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { PeriodPicker } from "../PeriodPicker";
 import type { CrossFilter } from "../shared";
 import { filterSegmentClass } from "./filter-segment";
@@ -14,6 +26,9 @@ export interface FilterOptions {
   technicians: string[];
   categories: string[];
   clients: string[];
+  priorities: string[];
+  types: string[];
+  locations: string[];
 }
 
 /**
@@ -51,6 +66,9 @@ export function FilterBar({
     (!hide.includes("technician") && filters.technician !== ALL) ||
     filters.category !== ALL ||
     filters.client !== ALL ||
+    filters.priority !== ALL ||
+    filters.type !== ALL ||
+    filters.location !== ALL ||
     crossFilters.length > 0;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -102,6 +120,7 @@ export function FilterBar({
           value={filters.client}
           onChange={(client) => onChange({ client })}
         />
+        <MoreFilters options={options} filters={filters} onChange={onChange} />
       </div>
       {crossFilters.map((f, i) => (
         <span
@@ -135,6 +154,76 @@ export function FilterBar({
         {children}
       </div>
     </div>
+  );
+}
+
+/** Prioridade, tipo e localização: juntos, para a barra caber em uma linha. */
+function MoreFilters({
+  options,
+  filters,
+  onChange,
+}: {
+  options: FilterOptions;
+  filters: DashboardFilters;
+  onChange: (patch: Partial<DashboardFilters>) => void;
+}) {
+  const fields = [
+    { key: "priority", label: "Prioridade", all: "Todas", values: options.priorities },
+    { key: "type", label: "Tipo", all: "Todos", values: options.types },
+    { key: "location", label: "Localização", all: "Todas", values: options.locations },
+  ] as const;
+  const active = fields.filter((f) => filters[f.key] !== ALL);
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button
+          title={
+            active.length
+              ? active.map((f) => `${f.label}: ${filters[f.key]}`).join(" · ")
+              : "Prioridade, tipo e localização"
+          }
+          className={cn(filterSegmentClass, active.length > 0 && "font-medium [&_svg]:text-brand")}
+        >
+          <SlidersHorizontal />
+          <span className="truncate">
+            {active.length === 1
+              ? filters[active[0].key]
+              : active.length
+                ? `Mais (${active.length})`
+                : "Mais"}
+          </span>
+          <ChevronDown className="opacity-60" />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={6}
+          className="z-50 w-64 space-y-3 rounded-xl border bg-card p-3 shadow-hover animate-scale-in"
+        >
+          {fields.map((f) => (
+            <Field
+              key={f.key}
+              label={f.label}
+              hint={f.values.length ? undefined : "Os chamados carregados não trazem este campo."}
+            >
+              <Select
+                value={filters[f.key]}
+                onChange={(v) => onChange({ [f.key]: v })}
+                options={[
+                  { value: ALL, label: f.all },
+                  ...f.values.map((v) => ({ value: v, label: v })),
+                  // valor salvo que não existe mais nos dados continua visível
+                  ...(filters[f.key] !== ALL && !f.values.includes(filters[f.key])
+                    ? [{ value: filters[f.key], label: filters[f.key] }]
+                    : []),
+                ]}
+              />
+            </Field>
+          ))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

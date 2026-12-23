@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { loadApiConfig, syncFromGlpi } from "@/lib/glpi/sync";
-import { runSqlSyncFn } from "@/lib/glpi/sync.functions";
-import { readDocument, writeDocument, recordActivity } from "@/lib/workspace";
+import { refreshDatasetFn } from "@/lib/glpi/dataset.functions";
+import { readDocument } from "@/lib/workspace";
 import type { Dataset } from "@/lib/glpi/types";
 import { docQueryKey } from "./use-workspace";
 
@@ -64,7 +63,7 @@ export interface RefreshState {
 
 /**
  * Atualização manual e automática no navegador.
- * - Administrador com origem GLPI: busca chamados novos/alterados e salva a lista compartilhada.
+ * - Administrador com origem sincronizável: o servidor busca os chamados e salva a lista compartilhada.
  * - Todos: recarrega os dados compartilhados, cobranças e gráficos SQL/JSON.
  * Os filtros e a rolagem ficam como estão (só os dados são trocados). Com a aba em segundo
  * plano o temporizador para (Page Visibility API) e, ao voltar, atualiza se já passou da hora.
@@ -99,20 +98,14 @@ export function useDashboardRefresh(opts: {
       setRefreshing(true);
       try {
         const { dataset, isShared, isAdmin } = latest.current;
-        const cfg = loadApiConfig();
         let message = "Dados atualizados.";
-        if (isAdmin && isShared && dataset.source === "glpi-api" && cfg) {
-          const { dataset: next, fetched } = await syncFromGlpi(
-            cfg,
-            { kind: "incremental" },
-            dataset,
-          );
-          await writeDocument("dataset", next);
-          await recordActivity("glpi_api_sync", next.label ?? null, { incremental: true, fetched });
-          message = `Sincronizado: ${fetched} chamado(s) novo(s)/alterado(s).`;
-        } else if (isAdmin && isShared && dataset.source === "glpi-sql") {
-          const r = await runSqlSyncFn({ data: { mode: "incremental" } });
-          message = `Sincronizado com o banco do GLPI: ${r.fetched} chamado(s) novo(s)/alterado(s).`;
+        if (isAdmin && isShared && ["glpi-api", "glpi-sql", "json"].includes(dataset.source)) {
+          const r = await refreshDatasetFn({ data: { force: !silent } });
+          if (r)
+            message =
+              dataset.source === "json"
+                ? `Dados atualizados: ${r.total} chamados.`
+                : `Dados atualizados: ${r.fetched} chamado(s) novo(s) ou alterado(s).`;
         }
         // 1) chamados: busca explícita, que falha de verdade sem rede (e mantém os dados em cache)
         await qc.fetchQuery({
@@ -131,6 +124,7 @@ export function useDashboardRefresh(opts: {
           qc.invalidateQueries({ queryKey: ["charges"] }),
           qc.invalidateQueries({ queryKey: ["sql"] }),
           qc.invalidateQueries({ queryKey: ["json"] }),
+          qc.invalidateQueries({ queryKey: ["query"] }),
         ]);
         setLastUpdatedAt(Date.now());
         setLastError(null);
