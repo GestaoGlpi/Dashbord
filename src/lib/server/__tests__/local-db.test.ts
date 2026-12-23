@@ -83,16 +83,20 @@ describe("Central de consultas: cópia local", () => {
               DATE_FORMAT(abertura, '%m/%Y') AS m, YEAR(abertura) AS y,
               DATEDIFF('2026-11-10', abertura) AS dias, IF(id = 2, 'sim', 'não') AS i
          FROM chamados WHERE id = 2`,
+      NOV,
     );
     expect(r.rows[0]).toEqual({
       d: "0d 2h 40m",
       c: "42x15",
-      ct: "0d 0h 0m x 0d 0h 1m",
+      ct: "0d 0h 1m",
       m: "11/2026",
       y: 2026,
       dias: 7,
       i: "sim",
     });
+    // sem período escolhido não há com o que comparar
+    const semPeriodo = await runLocalQuery("SELECT comparar(42, 15) AS c");
+    expect(semPeriodo.rows[0]).toEqual({ c: 15 });
     for (const q of QUERY_TEMPLATES) {
       const x = await runLocalQuery(q.sql, NOV);
       expect(x.rows.length, q.name).toBeGreaterThan(0);

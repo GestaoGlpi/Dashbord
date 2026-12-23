@@ -21,6 +21,7 @@ import {
   Maximize2,
   MoreHorizontal,
   PieChart as PieIcon,
+  LayoutTemplate,
   Pencil,
   Plus,
   Rows3,
@@ -92,6 +93,7 @@ import {
   type WidgetWidth,
 } from "@/lib/glpi/widgets";
 import { recordActivity } from "@/lib/workspace";
+import { readyQuery } from "@/lib/glpi/ready-panels";
 import { cn } from "@/lib/utils";
 import { addToSection, groupSections, moveWidget, shiftSection } from "@/lib/glpi/sections";
 import { SectionDialog, SectionHeader, useClosedSections } from "./panels/PanelSection";
@@ -99,6 +101,7 @@ import { HelpHint } from "@/components/ui/help-hint";
 import { HeightControl } from "./HeightControl";
 import { MetricWidgetView } from "./MetricWidgetView";
 import { useDashboard } from "./shared";
+import { ReadyPanelsDialog } from "./ReadyPanelsDialog";
 import { QueryWidgetEditor, QueryWidgetView } from "./queries/QueryWidget";
 import { JsonEditor, JsonWidgetView, SqlEditor, SqlWidgetView } from "./SqlWidget";
 import { VisualFilterFields } from "./VisualFilterFields";
@@ -140,7 +143,14 @@ function usePanels() {
       await savePub.mutateAsync({ panels: publicPanels.filter((p) => p.id !== panel.id) });
     else await savePriv.mutateAsync({ panels: privatePanels.filter((p) => p.id !== panel.id) });
   };
+  /** Acrescenta vários painéis de uma vez, todos com a mesma visibilidade. */
+  const add = async (list: Panel[]) => {
+    if (list[0]?.visibility === "public")
+      await savePub.mutateAsync({ panels: [...publicPanels, ...list] });
+    else await savePriv.mutateAsync({ panels: [...privatePanels, ...list] });
+  };
   return {
+    add,
     panels: [...publicPanels, ...privatePanels],
     loading: pub.isLoading || (isAdmin && priv.isLoading),
     upsert,
@@ -150,7 +160,8 @@ function usePanels() {
 
 export function PanelsTab() {
   const { isAdmin, tvMode, panelId: selectedId, setPanelId: setSelectedId } = useDashboard();
-  const { panels, loading, upsert, remove } = usePanels();
+  const { panels, loading, upsert, remove, add } = usePanels();
+  const [readyOpen, setReadyOpen] = React.useState(false);
   const [panelDialog, setPanelDialog] = React.useState<Panel | "new" | null>(null);
   const [editing, setEditing] = React.useState<{
     widget: ChartWidget;
@@ -274,6 +285,9 @@ export function PanelsTab() {
                     <DropdownMenuItem onSelect={() => setPanelDialog(panel)}>
                       <Pencil /> Configurar painel
                     </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setReadyOpen(true)}>
+                      <LayoutTemplate /> Painéis prontos
+                    </DropdownMenuItem>
                   </>
                 )}
                 <DropdownMenuItem onSelect={() => setSendOpen(true)}>
@@ -307,14 +321,19 @@ export function PanelsTab() {
           title="Nenhum painel criado"
           action={
             canEdit ? (
-              <Button onClick={() => setPanelDialog("new")}>
-                <Plus /> Criar novo painel
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={() => setReadyOpen(true)}>
+                  <LayoutTemplate /> Usar painéis prontos
+                </Button>
+                <Button variant="outline" onClick={() => setPanelDialog("new")}>
+                  <Plus /> Criar do zero
+                </Button>
+              </div>
             ) : undefined
           }
         >
           {isAdmin
-            ? "Crie um painel e adicione gráficos a partir de modelos prontos, do assistente ou de consultas SQL."
+            ? "Comece com os painéis prontos ou monte o seu, gráfico por gráfico."
             : "Ainda não há painéis públicos. Aguarde um administrador criar os painéis."}
         </EmptyState>
       ) : (
@@ -445,10 +464,23 @@ export function PanelsTab() {
       <PanelDialog
         value={panelDialog}
         onClose={() => setPanelDialog(null)}
+        onReady={() => {
+          setPanelDialog(null);
+          setReadyOpen(true);
+        }}
         onSave={async (p) => {
           await upsert(p);
           setSelectedId(p.id);
           toast.success("Painel salvo.");
+        }}
+      />
+      <ReadyPanelsDialog
+        open={readyOpen}
+        onClose={() => setReadyOpen(false)}
+        panels={panels}
+        onAdd={async (list) => {
+          await add(list);
+          setSelectedId(list[0].id);
         }}
       />
       {editing && (
@@ -519,7 +551,9 @@ export function PanelsTab() {
                 : maximized?.kind === "json"
                   ? "Fonte JSON externa"
                   : maximized?.kind === "query"
-                    ? "Consulta salva"
+                    ? (readyQuery(maximized.queryId)?.description ??
+                      readyQuery(maximized.queryId)?.description ??
+                      "Consulta salva")
                     : "Consulta SQL direta"}
             </DialogDescription>
           </DialogHeader>
@@ -631,7 +665,7 @@ function WidgetCard({
                 : widget.kind === "json"
                   ? "Fonte JSON"
                   : widget.kind === "query"
-                    ? "Consulta salva"
+                    ? (readyQuery(widget.queryId)?.description ?? "Consulta salva")
                     : "Consulta SQL"}
             </div>
           </div>
@@ -747,10 +781,12 @@ function WidgetBody({
 function PanelDialog({
   value,
   onClose,
+  onReady,
   onSave,
 }: {
   value: Panel | "new" | null;
   onClose: () => void;
+  onReady: () => void;
   onSave: (p: Panel) => Promise<void>;
 }) {
   const [name, setName] = React.useState("");
@@ -802,6 +838,11 @@ function PanelDialog({
           <DialogTitle>{value === "new" ? "Novo painel" : "Configurar painel"}</DialogTitle>
         </DialogHeader>
         <DialogBody className="space-y-4">
+          {value === "new" && (
+            <Button variant="outline" size="sm" onClick={onReady}>
+              <LayoutTemplate /> Escolher um painel pronto
+            </Button>
+          )}
           <Field label="Nome">
             <Input
               value={name}

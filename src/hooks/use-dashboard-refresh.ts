@@ -91,6 +91,15 @@ export function useDashboardRefresh(opts: {
   const latest = useRef(opts);
   latest.current = opts;
 
+  // chegou outra carga de chamados (por qualquer caminho): as consultas mostravam a anterior
+  const load = opts.loaded ? `${opts.dataset.source}|${opts.dataset.syncedAt ?? ""}` : null;
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (seen.current && load && seen.current !== load)
+      void qc.invalidateQueries({ queryKey: ["query"] });
+    seen.current = load ?? seen.current;
+  }, [load, qc]);
+
   const refresh = useCallback(
     async (silent = false) => {
       if (lock.current) return;

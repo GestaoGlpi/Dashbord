@@ -20,6 +20,7 @@ import { KpiSourcesSection } from "./KpiSourcesSection";
 import { SqlSyncSection } from "./SqlSyncSection";
 import { GlpiApiSection } from "./settings/GlpiApiSection";
 import { JsonTicketsSection } from "./settings/JsonTicketsSection";
+import { TimeModeSection } from "./settings/TimeModeSection";
 import { RefreshSettings } from "./RefreshSettings";
 import { ScheduleSection } from "./ScheduleSection";
 import { cn } from "@/lib/utils";
@@ -96,6 +97,7 @@ export function SettingsTab() {
             <JsonTicketsSection />
             <GlpiApiSection />
           </div>
+          <TimeModeSection />
           <JsonSourcesSection />
           <CsvImportSection />
           <DbConnectionSection />

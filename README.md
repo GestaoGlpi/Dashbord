@@ -81,10 +81,29 @@ A aba **Consultas** (administradores) roda SQL de leitura sobre uma cópia local
 **Adicionar ao painel**; o gráfico acompanha a consulta quando ela muda.
 
 - `chamados_filtrados`: período e filtros do topo. `chamados_anterior`: mesmos filtros, período anterior.
-- `chamados`: todos. `cobrancas`: cobranças registradas.
+- `chamados_sem_periodo`: filtros do topo, menos o período. `chamados`: todos.
+- `transferencias`: trocas de equipe e técnico. `cobrancas`: cobranças registradas.
 - Colunas extras da query do PowerDash também aparecem.
-- `comparar(antes, agora)`, `comparar_tempo(antes, agora)` e `duracao(segundos)` formatam o resultado.
+- `comparar`, `comparar_tempo`, `comparar_pct` e `tendencia` recebem `(antes, agora)`; `duracao(segundos)`
+  formata um tempo. Sem período anterior, mostram só o valor atual.
 - Limites: 15 segundos e 5.000 linhas por consulta. A cópia não tem contas, senhas nem chaves.
+
+## Painéis prontos
+
+Em **Meus Painéis → Novo painel → Escolher um painel pronto**: Equipes e técnicos, Categorias, SLA e
+eficiência, Clientes, Evolução e backlog. As consultas ficam em `src/lib/glpi/ready-panels.ts` e
+aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
+
+- **Histórico**: tempo em Pendente, "na nossa mão", respostas e transferências dependem da query
+  completa do botão **Copiar query** (`glpi_logs`, validada no GLPI 11). Sem ela, o gráfico avisa
+  "Faltam dados na origem". A API do GLPI ainda não traz esse histórico.
+- **Regra de tempo** (Configurações → Dados): igual às queries do PowerDash (padrão; desconta cerca de
+  7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas.
+- **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash.
+- **Primeiro contato**: solucionado com até uma resposta pública, sem reabertura nem troca de equipe.
+- **SLA**: prazo do GLPI ou, sem prazo, 24 horas. Atrasos são sempre em horas corridas.
+- Backlog, carga, evolução mensal, últimos 7 dias e Top 20 (abertos e solucionados) não dependem do
+  período; os demais filtros valem.
 
 ## Visão geral, filtros e tabelas
 

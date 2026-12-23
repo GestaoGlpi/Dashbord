@@ -92,6 +92,9 @@ describe("fonte JSON", () => {
       detectTicketColumns({ columns: ["id", "titulo"], rows: [{ id: 10, titulo: "x" }] }),
     ).toEqual(["id"]);
     expect(
+      detectTicketColumns({ columns: ["chamados"], rows: [{ chamados: 49 }, { chamados: 47 }] }),
+    ).toEqual([]);
+    expect(
       detectTicketColumns({ columns: ["total_chamados"], rows: [{ total_chamados: 300 }] }),
     ).toEqual([]);
   });

@@ -31,6 +31,8 @@ export interface Pair {
   current: number;
   /** Os valores são durações (em segundos). */
   duration: boolean;
+  /** Os valores são percentuais. */
+  percent?: boolean;
 }
 
 /** "42x15" ou "0d 2h 0m x 0d 3h 5m" → anterior e atual. */
@@ -44,7 +46,9 @@ export function parsePair(v: unknown): Pair | null {
   if (dp != null && dc != null) return { previous: dp, current: dc, duration: true };
   const np = toNumber(p);
   const nc = toNumber(c);
-  return np != null && nc != null ? { previous: np, current: nc, duration: false } : null;
+  if (np == null || nc == null) return null;
+  const percent = p.trim().endsWith("%") && c.trim().endsWith("%");
+  return { previous: np, current: nc, duration: false, ...(percent && { percent }) };
 }
 
 export type ColumnView =
@@ -73,10 +77,12 @@ export function planColumns(columns: string[], rows: Row[]): ColumnView[] {
     const values = rows.map((r) => r[c]).filter((v) => v != null && v !== "");
     if (!values.length) continue;
     const parsed = values.map(parsePair);
-    if (parsed.every((p) => p != null))
+    // linhas sem período anterior trazem só o valor atual
+    const single = (v: unknown) => toNumber(v) != null || parseDuration(v) != null;
+    if (parsed.some((p) => p != null) && parsed.every((p, i) => p != null || single(values[i])))
       pairs.set(
         c,
-        parsed.some((p) => p!.duration),
+        parsed.some((p) => p?.duration),
       );
   }
   const used = new Set<string>();
@@ -100,6 +106,20 @@ export function pairVariation(pair: Pair, given: unknown): number | null {
   if (n != null) return n;
   if (typeof given === "string" && /n\/?a/i.test(given)) return null;
   return pair.previous ? ((pair.current - pair.previous) / pair.previous) * 100 : null;
+}
+
+const LOWER_IS_BETTER = /reabert|fora|atras|transfer|escalon|pendente/i;
+const HIGHER_IS_BETTER = /sla|contato|cumpri|solucionad/i;
+
+/** A mudança é boa? Tempos: menos é melhor; percentuais dependem do assunto; quantidade é neutra. */
+export function pairTone(pair: Pair, column: string): "good" | "bad" | "neutral" {
+  const diff = pair.current - pair.previous;
+  if (!diff) return "neutral";
+  if (pair.duration) return diff < 0 ? "good" : "bad";
+  if (!pair.percent) return "neutral";
+  if (LOWER_IS_BETTER.test(column)) return diff < 0 ? "good" : "bad";
+  if (HIGHER_IS_BETTER.test(column)) return diff > 0 ? "good" : "bad";
+  return "neutral";
 }
 
 export type SortDir = "asc" | "desc";

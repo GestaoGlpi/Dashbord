@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ExternalLink, ListTree } from "lucide-react";
+import { ExternalLink, ListTree, TrendingDown, TrendingUp } from "lucide-react";
 import { SortableTH } from "@/components/ui/sortable";
 import {
   isTechnicianColumn,
@@ -10,7 +10,9 @@ import {
 } from "@/lib/glpi/json-source";
 import { glpiTicketUrl } from "@/lib/glpi/operations";
 import {
+  pairTone,
   pairVariation,
+  parseDuration,
   parsePair,
   planColumns,
   shortDuration,
@@ -26,6 +28,10 @@ import { useTicketDetails } from "./TicketDetails";
 export function formatCell(v: unknown) {
   if (v == null) return "—";
   if (typeof v === "number") return v.toLocaleString("pt-BR");
+  if (typeof v === "string") {
+    if (/^\d+d \d+h \d+m$/.test(v)) return shortDuration(parseDuration(v)!);
+    if (/^-?\d+\.\d+%$/.test(v)) return v.replace(".", ",");
+  }
   return String(v);
 }
 
@@ -86,13 +92,27 @@ const fmtCount = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigit
 
 /**
  * "42x15" com a sua variação: o valor atual em destaque, a variação ao lado e o anterior abaixo.
- * Só tempos têm cor (menos tempo é melhor); quantidade de chamados é neutra.
+ * Tempos e taxas têm cor (melhorou ou piorou); quantidade de chamados é neutra.
  */
-function PairCell({ value, variation }: { value: unknown; variation: unknown }) {
+function PairCell({
+  column,
+  value,
+  variation,
+}: {
+  column: string;
+  value: unknown;
+  variation: unknown;
+}) {
   const pair = parsePair(value);
-  if (!pair) return <>{formatCell(value)}</>;
-  const fmt = pair.duration ? shortDuration : fmtCount;
-  const pct = pairVariation(pair, variation);
+  if (!pair) return <span className="font-semibold">{formatCell(value)}</span>;
+  const fmt = pair.duration
+    ? shortDuration
+    : pair.percent
+      ? (n: number) => `${fmtCount(n)}%`
+      : fmtCount;
+  // percentuais mudam em pontos percentuais
+  const pct = pair.percent ? pair.current - pair.previous : pairVariation(pair, variation);
+  const tone = pairTone(pair, column);
   const flat = pct == null || Math.abs(pct) < 0.05;
   const digits = pct != null && Math.abs(pct) >= 100 ? 0 : 1;
   return (
@@ -102,9 +122,9 @@ function PairCell({ value, variation }: { value: unknown; variation: unknown }) 
         <span
           className={cn(
             "ml-1.5 text-xs",
-            flat || !pair.duration
+            flat || tone === "neutral"
               ? "text-muted-foreground"
-              : pct < 0
+              : tone === "good"
                 ? "text-success"
                 : "text-danger",
           )}
@@ -114,11 +134,27 @@ function PairCell({ value, variation }: { value: unknown; variation: unknown }) 
             minimumFractionDigits: digits,
             maximumFractionDigits: digits,
           })}
-          %
+          {pair.percent ? " p.p." : "%"}
         </span>
       )}
       <div className="text-xs text-muted-foreground">antes {fmt(pair.previous)}</div>
     </div>
+  );
+}
+
+/** Indicador de melhora ou piora: ícone e texto, nunca só a cor. */
+function Trend({ improved }: { improved: boolean }) {
+  const Icon = improved ? TrendingDown : TrendingUp;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 font-medium",
+        improved ? "text-success" : "text-danger",
+      )}
+      title={improved ? "O tempo diminuiu" : "O tempo aumentou"}
+    >
+      <Icon className="h-3.5 w-3.5" /> {improved ? "Melhorou" : "Piorou"}
+    </span>
   );
 }
 
@@ -144,7 +180,10 @@ export function ResultTable({
     for (const v of views) {
       if (ticketColumns.includes(v.column)) continue;
       const values = result.rows.map((r) => r[v.column]).filter((x) => x != null && x !== "");
-      if (v.kind === "pair" || (values.length && values.every((x) => toNumber(x) != null)))
+      if (
+        v.kind === "pair" ||
+        (values.length && values.every((x) => toNumber(x) != null || parseDuration(x) != null))
+      )
         set.add(v.column);
     }
     return set;
@@ -159,9 +198,13 @@ export function ResultTable({
     if (ticketColumns.includes(v.column))
       return <TicketLinks ids={parseTicketIds(value)} baseUrl={baseUrl} raw={formatCell(value)} />;
     if (v.kind === "pair")
-      return <PairCell value={value} variation={v.variation ? r[v.variation] : null} />;
+      return (
+        <PairCell column={v.column} value={value} variation={v.variation ? r[v.variation] : null} />
+      );
     if (typeof value === "string" && isTechnicianColumn(v.column))
       return <TechnicianLink name={value} />;
+    if (value === "Melhorou" || value === "Piorou")
+      return <Trend improved={value === "Melhorou"} />;
     return formatCell(value);
   };
 

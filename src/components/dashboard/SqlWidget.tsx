@@ -52,6 +52,7 @@ import {
   type SqlWidget,
 } from "@/lib/glpi/widgets";
 import { DataIssue } from "./DataIssue";
+import { Heatmap } from "./Heatmap";
 import { formatCell, ResultTable, TicketLinks } from "./ResultTable";
 import { CenterMessage, CHART_COLORS, ChartBody, tooltipStyle, useDashboard } from "./shared";
 
@@ -151,7 +152,8 @@ export function TabularResultView({
   }
 
   if (chart === "kpi") {
-    const cols = (values.length ? values : numericColumns(result)).filter(
+    // sem colunas escolhidas, todos os números viram indicadores (nenhum é rótulo)
+    const cols = (valueColumns?.length ? values : numericColumns(result)).filter(
       (c) => !ticketCols.includes(c),
     );
     const ids = Array.from(
@@ -195,7 +197,9 @@ export function TabularResultView({
             <CenterMessage>Nenhuma coluna numérica para exibir como indicador.</CenterMessage>
           )}
         </div>
-        <div className="mt-1 text-[10px] text-muted-foreground">{KPI_MODE_LABELS[kpiMode]}</div>
+        {result.rows.length > 1 && (
+          <div className="mt-1 text-[10px] text-muted-foreground">{KPI_MODE_LABELS[kpiMode]}</div>
+        )}
       </ChartBody>
     );
   }
@@ -218,6 +222,14 @@ export function TabularResultView({
       </ChartBody>
     );
   }
+
+  if (chart === "heatmap")
+    return (
+      <ChartBody height={height} className="flex flex-col">
+        {header}
+        <Heatmap rows={result.rows} label={label} columns={values} />
+      </ChartBody>
+    );
 
   const data = result.rows.map((r) => {
     const o: Record<string, unknown> = { __label: formatCell(r[label]) };
@@ -683,24 +695,27 @@ export function ChartColumnFields({
           />
         </Field>
       )}
-      {columns.length > 0 && value.chart !== "table" && value.chart !== "kpi" && (
-        <>
-          <Field label="Coluna de rótulo">
-            <Select
-              value={inferred.label ?? ""}
-              onChange={(labelColumn) => onChange({ labelColumn })}
-              options={columns.map((c) => ({ value: c, label: c }))}
-            />
-          </Field>
-          <Field label="Coluna de valor">
-            <Select
-              value={inferred.values[0] ?? ""}
-              onChange={(v) => onChange({ valueColumns: [v] })}
-              options={columns.map((c) => ({ value: c, label: c }))}
-            />
-          </Field>
-        </>
-      )}
+      {columns.length > 0 &&
+        value.chart !== "table" &&
+        value.chart !== "kpi" &&
+        value.chart !== "heatmap" && (
+          <>
+            <Field label="Coluna de rótulo">
+              <Select
+                value={inferred.label ?? ""}
+                onChange={(labelColumn) => onChange({ labelColumn })}
+                options={columns.map((c) => ({ value: c, label: c }))}
+              />
+            </Field>
+            <Field label="Coluna de valor">
+              <Select
+                value={inferred.values[0] ?? ""}
+                onChange={(v) => onChange({ valueColumns: [v] })}
+                options={columns.map((c) => ({ value: c, label: c }))}
+              />
+            </Field>
+          </>
+        )}
     </div>
   );
 }

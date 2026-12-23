@@ -1,3 +1,5 @@
+import type { Hop } from "./ticket-history";
+
 export type TicketStatus = "Solucionado" | "Em aberto";
 
 /** Modelo comum de chamado usado pelos indicadores automáticos. */
@@ -34,6 +36,18 @@ export interface Ticket {
   /** "Incidente" ou "Requisição". */
   type?: string | null;
   location?: string | null;
+  /** Horas em Pendente até a solução (null/undefined = a origem não traz o histórico). */
+  pendingHours?: number | null;
+  /** Parte do tempo em Pendente que veio depois do prazo. */
+  pendingLateHours?: number | null;
+  /** Primeira resposta pública do técnico (ISO). */
+  firstReplyAt?: string | null;
+  /** Respostas públicas no chamado (null/undefined = desconhecido). */
+  replies?: number | null;
+  /** Trocas de equipe e de técnico (null/undefined = desconhecido). */
+  hops?: Hop[] | null;
+  /** Vinculado a outro chamado (ex.: duplicado), fora dos comparativos de técnicos. */
+  linked?: boolean;
   /** Campos a mais que a origem trouxe, disponíveis na Central de consultas. */
   extra?: Record<string, string | number | boolean | null>;
   /** Status do GLPI (1 Novo, 2 Atribuído, 3 Planejado, 4 Pendente, 5 Solucionado, 6 Fechado). */

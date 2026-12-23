@@ -1,6 +1,7 @@
 import { ticketStatusLabel } from "./charges";
-import { isLate, isSolved } from "./metrics";
+import { isLate, isSolved, SLA_HOURS } from "./metrics";
 import { priorityRank } from "./ticket-fields";
+import { elapsedHours, type TimeMode } from "./ticket-history";
 import type { Ticket } from "./types";
 
 /**
@@ -13,7 +14,7 @@ export interface LocalColumn {
   name: string;
   type: "TEXT" | "INTEGER" | "REAL";
   description: string;
-  get: (t: Ticket, referenceDate: string) => LocalCell;
+  get: (t: Ticket, referenceDate: string, mode: TimeMode) => LocalCell;
 }
 
 const BRT = -3 * 3_600_000;
@@ -30,6 +31,19 @@ const solvedAt = (t: Ticket) =>
         new Date(t.openedAt).getTime() + (t.solutionHours as number) * 3_600_000,
       ).toISOString()
     : null;
+const ms = (iso: string) => new Date(iso).getTime();
+const attendance = (t: Ticket, mode: TimeMode) =>
+  isSolved(t) ? elapsedHours(ms(t.openedAt), ms(solvedAt(t)!), mode) : null;
+/** Atraso em horas corridas desde o prazo; null quando está no prazo. */
+const delay = (t: Ticket, ref: string) => {
+  if (!isLate(t, ref)) return null;
+  const due = t.dueAt ? ms(t.dueAt) : ms(t.openedAt) + SLA_HOURS * 3_600_000;
+  return Math.max(0, elapsedHours(due, ms(solvedAt(t) ?? ref), "corridas"));
+};
+const minus = (a: number | null, b: number | null | undefined) =>
+  a == null || b == null ? null : Math.max(0, Math.round((a - b) * 1000) / 1000);
+const hopCount = (t: Ticket, kind: "Equipe" | "Técnico") =>
+  t.hops ? t.hops.filter((h) => h.kind === kind).length : null;
 const DAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const opened = (t: Ticket) => localTime(t.openedAt) ?? "";
 
@@ -94,7 +108,7 @@ export const LOCAL_COLUMNS: LocalColumn[] = [
   {
     name: "horas_solucao",
     type: "REAL",
-    description: "Horas até a solução",
+    description: "Horas corridas até a solução",
     get: (t) => t.solutionHours,
   },
   {
@@ -120,6 +134,103 @@ export const LOCAL_COLUMNS: LocalColumn[] = [
     type: "INTEGER",
     description: "1 = reaberto (vazio se a origem não informa)",
     get: (t) => (t.reopened == null ? null : t.reopened ? 1 : 0),
+  },
+  {
+    name: "horas_resposta",
+    type: "REAL",
+    description: "Horas até a primeira resposta do técnico, pela regra de tempo escolhida",
+    // sem resposta registrada vale a solução, como nas queries do PowerDash
+    get: (t, _ref, mode) => {
+      if (t.replies == null) return t.awaitingFirstResponse ? null : t.firstResponseMin / 60;
+      const at = t.firstReplyAt ?? solvedAt(t);
+      return at ? elapsedHours(ms(t.openedAt), ms(at), mode) : null;
+    },
+  },
+  {
+    name: "horas_atendimento",
+    type: "REAL",
+    description: "Horas até a solução, pela regra de tempo escolhida",
+    get: (t, _ref, mode) => attendance(t, mode),
+  },
+  {
+    name: "horas_pendente",
+    type: "REAL",
+    description: "Horas em Pendente, aguardando cliente ou terceiro",
+    get: (t) => t.pendingHours ?? null,
+  },
+  {
+    name: "horas_nossa_mao",
+    type: "REAL",
+    description: "Atendimento menos o tempo em Pendente",
+    get: (t, _ref, mode) => minus(attendance(t, mode), t.pendingHours),
+  },
+  {
+    name: "horas_atraso",
+    type: "REAL",
+    description: "Horas além do prazo (vazio se dentro)",
+    get: (t, ref) => delay(t, ref),
+  },
+  {
+    name: "horas_atraso_nossa_mao",
+    type: "REAL",
+    description: "Atraso menos o tempo em Pendente depois do prazo",
+    get: (t, ref) => minus(delay(t, ref), t.pendingLateHours),
+  },
+  {
+    name: "dias_em_aberto",
+    type: "REAL",
+    description: "Dias desde a abertura (vazio se solucionado)",
+    get: (t, ref) =>
+      isSolved(t)
+        ? null
+        : Math.round((elapsedHours(ms(t.openedAt), ms(ref), "corridas") / 24) * 10) / 10,
+  },
+  {
+    name: "interacoes",
+    type: "INTEGER",
+    description: "Respostas públicas no chamado",
+    get: (t) => t.replies ?? null,
+  },
+  {
+    name: "primeiro_contato",
+    type: "INTEGER",
+    description: "1 = resolvido com até uma resposta, sem reabertura nem troca de equipe",
+    get: (t) =>
+      !isSolved(t) || t.replies == null
+        ? null
+        : t.replies <= 1 && !t.reopened && !hopCount(t, "Equipe")
+          ? 1
+          : 0,
+  },
+  {
+    name: "trocas_equipe",
+    type: "INTEGER",
+    description: "Vezes em que mudou de equipe",
+    get: (t) => hopCount(t, "Equipe"),
+  },
+  {
+    name: "trocas_tecnico",
+    type: "INTEGER",
+    description: "Vezes em que mudou de técnico",
+    get: (t) => hopCount(t, "Técnico"),
+  },
+  {
+    name: "vinculado",
+    type: "INTEGER",
+    description: "1 = vinculado a outro chamado (ex.: duplicado)",
+    get: (t) => (t.linked ? 1 : 0),
+  },
+  {
+    name: "dia_solucao",
+    type: "TEXT",
+    description: "Dia da solução",
+    get: (t) => localTime(solvedAt(t))?.slice(0, 10) ?? null,
+  },
+  {
+    name: "mes_solucao",
+    type: "TEXT",
+    description: "Mês da solução",
+    get: (t) => localTime(solvedAt(t))?.slice(0, 7) ?? null,
   },
   { name: "dia", type: "TEXT", description: "Dia da abertura", get: (t) => opened(t).slice(0, 10) },
   { name: "mes", type: "TEXT", description: "Mês da abertura", get: (t) => opened(t).slice(0, 7) },

@@ -1,3 +1,4 @@
+import { readTimeMode, TIME_MODE_SETTING } from "../server/local-db.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "../server/auth.server";
@@ -102,7 +103,13 @@ export const getJsonDatasetFn = createServerFn({ method: "GET" }).handler(async 
 });
 
 export const saveJsonDatasetFn = createServerFn({ method: "POST" })
-  .validator(z.object({ sourceId: z.string().max(100).nullable(), autoMinutes: auto }))
+  .validator(
+    z.object({
+      sourceId: z.string().max(100).nullable(),
+      autoMinutes: auto,
+      clientField: z.enum(["client", "location", "requester"]).optional(),
+    }),
+  )
   .handler(async ({ data }) => {
     requireUser("admin");
     writeSetting(JSON_DATASET_SETTING, data satisfies JsonDatasetConfig);
@@ -125,4 +132,19 @@ export const refreshDatasetFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const me = requireUser("admin");
     return refreshDataset({ id: me.id, label: me.label }, data.force);
+  });
+
+/** Regra de tempo dos painéis prontos e das consultas. */
+export const getTimeModeFn = createServerFn({ method: "GET" }).handler(async () => {
+  requireUser("admin");
+  return { mode: readTimeMode() };
+});
+
+export const saveTimeModeFn = createServerFn({ method: "POST" })
+  .validator(z.object({ mode: z.enum(["powerdash", "uteis", "corridas"]) }))
+  .handler(async ({ data }) => {
+    const me = requireUser("admin");
+    writeSetting(TIME_MODE_SETTING, data.mode);
+    audit(me.id, me.label, "time_mode", data.mode);
+    return { ok: true as const };
   });

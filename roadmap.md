@@ -13,12 +13,13 @@
 - [x] Alertas automáticos (SLA estourado, chamado antigo, fila acima do limite) por Teams/Slack/e-mail
 - [x] Biblioteca de fontes JSON (PowerDash) com combinação de fontes e links de chamados
 - [x] Chamados pelo PowerDash e pela API do GLPI, com atualização pelo servidor
+- [x] 22 análises em cinco painéis prontos, com histórico (Pendente, transferências) e mapa de calor
 - [x] Central de consultas sobre a cópia local; filtros de prioridade, tipo e localização
 
 ## Próximos passos sugeridos
 
 - [ ] Validar com o GLPI real (banco e API) e o SMTP da empresa
 - [x] Remoção dos dados fictícios (painel e Docker)
-- [ ] Pela API: reaberturas, tempo em cada status e satisfação (depende das chaves)
+- [ ] Pela API: reaberturas, transferências, tempo em cada status e satisfação (depende das chaves)
 - [ ] Publicar atrás de HTTPS na rede interna
 - [ ] Login único com a conta Microsoft/Google da empresa (SSO)

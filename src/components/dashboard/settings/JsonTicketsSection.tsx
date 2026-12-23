@@ -11,11 +11,18 @@ import { Notice, Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { useWorkspaceDoc } from "@/hooks/use-workspace";
 import { getJsonDatasetFn, saveJsonDatasetFn, syncDatasetFn } from "@/lib/glpi/dataset.functions";
+import type { ClientField } from "@/lib/glpi/json-tickets";
 import type { JsonSourceEntry } from "@/lib/glpi/json-source";
 import { fmtNumber } from "@/lib/glpi/metrics";
-import { POWERDASH_TICKETS_SQL } from "@/lib/glpi/powerdash-query";
+import { POWERDASH_TICKETS_SIMPLE_SQL, POWERDASH_TICKETS_SQL } from "@/lib/glpi/powerdash-query";
 import { useDashboard } from "../shared";
 import { AutoMinutes, LastRun, type AutoMinutesValue } from "./AutoMinutes";
+
+const copy = (sql: string) =>
+  navigator.clipboard
+    .writeText(sql)
+    .then(() => toast.success("Query copiada."))
+    .catch(() => toast.error("O navegador não permitiu copiar."));
 
 /** Carrega a lista de chamados de uma fonte JSON (PowerDash) com uma linha por chamado. */
 export function JsonTicketsSection() {
@@ -30,6 +37,7 @@ export function JsonTicketsSection() {
   const [cfg, setCfg] = React.useState<{
     sourceId: string | null;
     autoMinutes: AutoMinutesValue;
+    clientField?: ClientField;
   } | null>(null);
   const [busy, setBusy] = React.useState(false);
   React.useEffect(() => {
@@ -82,15 +90,20 @@ export function JsonTicketsSection() {
               size="sm"
               variant="outline"
               className="ml-1"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(POWERDASH_TICKETS_SQL)
-                  .then(() => toast.success("Query copiada."))
-                  .catch(() => toast.error("O navegador não permitiu copiar."))
-              }
+              onClick={() => copy(POWERDASH_TICKETS_SQL)}
             >
               <Copy /> Copiar query
             </Button>
+            <span className="mt-1 block text-xs">
+              Se o PowerDash recusar, use a{" "}
+              <button
+                className="underline underline-offset-2 hover:text-foreground"
+                onClick={() => copy(POWERDASH_TICKETS_SIMPLE_SQL)}
+              >
+                versão simples
+              </button>
+              : ela não traz o tempo em Pendente, as respostas nem as transferências.
+            </span>
           </li>
           <li>Cadastre o link JSON dele em “Fontes JSON”, mais abaixo nesta página.</li>
           <li>Escolha a fonte e carregue os chamados.</li>
@@ -117,6 +130,20 @@ export function JsonTicketsSection() {
                 value={cfg.autoMinutes}
                 onChange={(autoMinutes) => change({ autoMinutes })}
               />
+              <Field
+                label="O cliente no GLPI é"
+                hint="Vale a partir da próxima carga dos chamados."
+              >
+                <Select
+                  value={cfg.clientField ?? "client"}
+                  onChange={(v) => change({ clientField: v as ClientField })}
+                  options={[
+                    { value: "client", label: "A entidade" },
+                    { value: "location", label: "A localização" },
+                    { value: "requester", label: "O requerente" },
+                  ]}
+                />
+              </Field>
             </div>
             <Button disabled={!known || busy} onClick={load}>
               {busy ? <Spinner /> : <Download />} Carregar chamados

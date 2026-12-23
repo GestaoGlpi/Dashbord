@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/label";
 import { Notice, Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { useWorkspaceDoc } from "@/hooks/use-workspace";
 import { numericColumns } from "@/lib/glpi/json-source";
-import type { SavedQuery } from "@/lib/glpi/local-sql";
+import type { QueryScope, SavedQuery } from "@/lib/glpi/local-sql";
+import { READY_QUERIES } from "@/lib/glpi/ready-panels";
 import { runLocalQueryFn, runQueryWidgetFn } from "@/lib/glpi/local-query.functions";
 import type { QueryWidget } from "@/lib/glpi/widgets";
 import { DataIssue } from "../DataIssue";
@@ -53,7 +53,8 @@ export function QueryWidgetView({
       note={
         <>
           <StaleNote error={q.error} />
-          {!q.data!.usesFilters && <NoFiltersNote />}
+          <ScopeNote scope={q.data!.scope} />
+          {q.data!.missing && <MissingDataNote />}
         </>
       }
       emptyMessage="Nenhum dado para os filtros escolhidos."
@@ -61,8 +62,24 @@ export function QueryWidgetView({
   );
 }
 
-/** A consulta lê todos os chamados, sem os filtros do topo. */
-export function NoFiltersNote() {
+/** A origem dos chamados não traz o histórico de que esta análise precisa. */
+function MissingDataNote() {
+  return (
+    <DataIssue
+      tone="warning"
+      className="mb-1.5"
+      label="Faltam dados na origem"
+      hint="Parte das colunas fica vazia até a origem trazer o histórico dos chamados."
+      details="Pelo PowerDash: em Configurações → Dados, copie a query de novo, troque a do gráfico no PowerDash e carregue os chamados. A API do GLPI ainda não traz esse histórico."
+    />
+  );
+}
+
+/** Quais filtros do topo a consulta ignora, se algum. */
+export function ScopeNote({ scope }: { scope: QueryScope }) {
+  if (scope === "all") return null;
+  if (scope === "no-period")
+    return <p className="mb-1.5 text-xs text-muted-foreground">Não depende do período escolhido</p>;
   return (
     <DataIssue
       tone="warning"
@@ -81,9 +98,12 @@ export function QueryWidgetEditor({
   value: QueryWidget;
   onChange: (w: QueryWidget) => void;
 }) {
-  const { params, goTo } = useDashboard();
+  const { params } = useDashboard();
   const doc = useWorkspaceDoc<{ items: SavedQuery[] }>("local_queries");
-  const items = doc.data?.data?.items ?? [];
+  const items: Pick<SavedQuery, "id" | "name" | "sql">[] = [
+    ...(doc.data?.data?.items ?? []),
+    ...READY_QUERIES,
+  ];
   const saved = items.find((q) => q.id === value.queryId);
   const run = useServerFn(runLocalQueryFn);
   const q = useQuery({
@@ -94,19 +114,6 @@ export function QueryWidgetEditor({
   });
   const result = q.data;
   if (doc.isLoading) return <Spinner />;
-  if (!items.length)
-    return (
-      <Notice title="Nenhuma consulta salva">
-        <div className="space-y-3">
-          <p>
-            Crie a primeira em Consultas, a partir de um modelo pronto. Depois ela aparece aqui.
-          </p>
-          <Button size="sm" onClick={() => goTo("queries")}>
-            Abrir Consultas
-          </Button>
-        </div>
-      </Notice>
-    );
   return (
     <div className="space-y-4">
       <Field label="Consulta">
@@ -124,6 +131,8 @@ export function QueryWidgetEditor({
               labelColumn: undefined,
               valueColumns: undefined,
               ticketColumns: undefined,
+              // as análises prontas já trazem o gráfico indicado
+              ...READY_QUERIES.find((x) => x.id === queryId)?.view,
             });
           }}
           options={[

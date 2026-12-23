@@ -70,6 +70,12 @@ export const COLUMN_ALIASES: Record<
       | "glpiStatus"
       | "awaitingFirstResponse"
       | "extra"
+      | "pendingHours"
+      | "pendingLateHours"
+      | "firstReplyAt"
+      | "replies"
+      | "hops"
+      | "linked"
     >
   | "solvedAt"
   | "status",

@@ -4,8 +4,9 @@ import { requireUser } from "../server/auth.server";
 import { readDoc } from "../server/db.server";
 import { ensureLocalDb, runLocalQuery } from "../server/local-db.server";
 import { findAccessibleWidget } from "../server/widgets.server";
-import { LOCAL_MAX_SQL, type SavedQuery } from "./local-sql";
+import { LOCAL_MAX_SQL, queryScope, type SavedQuery } from "./local-sql";
 import { paramsInput } from "./params-schema";
+import { readyQuery } from "./ready-panels";
 
 export const getLocalInfoFn = createServerFn({ method: "GET" }).handler(async () => {
   requireUser("admin");
@@ -29,10 +30,18 @@ export const runQueryWidgetFn = createServerFn({ method: "POST" })
     const me = requireUser("viewer");
     const w = findAccessibleWidget(me, data.panelId, data.widgetId);
     if (w.kind !== "query") throw new Error("Este gráfico não usa uma consulta salva.");
-    const saved = readDoc<{ items: SavedQuery[] }>("local_queries")?.data?.items?.find(
-      (q) => q.id === w.queryId,
-    );
+    const ready = readyQuery(w.queryId);
+    const saved =
+      ready ??
+      readDoc<{ items: SavedQuery[] }>("local_queries")?.data?.items?.find(
+        (q) => q.id === w.queryId,
+      );
     if (!saved) throw new Error("A consulta deste gráfico foi excluída.");
     const r = await runLocalQuery(saved.sql, data.params ?? {});
-    return { ...r, usesFilters: /\bchamados_(filtrados|anterior)\b|\{\w+\}/i.test(saved.sql) };
+    return {
+      ...r,
+      scope: queryScope(saved.sql),
+      /** A origem não traz um dado de que a análise precisa. */
+      missing: ready?.needs && !ensureLocalDb().has[ready.needs] ? ready.needs : null,
+    };
   });

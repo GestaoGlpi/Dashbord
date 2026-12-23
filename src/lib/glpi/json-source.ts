@@ -124,6 +124,8 @@ export function detectTicketColumns(table: {
     );
     if (hasList) return true;
     // números isolados: só pelo nome (evita confundir contagens com chamados)
+    // "chamados: 49" é uma quantidade; "chamado: 49" é um número de chamado
+    if (/^(chamados|tickets)$/i.test(c.trim())) return false;
     if (MEASURE_NAME.test(c) && !/^tickets?_|ids?$/i.test(c)) return false;
     return TICKET_NAME.test(c);
   });
@@ -549,6 +551,16 @@ const COLUMN_WORDS: Record<string, string> = {
   tecnico: "técnico",
   equipa: "equipe",
   media: "média",
+  medio: "médio",
+  nao: "não",
+  posicao: "posição",
+  ate: "até",
+  transferencia: "transferência",
+  transferencias: "transferências",
+  sla: "SLA",
+  numeros: "números",
+  numero: "número",
+  titulo: "título",
   mao: "mão",
   mes: "mês",
   periodo: "período",

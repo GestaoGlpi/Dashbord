@@ -1,4 +1,4 @@
-import { ticketsFromTable } from "../glpi/json-tickets";
+import { ticketsFromTable, type ClientField } from "../glpi/json-tickets";
 import type { JsonSourceEntry } from "../glpi/json-source";
 import type { Dataset } from "../glpi/types";
 import { audit, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
@@ -16,6 +16,8 @@ import { fetchJsonTable } from "./json-fetch.server";
 export interface JsonDatasetConfig {
   sourceId: string | null;
   autoMinutes: 0 | 15 | 30 | 60;
+  /** Campo do GLPI tratado como cliente. */
+  clientField?: ClientField;
 }
 export const JSON_DATASET_SETTING = "json_dataset";
 const JSON_DATASET_STATE = "json_dataset_state";
@@ -34,7 +36,7 @@ const TICKETS_MAX_BYTES = 40 * 1024 * 1024;
 async function syncFromJson(actor: Actor) {
   const startedAt = new Date().toISOString();
   try {
-    const { sourceId } = readJsonDatasetConfig();
+    const { sourceId, clientField } = readJsonDatasetConfig();
     const source = readDoc<{ items: JsonSourceEntry[] }>("json_sources")?.data?.items?.find(
       (s) => s.id === sourceId,
     );
@@ -43,7 +45,7 @@ async function syncFromJson(actor: Actor) {
       maxBytes: TICKETS_MAX_BYTES,
       timeoutMs: 120_000,
     });
-    const { tickets, skipped, extras } = ticketsFromTable(table);
+    const { tickets, skipped, extras } = ticketsFromTable(table, { clientField });
     // uma resposta vazia não apaga os chamados que já estão no painel
     if (!tickets.length) throw new Error("A fonte não trouxe nenhum chamado.");
     writeDoc(

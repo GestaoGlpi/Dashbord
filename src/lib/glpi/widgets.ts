@@ -30,7 +30,7 @@ export type GroupBy =
   | "location";
 
 export type MetricChartType = "bar" | "barh" | "line" | "area" | "donut" | "table" | "kpi";
-export type SqlChartType = "table" | "bar" | "line" | "pie" | "kpi";
+export type SqlChartType = "table" | "bar" | "line" | "pie" | "kpi" | "heatmap";
 
 export type WidgetWidth = "sm" | "md" | "lg" | "full";
 
@@ -217,6 +217,7 @@ export const SQL_CHART_LABELS: Record<SqlChartType, string> = {
   line: "Linhas",
   pie: "Pizza/rosca",
   kpi: "Indicadores (quadrados)",
+  heatmap: "Mapa de calor",
 };
 
 export const WIDTH_LABELS: Record<WidgetWidth, string> = {

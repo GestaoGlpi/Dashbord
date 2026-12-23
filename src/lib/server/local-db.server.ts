@@ -12,9 +12,10 @@ import {
 import { extraColumns, LOCAL_COLUMNS, localTime, type LocalCell } from "../glpi/local-table";
 import { previousRange } from "../glpi/json-source";
 import { bindParams, type DashboardParams } from "../glpi/sql-params";
+import type { TimeMode } from "../glpi/ticket-history";
 import type { Dataset } from "../glpi/types";
 import { serverConfig } from "./config.server";
-import { getDb, readDoc } from "./db.server";
+import { getDb, readDoc, readSetting } from "./db.server";
 
 /**
  * Cópia local dos chamados para a Central de consultas (DATA_DIR/consulta.db).
@@ -31,7 +32,15 @@ export interface LocalInfo {
   extras: string[];
   /** Última atualização dos chamados. */
   syncedAt: string | null;
+  /** Abertura mais antiga (horário de Brasília). */
+  first: string | null;
+  /** O que a origem informa além dos dados principais. */
+  has: { history: boolean; replies: boolean; reopenings: boolean };
 }
+
+/** Regras de cálculo escolhidas em Configurações → Dados. */
+export const TIME_MODE_SETTING = "time_mode";
+export const readTimeMode = (): TimeMode => readSetting<TimeMode>(TIME_MODE_SETTING) ?? "powerdash";
 
 let built: { stamp: string; info: LocalInfo } | null = null;
 
@@ -43,7 +52,7 @@ function currentStamp(): string {
   const c = db.prepare("SELECT COALESCE(MAX(id), 0) AS m FROM ticket_charges").get() as {
     m: number;
   };
-  return `${doc?.u ?? "-"}|${c.m}`;
+  return `${doc?.u ?? "-"}|${c.m}|${readTimeMode()}`;
 }
 
 /** Garante a cópia em dia, refazendo-a só quando algo mudou. */
@@ -64,19 +73,24 @@ export function ensureLocalDb(): LocalInfo {
       ...extras.map(q),
     ];
     db.exec(`CREATE TABLE chamados (${cols.join(", ")});
-      CREATE TABLE cobrancas (chamado INTEGER, data TEXT, por TEXT, canal TEXT, tecnico TEXT, equipe TEXT);`);
+      CREATE TABLE cobrancas (chamado INTEGER, data TEXT, por TEXT, canal TEXT, tecnico TEXT, equipe TEXT);
+      CREATE TABLE transferencias (chamado INTEGER, tipo TEXT, de TEXT, para TEXT, data TEXT, horas REAL);`);
     const insert = db.prepare(`INSERT INTO chamados VALUES (${cols.map(() => "?").join(", ")})`);
     const ref = dataset?.referenceDate ?? new Date().toISOString();
     const cell = (v: unknown): LocalCell =>
       v == null || typeof v === "number" || typeof v === "string"
         ? ((v ?? null) as LocalCell)
         : String(v);
+    const mode = readTimeMode();
+    const hop = db.prepare("INSERT INTO transferencias VALUES (?, ?, ?, ?, ?, ?)");
     db.exec("BEGIN");
-    for (const t of tickets)
+    for (const t of tickets) {
       insert.run(
-        ...LOCAL_COLUMNS.map((c) => c.get(t, ref)),
+        ...LOCAL_COLUMNS.map((c) => c.get(t, ref, mode)),
         ...extras.map((k) => cell(t.extra?.[k])),
       );
+      for (const h of t.hops ?? []) hop.run(t.id, h.kind, h.from, h.to, localTime(h.at), h.hours);
+    }
     const charge = db.prepare("INSERT INTO cobrancas VALUES (?, ?, ?, ?, ?, ?)");
     for (const c of getDb()
       .prepare(
@@ -93,7 +107,9 @@ export function ensureLocalDb(): LocalInfo {
       );
     db.exec(`COMMIT;
       CREATE INDEX chamados_abertura ON chamados(abertura);
-      CREATE INDEX chamados_tecnico ON chamados(tecnico);`);
+      CREATE INDEX chamados_tecnico ON chamados(tecnico);
+      CREATE INDEX chamados_id ON chamados(id);
+      CREATE INDEX transferencias_chamado ON transferencias(chamado);`);
     db.close();
     renameSync(tmp, file());
   } catch (e) {
@@ -105,7 +121,19 @@ export function ensureLocalDb(): LocalInfo {
     rmSync(tmp, { force: true });
     throw e;
   }
-  const info = { tickets: tickets.length, extras, syncedAt: dataset?.syncedAt ?? null };
+  const info: LocalInfo = {
+    tickets: tickets.length,
+    extras,
+    syncedAt: dataset?.syncedAt ?? null,
+    first: localTime(
+      tickets.reduce<string | null>((m, t) => (!m || t.openedAt < m ? t.openedAt : m), null),
+    ),
+    has: {
+      history: tickets.some((t) => t.pendingHours != null),
+      replies: tickets.some((t) => t.replies != null),
+      reopenings: tickets.some((t) => t.reopened != null),
+    },
+  };
   built = { stamp, info };
   results.clear();
   return info;
@@ -141,6 +169,8 @@ try {
   const view = (name, a, b) => db.exec("CREATE TEMP VIEW " + name + " AS SELECT c.* FROM main.chamados c, temp._filtro f WHERE c.abertura BETWEEN f." + a + " AND f." + b + cond);
   view("chamados_filtrados", "ini", "fim");
   view("chamados_anterior", "ini_ant", "fim_ant");
+  db.exec("CREATE TEMP VIEW chamados_sem_periodo AS SELECT c.* FROM main.chamados c, temp._filtro f WHERE 1 = 1" + cond);
+  const compara = w.range[2] != null;
 
   const p2 = (n) => String(n).padStart(2, "0");
   const parts = (v) => { const m = String(v ?? "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? m.slice(1).map((x) => Number(x || 0)) : null; };
@@ -151,8 +181,11 @@ try {
   const MONTHS = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
   const fns = {
     duracao: (s) => dur(s),
-    comparar: (a, b) => (a ?? 0) + "x" + (b ?? 0),
-    comparar_tempo: (a, b) => dur(a ?? 0) + " x " + dur(b ?? 0),
+    // sem período anterior (ex.: "Todo o período"), só o valor atual
+    comparar: (a, b) => (a == null && b == null ? null : compara ? (a ?? 0) + "x" + (b ?? 0) : (b ?? 0)),
+    comparar_tempo: (a, b) => (b == null ? null : compara && a != null ? dur(a) + " x " + dur(b) : dur(b)),
+    comparar_pct: (a, b) => { const f = (n) => Math.round(n * 10) / 10 + "%"; return b == null ? null : compara && a != null ? f(a) + " x " + f(b) : f(b); },
+    tendencia: (a, b) => { if (!compara || a == null || b == null || !a) return null; const p = ((b - a) / a) * 100; return Math.abs(p) < 1 ? "Estável" : p < 0 ? "Melhorou" : "Piorou"; },
     now, curdate: () => now().slice(0, 10),
     year: pick(0), month: pick(1), day: pick(2), hour: pick(3), minute: pick(4),
     weekday: (v) => { const t = utc(v); return t == null ? null : (new Date(t).getUTCDay() + 6) % 7; },
@@ -262,12 +295,13 @@ export async function runLocalQuery(
 ): Promise<LocalResult> {
   const check = checkLocalSql(input);
   if (!check.ok) throw new Error(check.error);
-  ensureLocalDb();
+  const { first } = ensureLocalDb();
   const bound = bindParams(check.sql, params);
   const ini = params.inicio ?? "1900-01-01 00:00:00";
   const fim = params.fim ?? "2999-12-31 23:59:59";
   const all = ini.startsWith("1900") && fim.startsWith("2999");
-  const prev = all ? null : previousRange(ini, fim);
+  // sem chamados antes do período ("Todo o período" ou o início dos dados) não há com o que comparar
+  const prev = all || !first || first >= ini ? null : previousRange(ini, fim);
   const data = {
     file: file(),
     sql: bound.sql,

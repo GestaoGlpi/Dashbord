@@ -18,15 +18,16 @@ import { Notice, Spinner } from "@/components/ui/misc";
 import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import { downloadCsv } from "@/lib/glpi/csv";
 import { numericColumns } from "@/lib/glpi/json-source";
-import { checkLocalSql, QUERY_TEMPLATES, type SavedQuery } from "@/lib/glpi/local-sql";
+import { checkLocalSql, QUERY_TEMPLATES, queryScope, type SavedQuery } from "@/lib/glpi/local-sql";
 import { getLocalInfoFn, runLocalQueryFn } from "@/lib/glpi/local-query.functions";
 import { LOCAL_COLUMNS } from "@/lib/glpi/local-table";
 import { fmtNumber } from "@/lib/glpi/metrics";
+import { READY_PANELS, readyQuery, READY_QUERIES } from "@/lib/glpi/ready-panels";
 import { newId, newQueryWidget, type Panel, type SqlChartType } from "@/lib/glpi/widgets";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "../shared";
 import { ChartColumnFields, inferColumns, TabularResultView } from "../SqlWidget";
-import { NoFiltersNote } from "./QueryWidget";
+import { ScopeNote } from "./QueryWidget";
 
 const DRAFT_KEY = "pontestur.consulta";
 
@@ -49,12 +50,19 @@ const fromTemplate = (i: number): Draft => ({
 const TABLES = [
   { name: "chamados_filtrados", text: "chamados do período e dos filtros do topo" },
   { name: "chamados_anterior", text: "mesmos filtros, no período anterior" },
+  { name: "chamados_sem_periodo", text: "filtros do topo, menos o período" },
   { name: "chamados", text: "todos os chamados, sem filtro" },
+  {
+    name: "transferencias",
+    text: "trocas de equipe e técnico: chamado, tipo, de, para, data, horas",
+  },
   { name: "cobrancas", text: "cobranças registradas no painel" },
 ];
 const HELPERS = [
   { name: "comparar(antes, agora)", text: "mostra 42x15 com a variação" },
   { name: "comparar_tempo(antes, agora)", text: "o mesmo para tempos, em segundos" },
+  { name: "comparar_pct(antes, agora)", text: "o mesmo para percentuais" },
+  { name: "tendencia(antes, agora)", text: "Melhorou, Piorou ou Estável, para tempos" },
   { name: "duracao(segundos)", text: "0d 2h 40m" },
 ];
 
@@ -71,7 +79,10 @@ export function QueriesTab() {
   const savePriv = useSaveDoc<{ panels: Panel[] }>("panels_private");
   const panels = [...(pub.data?.data?.panels ?? []), ...(priv.data?.data?.panels ?? [])];
   const getInfo = useServerFn(getLocalInfoFn);
-  const info = useQuery({ queryKey: ["query", "info"], queryFn: () => getInfo() });
+  const info = useQuery({
+    queryKey: ["query", "info"],
+    queryFn: () => getInfo(),
+  });
   const run = useServerFn(runLocalQueryFn);
 
   const [draft, setDraft] = React.useState<Draft>(() => {
@@ -134,7 +145,9 @@ export function QueriesTab() {
   };
 
   const addToPanel = async (panel: Panel) => {
-    const q = dirty ? await persist() : saved!;
+    // uma análise pronta sem alterações continua ligada ao original
+    const ready = READY_QUERIES.find((x) => x.sql === draft.sql && x.name === draft.name.trim());
+    const q = ready ?? (dirty ? await persist() : saved!);
     if (!q) return;
     const widget = newQueryWidget({
       title: q.name,
@@ -142,7 +155,8 @@ export function QueriesTab() {
       chart: draft.chart,
       labelColumn: draft.labelColumn,
       valueColumns: draft.valueColumns,
-      width: draft.chart === "table" ? "full" : "md",
+      width: draft.chart === "table" || draft.chart === "heatmap" ? "full" : "md",
+      ...(ready && { ...ready.view, chart: draft.chart }),
     });
     const isPublic = !!pub.data?.data?.panels.some((p) => p.id === panel.id);
     const list = (isPublic ? pub : priv).data!.data!.panels.map((p) =>
@@ -197,7 +211,10 @@ export function QueriesTab() {
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
-      <nav aria-label="Consultas" className="space-y-4 lg:sticky lg:top-32">
+      <nav
+        aria-label="Consultas"
+        className="space-y-4 lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto"
+      >
         <Button
           size="sm"
           variant="outline"
@@ -235,6 +252,30 @@ export function QueriesTab() {
             ))}
           </ListGroup>
         )}
+        {READY_PANELS.map((p) => (
+          <ListGroup key={p.key} title={p.name}>
+            {p.items
+              .flatMap((id) => readyQuery(id) ?? [])
+              .map((q) => (
+                <ListItem
+                  key={q.id}
+                  title={q.description}
+                  active={!draft.id && draft.name === q.name}
+                  onClick={() =>
+                    open({
+                      id: null,
+                      name: q.name,
+                      sql: q.sql,
+                      chart: q.view.chart ?? "table",
+                      labelColumn: q.view.labelColumn,
+                    })
+                  }
+                >
+                  {q.name}
+                </ListItem>
+              ))}
+          </ListGroup>
+        ))}
         <ListGroup title="Modelos">
           {QUERY_TEMPLATES.map((t, i) => (
             <ListItem
@@ -370,7 +411,7 @@ export function QueriesTab() {
                 height={420}
                 labelColumn={draft.labelColumn}
                 valueColumns={draft.valueColumns}
-                note={!followsFilters(active) && <NoFiltersNote />}
+                note={<ScopeNote scope={queryScope(active)} />}
                 emptyMessage="Nenhum dado para os filtros escolhidos."
               />
             </Card>
@@ -397,8 +438,6 @@ export function QueriesTab() {
     </div>
   );
 }
-
-const followsFilters = (sql: string) => /\bchamados_(filtrados|anterior)\b|\{\w+\}/i.test(sql);
 
 function ListGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (

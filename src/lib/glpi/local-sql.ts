@@ -57,7 +57,7 @@ export function explainLocalError(message: string, sql: string): string {
     tips.push(
       /^glpi_/i.test(table)
         ? "Aqui a tabela é “chamados” (ou “chamados_filtrados”), não as tabelas do GLPI."
-        : "Tabelas disponíveis: chamados, chamados_filtrados, chamados_anterior e cobrancas.",
+        : "Tabelas disponíveis: chamados, chamados_filtrados, chamados_anterior, chamados_sem_periodo, transferencias e cobrancas.",
     );
   if (/\binterval\b/i.test(text))
     tips.push(
@@ -151,3 +151,10 @@ SELECT a.equipe, a.tecnico,
  LIMIT 20`,
   },
 ];
+
+/** Quais filtros do topo a consulta acompanha. */
+export type QueryScope = "all" | "no-period" | "none";
+export function queryScope(sql: string): QueryScope {
+  if (/\bchamados_(filtrados|anterior)\b|\{\w+\}/i.test(sql)) return "all";
+  return /\bchamados_sem_periodo\b/i.test(sql) ? "no-period" : "none";
+}
