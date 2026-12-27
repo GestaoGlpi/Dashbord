@@ -127,6 +127,19 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
   as suas e administradores podem compartilhar com todos. Não entram no backup.
 - **Configurações**: Dados, Painel, Avisos e Sistema.
 
+## Clientes prioritários (Top 5)
+
+Em **Configurações → Avisos**. Chamado aberto por um deles já entra como **Urgente**, no topo da Visão
+geral e das Cobranças, com prazo próprio (4 horas corridas, ajustável).
+
+- **Quem são**: os 5 com mais chamados nos últimos 90 dias (padrão) ou escolhidos à mão. No automático,
+  com 5 clientes ou menos nada é marcado, porque todos os chamados virariam urgentes.
+- **Aviso**: na tela, quando a atualização traz o chamado, e por Teams, Slack ou e-mail com o alerta
+  "Cliente prioritário abriu chamado". O atraso é o da
+  atualização automática (de 5 a 60 minutos, em Dados) mais até 5 minutos.
+- Não muda o SLA, os indicadores nem a prioridade no GLPI. Pendente aparece em amarelo.
+- Regra em `src/lib/glpi/priority-clients.ts`; configuração no documento `priority_clients`.
+
 ## Cobrança de chamados e atualização automática
 
 - **Cobranças** (menu): chamados em aberto sem atualização, sem primeira resposta ou com SLA em

@@ -43,7 +43,7 @@ export function ChargeLevelBadge({
       title={assessment.reasons.map((r) => r.text).join("\n")}
     >
       {critical ? <Siren className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
-      {LEVEL_LABEL[assessment.level]}
+      {assessment.urgent ? "Urgente" : LEVEL_LABEL[assessment.level]}
     </Badge>
   );
 }

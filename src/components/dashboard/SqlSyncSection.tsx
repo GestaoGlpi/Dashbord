@@ -30,7 +30,7 @@ export function SqlSyncSection() {
     months: number;
     useGlpiSla: boolean;
     tzOffset: string;
-    autoMinutes: 0 | 15 | 30 | 60;
+    autoMinutes: 0 | 5 | 15 | 30 | 60;
   } | null>(null);
   const [busy, setBusy] = React.useState<null | "save" | "full" | "incremental">(null);
   React.useEffect(() => {
@@ -108,9 +108,12 @@ export function SqlSyncSection() {
               >
                 <Select
                   value={String(cfg.autoMinutes)}
-                  onChange={(v) => setCfg({ ...cfg, autoMinutes: Number(v) as 0 | 15 | 30 | 60 })}
+                  onChange={(v) =>
+                    setCfg({ ...cfg, autoMinutes: Number(v) as 0 | 5 | 15 | 30 | 60 })
+                  }
                   options={[
                     { value: "0", label: "Desligada" },
+                    { value: "5", label: "A cada 5 minutos" },
                     { value: "15", label: "A cada 15 minutos" },
                     { value: "30", label: "A cada 30 minutos" },
                     { value: "60", label: "A cada 60 minutos" },

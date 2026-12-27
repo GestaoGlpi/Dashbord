@@ -14,6 +14,7 @@
 - [x] Biblioteca de fontes JSON (PowerDash) com combinação de fontes e links de chamados
 - [x] Chamados pelo PowerDash e pela API do GLPI, com atualização pelo servidor
 - [x] 22 análises em cinco painéis prontos, com histórico (Pendente, transferências) e mapa de calor
+- [x] Clientes prioritários (Top 5): chamado urgente, prazo próprio e aviso automático
 - [x] Central de consultas sobre a cópia local; filtros de prioridade, tipo e localização
 
 ## Próximos passos sugeridos

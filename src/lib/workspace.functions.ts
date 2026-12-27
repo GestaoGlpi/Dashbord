@@ -16,6 +16,7 @@ export const DOCUMENT_KEYS = [
   "kpi_sources",
   "charge_config",
   "local_queries",
+  "priority_clients",
 ] as const;
 export type DocumentKey = (typeof DOCUMENT_KEYS)[number];
 

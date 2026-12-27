@@ -2,6 +2,7 @@ import * as React from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Sparkline } from "@/components/ui/sparkline";
+import type { PriorityRule } from "@/lib/glpi/priority-clients";
 import type { CurrentUser } from "@/lib/access";
 import type { GroupBy } from "@/lib/glpi/widgets";
 import type { FilterValues } from "@/lib/glpi/json-source";
@@ -59,6 +60,8 @@ export interface DashboardContextValue {
   referenceDate: string;
   glpiBaseUrl: string;
   tvMode: boolean;
+  /** Clientes prioritários em vigor (null = nenhum). */
+  priority: PriorityRule | null;
   options: {
     teams: string[];
     categories: string[];

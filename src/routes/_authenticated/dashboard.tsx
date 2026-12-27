@@ -53,6 +53,8 @@ import { TicketDetailsProvider } from "@/components/dashboard/TicketDetails";
 import { AutoRefreshControl } from "@/components/dashboard/AutoRefreshControl";
 import { ChargeProvider } from "@/components/dashboard/charges/ChargeDialog";
 import { ChargesTab } from "@/components/dashboard/charges/ChargesTab";
+import { PriorityWatcher } from "@/components/dashboard/priority/PriorityWatcher";
+import { usePriorityRule } from "@/hooks/use-priority-clients";
 import { useChargeCandidates } from "@/components/dashboard/charges/use-charge-candidates";
 import { AppSidebar } from "@/components/dashboard/layout/AppSidebar";
 import { FilterBar } from "@/components/dashboard/layout/FilterBar";
@@ -351,7 +353,8 @@ function Dashboard({ userId }: { userId: string }) {
   // seletor: meses dos chamados + calendário (fontes JSON/SQL funcionam sem chamados carregados)
   const periodMonths = React.useMemo(() => pickerMonths(months), [months]);
   // chamados críticos para cobrar (selo no menu)
-  const criticalCharges = useChargeCandidates(allTickets).filter(
+  const priority = usePriorityRule(allTickets);
+  const criticalCharges = useChargeCandidates(allTickets, priority).filter(
     (c) => c.assessment.level === "critical",
   ).length;
 
@@ -658,6 +661,7 @@ function Dashboard({ userId }: { userId: string }) {
     tickets,
     scopedTickets,
     allTickets,
+    priority,
     filters,
     periodLabel,
     referenceDate: dataset.referenceDate,
@@ -732,6 +736,7 @@ function Dashboard({ userId }: { userId: string }) {
     <DashboardProvider value={ctx}>
       <ChargeProvider>
         <TicketDetailsProvider>
+          <PriorityWatcher />
           <ChartActionsProvider>
             <div className={cn("flex min-h-screen", tvMode && "tv-mode")}>
               {!tvMode && (

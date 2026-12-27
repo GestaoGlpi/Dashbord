@@ -72,7 +72,7 @@ function TicketDetailsDrawer({
   state: DetailsState | null;
   onClose: () => void;
 }) {
-  const { referenceDate, glpiBaseUrl } = useDashboard();
+  const { referenceDate, glpiBaseUrl, priority } = useDashboard();
   const chargeCfg = useChargeConfig();
   const { byTicket } = useChargeRecords();
   const charge = useCharge();
@@ -158,7 +158,7 @@ function TicketDetailsDrawer({
                         (new Date(referenceDate).getTime() - new Date(t.openedAt).getTime()) /
                           3_600_000,
                       );
-                  const assessment = assessTicket(t, chargeCfg, now);
+                  const assessment = assessTicket(t, chargeCfg, now, priority);
                   return (
                     <TR key={t.id} className={cn(!solved && levelBorder(assessment.level))}>
                       <TD className="num align-top">

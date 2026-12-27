@@ -15,7 +15,7 @@ import { fetchJsonTable } from "./json-fetch.server";
 /** Lista de chamados a partir de uma fonte da biblioteca (ex.: PowerDash). */
 export interface JsonDatasetConfig {
   sourceId: string | null;
-  autoMinutes: 0 | 15 | 30 | 60;
+  autoMinutes: 0 | 5 | 15 | 30 | 60;
   /** Campo do GLPI tratado como cliente. */
   clientField?: ClientField;
 }

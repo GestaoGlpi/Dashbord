@@ -10,7 +10,7 @@ export interface GlpiApiSettings {
   /** Meses de histórico na carga completa (0 = tudo). */
   months: number;
   useGlpiSla: boolean;
-  autoMinutes: 0 | 15 | 30 | 60;
+  autoMinutes: 0 | 5 | 15 | 30 | 60;
 }
 export interface SyncState {
   lastRunAt: string | null;

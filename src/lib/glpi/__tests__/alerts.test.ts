@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateAlert, newAlertRule } from "../alerts";
+import { evaluateAlert, newAlertRule, newPriorityAlertRule } from "../alerts";
 import type { Ticket } from "../types";
 
 const now = new Date("2026-12-18T12:00:00Z");
@@ -24,6 +24,19 @@ const list = [
 ];
 
 describe("alertas", () => {
+  it("cliente prioritário avisa uma vez, com o cliente e o prazo", () => {
+    const rule = newPriorityAlertRule();
+    const vip = { clients: ["Hotel Lua"], resolveHours: 4 };
+    const tickets = [...list, mk(9, 0.1, { client: "HOTEL  LUA" })];
+    const r = evaluateAlert(rule, tickets, now, new Map(), "https://glpi.x", vip);
+    expect(r?.keys).toEqual(["9"]);
+    expect(r?.title).toContain("URGENTE");
+    expect(r?.text).toContain("HOTEL  LUA");
+    expect(r?.text).toContain("4 h");
+    expect(evaluateAlert(rule, tickets, now, new Map([["9", ""]]), "", vip)).toBeNull();
+    expect(evaluateAlert(rule, tickets, now, new Map(), "", null)).toBeNull();
+  });
+
   it("SLA estourado avisa só chamados novos", () => {
     const rule = newAlertRule();
     const r = evaluateAlert(rule, list, now, new Map(), "https://glpi.x");

@@ -14,15 +14,15 @@ import { ChargeRow } from "./ChargeRow";
 import { TechnicianLink } from "../technician/TechnicianLink";
 import { useChargeCandidates } from "./use-charge-candidates";
 
-type LevelFilter = "all" | "critical" | "attention";
+type LevelFilter = "all" | "urgent" | "critical" | "attention";
 type GroupMode = "technician" | "team";
 
 export function ChargesTab() {
-  const { allTickets, scopedTickets, dataset } = useDashboard();
+  const { allTickets, scopedTickets, dataset, priority } = useDashboard();
   const cfg = useChargeConfig();
   const { byTicket } = useChargeRecords();
   const charge = useCharge();
-  const candidates = useChargeCandidates(scopedTickets);
+  const candidates = useChargeCandidates(scopedTickets, priority);
   const [level, setLevel] = React.useState<LevelFilter>("all");
   const [groupMode, setGroupMode] = React.useState<GroupMode>("technician");
   const [q, setQ] = React.useState("");
@@ -31,7 +31,8 @@ export function ChargesTab() {
   const isRecent = (c: ChargeCandidate) => !!chargeStatus(byTicket.get(c.ticket.id), cfg)?.recent;
 
   const filtered = candidates.filter((c) => {
-    if (level !== "all" && c.assessment.level !== level) return false;
+    if (level === "urgent" ? !c.assessment.urgent : level !== "all" && c.assessment.level !== level)
+      return false;
     if (hideRecent && isRecent(c)) return false;
     if (q.trim()) {
       const s = q.trim().toLowerCase();
@@ -53,11 +54,16 @@ export function ChargesTab() {
     }
     return Array.from(m.entries()).sort(
       (a, b) =>
+        // quem tem chamado de cliente prioritário vem antes
+        Number(b[1].some((c) => c.assessment.urgent)) -
+          Number(a[1].some((c) => c.assessment.urgent)) ||
         b[1].filter((c) => c.assessment.level === "critical").length -
-          a[1].filter((c) => c.assessment.level === "critical").length || b[1].length - a[1].length,
+          a[1].filter((c) => c.assessment.level === "critical").length ||
+        b[1].length - a[1].length,
     );
   }, [filtered, groupMode]);
 
+  const urgent = candidates.filter((c) => c.assessment.urgent).length;
   const critical = candidates.filter((c) => c.assessment.level === "critical").length;
   const attention = candidates.length - critical;
   const recentCount = candidates.filter(isRecent).length;
@@ -78,7 +84,7 @@ export function ChargesTab() {
           icon={<Siren />}
           label="Críticos"
           value={critical}
-          hint="SLA estourado ou parado/sem resposta além do limite crítico"
+          hint="Cliente prioritário, SLA estourado ou parado/sem resposta além do limite crítico"
           active={level === "critical"}
           onClick={() => setLevel(level === "critical" ? "all" : "critical")}
         />
@@ -108,6 +114,7 @@ export function ChargesTab() {
           onChange={setLevel}
           options={[
             { value: "all", label: `Todos (${candidates.length})` },
+            ...(priority ? [{ value: "urgent" as const, label: `Urgentes (${urgent})` }] : []),
             { value: "critical", label: `Críticos (${critical})` },
             { value: "attention", label: `Atenção (${attention})` },
           ]}

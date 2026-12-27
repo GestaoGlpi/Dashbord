@@ -60,6 +60,9 @@ export function ChargeRow({
           </span>
         </div>
         <div className="truncate text-xs text-muted-foreground">
+          {c.assessment.urgent && (
+            <span className="font-medium text-foreground">{t.client} · </span>
+          )}
           {showTechnician && `${t.technician} · `}
           {t.category} · {ticketStatusLabel(t)}
         </div>

@@ -20,7 +20,7 @@ import {
   type JsonDatasetConfig,
 } from "../server/dataset-sync.server";
 
-const auto = z.union([z.literal(0), z.literal(15), z.literal(30), z.literal(60)]);
+const auto = z.union([z.literal(0), z.literal(5), z.literal(15), z.literal(30), z.literal(60)]);
 const apiInput = z.object({
   url: z
     .string()

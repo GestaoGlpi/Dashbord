@@ -32,7 +32,7 @@ const STATUS: Record<
 };
 
 /** Alertas automáticos (Teams/Slack/e-mail), avaliados pelo servidor a cada 5 minutos. */
-export function AlertsSection() {
+export function AlertsSection({ draft }: { draft?: AlertRule | null }) {
   const { options } = useDashboard();
   const doc = useWorkspaceDoc<{ items: AlertRule[] }>("alert_rules");
   const save = useSaveDoc<{ items: AlertRule[] }>("alert_rules");
@@ -50,6 +50,14 @@ export function AlertsSection() {
     setEditing(r);
     setEmailsText(r.emails.join(", "));
   };
+
+  // rascunho vindo de outra seção (ex.: Clientes prioritários)
+  React.useEffect(() => {
+    if (!draft) return;
+    setEditing(draft);
+    setEmailsText(draft.emails.join(", "));
+    document.getElementById("sec-alertas")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [draft]);
 
   const submit = async () => {
     if (!editing) return;
@@ -143,7 +151,7 @@ export function AlertsSection() {
                   }))}
                 />
               </Field>
-              {editing.kind !== "sla_breach" && (
+              {(editing.kind === "aging" || editing.kind === "open_queue") && (
                 <Field
                   label={
                     editing.kind === "aging" ? "Horas em aberto" : "Limite de chamados em aberto"

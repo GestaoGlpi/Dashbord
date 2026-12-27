@@ -11,7 +11,9 @@ import { importTicketsFromCsv } from "@/lib/glpi/csv";
 import { fmtDateTime, fmtNumber } from "@/lib/glpi/metrics";
 import type { Dataset } from "@/lib/glpi/types";
 import { recordActivity } from "@/lib/workspace";
+import { newPriorityAlertRule, type AlertRule } from "@/lib/glpi/alerts";
 import { AlertsSection } from "./AlertsSection";
+import { PriorityClientsSection } from "./priority/PriorityClientsSection";
 import { BackupSection } from "./BackupSection";
 import { ChargeSettingsSection } from "./charges/ChargeSettingsSection";
 import { DbConnectionSection } from "./DbConnectionSection";
@@ -51,7 +53,8 @@ const PARTS: { id: SettingsSection; label: string; description: string; icon: Re
     {
       id: "avisos",
       label: "Avisos",
-      description: "Cobrança de chamados, alertas automáticos e relatórios agendados.",
+      description:
+        "Clientes prioritários, cobrança de chamados, alertas automáticos e relatórios agendados.",
       icon: <BellRing />,
     },
     {
@@ -64,6 +67,7 @@ const PARTS: { id: SettingsSection; label: string; description: string; icon: Re
 
 export function SettingsTab() {
   const { settingsSection: part, goTo } = useDashboard();
+  const [alertDraft, setAlertDraft] = React.useState<AlertRule | null>(null);
   const current = PARTS.find((p) => p.id === part) ?? PARTS[0];
   return (
     <div className="space-y-5">
@@ -112,8 +116,9 @@ export function SettingsTab() {
       )}
       {current.id === "avisos" && (
         <>
+          <PriorityClientsSection onCreateAlert={() => setAlertDraft(newPriorityAlertRule())} />
           <ChargeSettingsSection />
-          <AlertsSection />
+          <AlertsSection draft={alertDraft} />
           <ScheduleSection />
         </>
       )}

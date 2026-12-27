@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { evaluateAlert, type AlertRule } from "../glpi/alerts";
+import { priorityRule, type PriorityClientsConfig } from "../glpi/priority-clients";
 import { buildScheduledSummary, isDue, type ReportSchedule } from "../glpi/schedule";
 import type { Dataset } from "../glpi/types";
 import { isMailConfigured, serverConfig } from "./config.server";
@@ -115,6 +116,11 @@ export async function processAlerts(now = new Date(), onlyRuleId?: string, force
   );
   const tickets = readDoc<Dataset>("dataset")?.data?.tickets ?? [];
   const base = glpiBaseUrl();
+  const priority = priorityRule(
+    readDoc<Partial<PriorityClientsConfig>>("priority_clients")?.data,
+    tickets,
+    now.getTime(),
+  );
   const results: { rule: string; status: string; message: string }[] = [];
   for (const rule of rules) {
     const state = new Map(
@@ -130,6 +136,7 @@ export async function processAlerts(now = new Date(), onlyRuleId?: string, force
       now,
       force ? new Map() : state,
       base,
+      priority,
     );
     if (!ev) continue;
     const r = await deliver(ev.title, ev.text, rule.webhookUrl, rule.emails);

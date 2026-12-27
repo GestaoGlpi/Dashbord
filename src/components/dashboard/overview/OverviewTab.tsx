@@ -9,6 +9,7 @@ import { workload } from "@/lib/glpi/workload";
 import { ChargeRow } from "../charges/ChargeRow";
 import { useChargeCandidates } from "../charges/use-charge-candidates";
 import { ExecutiveSummary } from "../ExecutiveSummary";
+import { PriorityClientsCard } from "../priority/PriorityClientsCard";
 import { SetupChecklist } from "../onboarding/SetupChecklist";
 import { useDashboard } from "../shared";
 import { normName } from "../technician/TechnicianLink";
@@ -26,7 +27,10 @@ export function OverviewTab() {
       <ExecutiveSummary />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ActionList />
-        <Workload />
+        <div className="space-y-4">
+          <PriorityClientsCard />
+          <Workload />
+        </div>
       </div>
     </div>
   );
@@ -54,8 +58,8 @@ function PanelHeader({
 
 /** Chamados mais críticos, de qualquer período. */
 function ActionList() {
-  const { scopedTickets, goTo } = useDashboard();
-  const candidates = useChargeCandidates(scopedTickets);
+  const { scopedTickets, priority, goTo } = useDashboard();
+  const candidates = useChargeCandidates(scopedTickets, priority);
   const critical = candidates.filter((c) => c.assessment.level === "critical").length;
   return (
     <Card className="overflow-hidden">
@@ -91,8 +95,8 @@ function ActionList() {
 
 /** Chamados em aberto por técnico ou equipe, com a parte crítica destacada. */
 function Workload() {
-  const { scopedTickets, knownTechnicians, openTechnician } = useDashboard();
-  const candidates = useChargeCandidates(scopedTickets);
+  const { scopedTickets, priority, knownTechnicians, openTechnician } = useDashboard();
+  const candidates = useChargeCandidates(scopedTickets, priority);
   const openDetails = useTicketDetails();
   const [by, setBy] = React.useState<"technician" | "team">("technician");
   const rows = React.useMemo(

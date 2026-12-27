@@ -153,7 +153,8 @@ export function ExecutiveSummary({ variant = "main" }: { variant?: "main" | "sou
 }
 
 function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
-  const { tickets, allTickets, scopedTickets, filters, referenceDate, tvMode } = useDashboard();
+  const { tickets, allTickets, scopedTickets, filters, referenceDate, tvMode, priority } =
+    useDashboard();
   const sources = React.useContext(SourceCtx);
   const [expanded, setExpanded] = React.useState(
     () => typeof localStorage !== "undefined" && localStorage.getItem(EXPANDED_KEY) === "1",
@@ -196,7 +197,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
   const reopenHint = k.reopenCoverage
     ? `histórico em ${fmtNumber(k.reopenCoverage)} de ${fmtNumber(k.total)}`
     : "Sem histórico de reabertura";
-  const toCharge = useChargeCandidates(tickets).filter(
+  const toCharge = useChargeCandidates(tickets, priority).filter(
     (c) => c.assessment.level === "critical",
   ).length;
 

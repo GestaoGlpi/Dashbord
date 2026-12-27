@@ -12,7 +12,7 @@ export interface SqlSyncConfig {
   /** Fuso do banco do GLPI. */
   tzOffset: string;
   /** Sincronização automática no servidor, em minutos (0 = desligada). */
-  autoMinutes: 0 | 15 | 30 | 60;
+  autoMinutes: 0 | 5 | 15 | 30 | 60;
 }
 
 export interface SqlSyncState {

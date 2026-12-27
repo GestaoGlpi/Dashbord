@@ -41,6 +41,7 @@ export function TechnicianPage() {
     referenceDate,
     goTo,
     addCrossFilter,
+    priority,
   } = useDashboard();
   const openDetails = useTicketDetails();
   const charge = useCharge();
@@ -62,7 +63,7 @@ export function TechnicianPage() {
   }, [allTickets, scope, teams, referenceDate]);
   const k = computeKpis(inPeriod, referenceDate);
   const open = React.useMemo(() => now.filter((t) => !isSolved(t)), [now]);
-  const candidates = useChargeCandidates(now);
+  const candidates = useChargeCandidates(now, priority);
   const lastYear = React.useMemo(() => {
     const months = new Set(availableMonths(now).slice(-12));
     return now.filter((t) => months.has(monthKey(t.openedAt)));

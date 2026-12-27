@@ -1,4 +1,5 @@
 import { SLA_HOURS } from "./metrics";
+import { isPriorityClient, type PriorityRule } from "./priority-clients";
 import type { Ticket } from "./types";
 
 /**
@@ -34,6 +35,7 @@ export const CHARGE_VARIABLES: { key: string; label: string }[] = [
   { key: "id", label: "Nº do chamado" },
   { key: "titulo", label: "Título" },
   { key: "categoria", label: "Categoria" },
+  { key: "cliente", label: "Cliente" },
   { key: "tecnico", label: "Técnico responsável" },
   { key: "equipe", label: "Equipe" },
   { key: "status", label: "Status atual" },
@@ -77,7 +79,7 @@ export const DEFAULT_CHARGE_CONFIG: ChargeConfig = {
 };
 
 export interface ChargeReason {
-  kind: "stale" | "first_response" | "sla";
+  kind: "client" | "stale" | "first_response" | "sla";
   level: Exclude<ChargeLevel, "ok">;
   text: string;
 }
@@ -89,8 +91,10 @@ export interface ChargeAssessment {
   openHours: number;
   /** Horas desde a última atualização; null quando a origem não informa (ex.: CSV). */
   idleHours: number | null;
-  /** Prazo do SLA (ISO). */
+  /** Prazo (ISO): do SLA ou, se vencer antes, o do cliente prioritário. */
   dueAt: string;
+  /** Cliente prioritário: horas até o prazo próprio (negativo = já passou). */
+  urgent: { hoursLeft: number } | null;
 }
 
 const HOUR = 3_600_000;
@@ -132,6 +136,7 @@ export function assessTicket(
   t: Ticket,
   cfg: ChargeConfig = DEFAULT_CHARGE_CONFIG,
   now: Date | number = Date.now(),
+  priority: PriorityRule | null = null,
 ): ChargeAssessment {
   const nowMs = typeof now === "number" ? now : now.getTime();
   const opened = new Date(t.openedAt).getTime();
@@ -144,11 +149,32 @@ export function assessTicket(
     t.dueAt && Number.isFinite(new Date(t.dueAt).getTime())
       ? new Date(t.dueAt).getTime()
       : opened + SLA_HOURS * HOUR;
-  const base = { openHours, idleHours, dueAt: new Date(dueMs).toISOString() };
+  const urgentMs =
+    priority && isOpen(t) && isPriorityClient(t, priority)
+      ? Math.min(dueMs, opened + priority.resolveHours * HOUR)
+      : null;
+  const base = {
+    openHours,
+    idleHours,
+    dueAt: new Date(urgentMs ?? dueMs).toISOString(),
+    urgent: urgentMs == null ? null : { hoursLeft: (urgentMs - nowMs) / HOUR },
+  };
   if (!isOpen(t)) return { level: "ok", reasons: [], ...base };
 
   const reasons: ChargeReason[] = [];
   const pending = t.glpiStatus === 4;
+  if (base.urgent) {
+    const left = base.urgent.hoursLeft;
+    reasons.push({
+      kind: "client",
+      // aguardando o solicitante: segue urgente, mas a equipe não tem como agir agora
+      level: cfg.ignorePending && pending ? "attention" : "critical",
+      text:
+        left < 0
+          ? `prazo de urgência venceu há ${formatElapsed(-left)}`
+          : `resolver em até ${formatElapsed(left)}`,
+    });
+  }
   if (idleHours != null && !(cfg.ignorePending && pending)) {
     if (idleHours >= cfg.staleCriticalHours)
       reasons.push({
@@ -204,18 +230,26 @@ export interface ChargeCandidate {
   assessment: ChargeAssessment;
 }
 
-/** Chamados que pedem cobrança, dos mais críticos aos menos (e dos mais parados). */
+/** Primeiro o que ainda dá para cumprir no prazo (o mais apertado antes), depois o mais atrasado. */
+const byDeadline = (a: number, b: number) => Number(a < 0) - Number(b < 0) || a - b;
+
+/** Chamados que pedem cobrança: clientes prioritários primeiro, depois os mais críticos e parados. */
 export function chargeCandidates(
   tickets: Ticket[],
   cfg: ChargeConfig = DEFAULT_CHARGE_CONFIG,
   now: Date | number = Date.now(),
+  priority: PriorityRule | null = null,
 ): ChargeCandidate[] {
   return tickets
     .filter(isOpen)
-    .map((ticket) => ({ ticket, assessment: assessTicket(ticket, cfg, now) }))
+    .map((ticket) => ({ ticket, assessment: assessTicket(ticket, cfg, now, priority) }))
     .filter((c) => c.assessment.level !== "ok")
     .sort(
       (a, b) =>
+        Number(!!b.assessment.urgent) - Number(!!a.assessment.urgent) ||
+        (a.assessment.urgent && b.assessment.urgent
+          ? byDeadline(a.assessment.urgent.hoursLeft, b.assessment.urgent.hoursLeft)
+          : 0) ||
         LEVEL_RANK[b.assessment.level] - LEVEL_RANK[a.assessment.level] ||
         (b.assessment.idleHours ?? b.assessment.openHours) -
           (a.assessment.idleHours ?? a.assessment.openHours),
@@ -247,12 +281,16 @@ export function ticketVars(
     id: String(t.id),
     titulo: t.title,
     categoria: t.category,
+    cliente: t.client,
     tecnico: t.technician,
     equipe: t.team,
     status: ticketStatusLabel(t),
     tempo_aberto: formatElapsed(a.openHours),
     tempo_parado: a.idleHours == null ? "não informado" : formatElapsed(a.idleHours),
-    motivos: a.reasons.map((r) => r.text).join("; ") || "acompanhamento",
+    motivos:
+      a.reasons
+        .map((r) => (r.kind === "client" ? `cliente prioritário (${t.client}), ${r.text}` : r.text))
+        .join("; ") || "acompanhamento",
     prazo: fmtDue(a.dueAt),
     link: ticketUrl ?? "",
   };
