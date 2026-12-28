@@ -1,0 +1,300 @@
+{
+  "panels": [
+    {
+      "id": "p_my7f16s5rrpgv4",
+      "name": "Equipes e técnicos",
+      "description": "Tempos, melhorias, reaberturas, transferências e carga de cada técnico.",
+      "visibility": "public",
+      "widgets": [
+        {
+          "id": "s_my7f16s5ap3wbb",
+          "kind": "section",
+          "title": "Desempenho"
+        },
+        {
+          "id": "w_my7f16s5k4tnp7",
+          "kind": "query",
+          "title": "Primeira resposta e solução",
+          "chart": "table",
+          "queryId": "pronto:primeira-resposta-solucao",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s55sej0f",
+          "kind": "query",
+          "title": "Melhorias em %",
+          "chart": "table",
+          "queryId": "pronto:melhorias",
+          "width": "full",
+          "height": 420,
+          "ticketColumns": ["chamados_em_aberto"]
+        },
+        {
+          "id": "w_my7f16s57z2kqt",
+          "kind": "query",
+          "title": "Tendência do tempo na nossa mão",
+          "chart": "table",
+          "queryId": "pronto:tendencia-nossa-mao",
+          "width": "md",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5i25t6p",
+          "kind": "query",
+          "title": "Carga de chamados ativos por técnico",
+          "chart": "table",
+          "queryId": "pronto:carga-tecnico",
+          "width": "md",
+          "height": 420
+        },
+        {
+          "id": "s_my7f16s5q68b69",
+          "kind": "section",
+          "title": "Reaberturas"
+        },
+        {
+          "id": "w_my7f16s5w543k6",
+          "kind": "query",
+          "title": "Chamados reabertos",
+          "chart": "table",
+          "queryId": "pronto:reabertos-equipe",
+          "width": "full",
+          "height": 260
+        },
+        {
+          "id": "w_my7f16s5g1inly",
+          "kind": "query",
+          "title": "Taxa de reabertura por técnico",
+          "chart": "table",
+          "queryId": "pronto:reabertura-tecnico",
+          "width": "md",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5xdf2fz",
+          "kind": "query",
+          "title": "Taxa de reabertura por categoria",
+          "chart": "table",
+          "queryId": "pronto:reabertura-categoria",
+          "width": "md",
+          "height": 420
+        },
+        {
+          "id": "s_my7f16s5vjdnpr",
+          "kind": "section",
+          "title": "Transferências"
+        },
+        {
+          "id": "w_my7f16s5w7cgmp",
+          "kind": "query",
+          "title": "Taxa de transferências",
+          "chart": "table",
+          "queryId": "pronto:transferencias-resumo",
+          "width": "full",
+          "height": 260
+        },
+        {
+          "id": "w_my7f16s53mjb14",
+          "kind": "query",
+          "title": "Transferências entre equipes e técnicos",
+          "chart": "table",
+          "queryId": "pronto:transferencias-detalhe",
+          "width": "full",
+          "height": 420,
+          "ticketColumns": ["numeros"]
+        }
+      ],
+      "createdAt": "2026-12-28T15:12:02.452Z",
+      "updatedAt": "2026-12-28T15:12:02.452Z"
+    },
+    {
+      "id": "p_my7f16s52mkqmp",
+      "name": "Categorias",
+      "description": "Volume e tempo de atendimento por categoria.",
+      "visibility": "public",
+      "widgets": [
+        {
+          "id": "w_my7f16s5qa0er0",
+          "kind": "query",
+          "title": "Top 10 categorias mais abertas",
+          "chart": "table",
+          "queryId": "pronto:top-categorias",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5nts0n0",
+          "kind": "query",
+          "title": "Quantidade de chamados de atendimento por categoria",
+          "chart": "table",
+          "queryId": "pronto:chamados-categoria",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5wv29pn",
+          "kind": "query",
+          "title": "Tempo de atendimento por categoria",
+          "chart": "table",
+          "queryId": "pronto:tempo-categoria",
+          "width": "full",
+          "height": 420
+        }
+      ],
+      "createdAt": "2026-12-28T15:12:02.453Z",
+      "updatedAt": "2026-12-28T15:12:02.453Z"
+    },
+    {
+      "id": "p_my7f16s5tdf3de",
+      "name": "SLA e eficiência",
+      "description": "Cumprimento de prazo, atrasos e resolução no primeiro contato.",
+      "visibility": "public",
+      "widgets": [
+        {
+          "id": "w_my7f16s5kkptgl",
+          "kind": "query",
+          "title": "Cumprimento de SLA por equipe e técnico",
+          "chart": "table",
+          "queryId": "pronto:sla-equipe-tecnico",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5m1841x",
+          "kind": "query",
+          "title": "Categorias que passaram do SLA",
+          "chart": "table",
+          "queryId": "pronto:categorias-fora-sla",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5japmsb",
+          "kind": "query",
+          "title": "Resolução no primeiro contato",
+          "chart": "table",
+          "queryId": "pronto:primeiro-contato",
+          "width": "full",
+          "height": 420
+        }
+      ],
+      "createdAt": "2026-12-28T15:12:02.453Z",
+      "updatedAt": "2026-12-28T15:12:02.453Z"
+    },
+    {
+      "id": "p_my7f16s5ak9wxl",
+      "name": "Clientes",
+      "description": "Quem mais abre chamados, o que está parado e o que foi resolvido.",
+      "visibility": "public",
+      "widgets": [
+        {
+          "id": "w_my7f16s5eu57pi",
+          "kind": "query",
+          "title": "Top 20 clientes: chamados abertos",
+          "chart": "table",
+          "queryId": "pronto:top-clientes-abertos",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5d6unsx",
+          "kind": "query",
+          "title": "Top 3 categorias dos Top 20 clientes",
+          "chart": "table",
+          "queryId": "pronto:top-clientes-categorias",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s53r6f8b",
+          "kind": "query",
+          "title": "Chamados solucionados dos Top 20 clientes (últimos 30 dias)",
+          "chart": "table",
+          "queryId": "pronto:top-clientes-solucionados",
+          "width": "full",
+          "height": 420
+        },
+        {
+          "id": "w_my7f16s5ayvrtg",
+          "kind": "query",
+          "title": "Quantidade de chamados por cliente e categoria",
+          "chart": "table",
+          "queryId": "pronto:cliente-categoria",
+          "width": "full",
+          "height": 420
+        }
+      ],
+      "createdAt": "2026-12-28T15:12:02.453Z",
+      "updatedAt": "2026-12-28T15:12:02.453Z"
+    },
+    {
+      "id": "p_my7f16s5qrtfmf",
+      "name": "Evolução e backlog",
+      "description": "Fila atual, saldo mensal, espera por terceiros e horários de pico.",
+      "visibility": "public",
+      "widgets": [
+        {
+          "id": "w_my7f16s5ys9p2z",
+          "kind": "query",
+          "title": "Backlog total e idade média",
+          "chart": "kpi",
+          "queryId": "pronto:backlog",
+          "width": "full",
+          "height": 130,
+          "kpiMode": "first"
+        },
+        {
+          "id": "w_my7f16s5zgkp5a",
+          "kind": "query",
+          "title": "Abertos e resolvidos mês a mês",
+          "chart": "bar",
+          "queryId": "pronto:abertos-resolvidos-grafico",
+          "width": "md",
+          "height": 360,
+          "labelColumn": "mes"
+        },
+        {
+          "id": "w_my7f16s5u0nut4",
+          "kind": "query",
+          "title": "Saldo mensal: abertos menos resolvidos",
+          "chart": "table",
+          "queryId": "pronto:abertos-resolvidos-saldo",
+          "width": "md",
+          "height": 360
+        },
+        {
+          "id": "w_my7f16s5agtha8",
+          "kind": "query",
+          "title": "Chamados dos últimos 7 dias",
+          "chart": "bar",
+          "queryId": "pronto:ultimos-7-dias",
+          "width": "full",
+          "height": 300,
+          "labelColumn": "dia"
+        },
+        {
+          "id": "w_my7f16s5ksa5e7",
+          "kind": "query",
+          "title": "Tempo parado em Pendente",
+          "chart": "table",
+          "queryId": "pronto:tempo-pendente",
+          "width": "full",
+          "height": 260
+        },
+        {
+          "id": "w_my7f16s5a92cl4",
+          "kind": "query",
+          "title": "Abertura por dia da semana e hora",
+          "chart": "heatmap",
+          "queryId": "pronto:mapa-de-calor",
+          "width": "full",
+          "height": 350,
+          "labelColumn": "dia_semana"
+        }
+      ],
+      "createdAt": "2026-12-28T15:12:02.453Z",
+      "updatedAt": "2026-12-28T15:12:02.453Z"
+    }
+  ]
+}

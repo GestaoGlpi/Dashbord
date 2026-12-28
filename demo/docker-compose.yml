@@ -1,0 +1,25 @@
+# ===========================================================================
+# Demonstração do painel com dados FICTÍCIOS, separada do painel de verdade.
+#   Ligar:     docker compose -f demo/docker-compose.yml up -d --build
+#   Abrir:     http://127.0.0.1:3090      demo@pontestur.com.br / demo12345
+#   Desligar:  docker compose -f demo/docker-compose.yml down   (apaga só a demonstração)
+# Use 127.0.0.1, não localhost: assim o login daqui não encerra o do painel real.
+# ===========================================================================
+name: pontestur-demo
+
+services:
+  demo:
+    build: ..
+    init: true
+    command: ["node", "/demo/iniciar.mjs"]
+    environment:
+      APP_URL: "http://127.0.0.1:3090"
+      ALLOWED_EMAIL_DOMAINS: "pontestur.com.br"
+      CRON_SECRET: "demonstracao-local"
+      NODE_OPTIONS: "--disable-warning=ExperimentalWarning"
+    # só este computador alcança a demonstração
+    ports:
+      - "127.0.0.1:3090:3000"
+      - "127.0.0.1:3091:8090"
+    volumes:
+      - .:/demo:ro

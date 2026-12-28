@@ -172,6 +172,21 @@ No gráfico, marque **Tabela comparativa → Agrupar e comparar com o período a
 quadrado do resumo, use **Contar linhas** com **Período anterior automático**. Mês inteiro é
 comparado com o mês anterior; outros intervalos, com o mesmo número de dias anteriores.
 
+## Demonstração com dados fictícios
+
+Fica na pasta `demo/`, separada do painel real: outra porta, outra conta e nenhum dado em comum.
+
+```bash
+docker compose -f demo/docker-compose.yml up -d --build
+```
+
+Abra http://127.0.0.1:3090 e entre com `demo@pontestur.com.br` / `demo12345`. Use `127.0.0.1`, não
+`localhost`, para o login não encerrar o do painel real. Para desligar e apagar a demonstração:
+
+```bash
+docker compose -f demo/docker-compose.yml down
+```
+
 ## Rodar no GitHub Codespaces
 
 O repositório tem configuração pronta (`.devcontainer/`): Node 22, Bun e Docker.
