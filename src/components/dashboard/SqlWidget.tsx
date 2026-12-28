@@ -215,7 +215,7 @@ export function TabularResultView({
 
   if (chart === "table" || !label || !values.length) {
     return (
-      <ChartBody height={height} fit className="flex flex-col">
+      <ChartBody height={height} fit="grow" className="flex flex-col">
         {header}
         {chart !== "table" && (
           <div className="mb-1 text-xs text-muted-foreground">
@@ -227,7 +227,7 @@ export function TabularResultView({
             Para abrir os chamados por aqui, configure a URL base do GLPI em Configurações.
           </div>
         )}
-        <ResultTable result={result} ticketColumns={ticketCols} baseUrl={baseUrl} />
+        <ResultTable result={result} ticketColumns={ticketCols} baseUrl={baseUrl} height={height} />
       </ChartBody>
     );
   }

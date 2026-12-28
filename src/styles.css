@@ -347,6 +347,18 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+  /* tabelas podem continuar na página seguinte, sem partir uma linha ao meio */
+  .print-avoid-break:has(table) {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  tr {
+    break-inside: avoid;
+  }
+  .scroll-hint td {
+    padding-top: 1.2mm !important;
+    padding-bottom: 1.2mm !important;
+  }
   .print-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;

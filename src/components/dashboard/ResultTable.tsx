@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ExternalLink, ListTree, TrendingDown, TrendingUp } from "lucide-react";
+import { ChevronDown, ExternalLink, ListTree, TrendingDown, TrendingUp } from "lucide-react";
 import { SortableTH } from "@/components/ui/sortable";
 import {
   isTechnicianColumn,
@@ -10,6 +10,12 @@ import {
 } from "@/lib/glpi/json-source";
 import { glpiTicketUrl } from "@/lib/glpi/operations";
 import {
+  barColumns,
+  barValue,
+  continuesGroup,
+  groupColumns,
+  initials,
+  isRankColumn,
   pairTone,
   pairVariation,
   parseDuration,
@@ -18,6 +24,7 @@ import {
   shortDuration,
   sortRows,
   type ColumnView,
+  visibleRows,
   type SortState,
 } from "@/lib/glpi/table-view";
 import { cn } from "@/lib/utils";
@@ -36,16 +43,21 @@ export function formatCell(v: unknown) {
 }
 
 const MAX_LINKS = 6;
+/** No PDF, listas longas param aqui; a lista inteira sai pelo CSV. */
+const PRINT_ROWS = 20;
 
 /** Lista de números de chamado como links para o GLPI (+ atalho para o detalhamento). */
 export function TicketLinks({
   ids,
   baseUrl,
   raw,
+  max = MAX_LINKS,
 }: {
   ids: number[];
   baseUrl: string;
   raw: string;
+  /** Quantos links mostrar antes de "ver todos". */
+  max?: number;
 }) {
   const { allTickets } = useDashboard();
   const openDetails = useTicketDetails();
@@ -54,8 +66,7 @@ export function TicketLinks({
     return allTickets.filter((t) => set.has(t.id));
   }, [ids, allTickets]);
   // lista longa: mostra as primeiras, e "ver todos" abre o detalhamento completo
-  const shown =
-    known.length === ids.length && ids.length > MAX_LINKS ? ids.slice(0, MAX_LINKS) : ids;
+  const shown = known.length === ids.length && ids.length > max ? ids.slice(0, max) : ids;
   if (!ids.length) return <span className="text-muted-foreground">{raw || "—"}</span>;
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -104,10 +115,13 @@ function PairCell({
   column,
   value,
   variation,
+  compact,
 }: {
   column: string;
   value: unknown;
   variation: unknown;
+  /** Pouco espaço: a variação fica ao lado do valor. */
+  compact: boolean;
 }) {
   const pair = parsePair(value);
   if (!pair) return <span className="font-semibold">{formatCell(value)}</span>;
@@ -121,29 +135,35 @@ function PairCell({
   const tone = pairTone(pair, column);
   const flat = pct == null || Math.abs(pct) < 0.05;
   const digits = pct != null && Math.abs(pct) >= 100 ? 0 : 1;
+  const change = pct != null && (
+    <span
+      className={cn(
+        "text-xs font-medium",
+        flat || tone === "neutral"
+          ? "text-muted-foreground"
+          : tone === "good"
+            ? "text-success"
+            : "text-danger",
+      )}
+    >
+      {pct > 0 && !flat ? "+" : ""}
+      {pct.toLocaleString("pt-BR", {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      })}
+      {pair.percent ? " p.p." : "%"}
+    </span>
+  );
   return (
     <div className="num whitespace-nowrap" title={`Anterior x atual: ${String(value)}`}>
-      <span className="font-semibold">{fmt(pair.current)}</span>
-      {pct != null && (
-        <span
-          className={cn(
-            "ml-1.5 text-xs",
-            flat || tone === "neutral"
-              ? "text-muted-foreground"
-              : tone === "good"
-                ? "text-success"
-                : "text-danger",
-          )}
-        >
-          {pct > 0 && !flat ? "+" : ""}
-          {pct.toLocaleString("pt-BR", {
-            minimumFractionDigits: digits,
-            maximumFractionDigits: digits,
-          })}
-          {pair.percent ? " p.p." : "%"}
-        </span>
-      )}
-      <div className="text-xs text-muted-foreground">antes {fmt(pair.previous)}</div>
+      <div className="leading-5">
+        <span className="text-[15px] font-semibold">{fmt(pair.current)}</span>
+        {compact && change && <span className="ml-1.5">{change}</span>}
+      </div>
+      <div className="mt-1 text-xs leading-4 text-muted-foreground">
+        {!compact && change && <span className="mr-1.5">{change}</span>}
+        antes {fmt(pair.previous)}
+      </div>
     </div>
   );
 }
@@ -154,13 +174,28 @@ function Trend({ improved }: { improved: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 font-medium",
-        improved ? "text-success" : "text-danger",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+        improved ? "bg-success-soft text-success" : "bg-danger-soft text-danger",
       )}
       title={improved ? "O tempo diminuiu" : "O tempo aumentou"}
     >
       <Icon className="h-3.5 w-3.5" /> {improved ? "Melhorou" : "Piorou"}
     </span>
+  );
+}
+
+/** Tamanho do valor na coluna. O número continua escrito ao lado: a barra só ajuda a comparar. */
+function Bar({ share }: { share: number }) {
+  return (
+    <div
+      aria-hidden
+      className="ml-auto mt-1.5 h-1 w-full max-w-24 overflow-hidden rounded-full bg-muted"
+    >
+      <div
+        className="h-full rounded-full bg-[var(--chart-1)]"
+        style={{ width: `${Math.min(100, Math.max(share > 0 ? 3 : 0, share * 100))}%` }}
+      />
+    </div>
   );
 }
 
@@ -171,20 +206,35 @@ export function ResultTable({
   result,
   ticketColumns,
   baseUrl,
+  height,
 }: {
   result: { columns: string[]; rows: Row[] };
   ticketColumns: string[];
   baseUrl: string;
+  /** Altura do gráfico: define quantas linhas aparecem antes de "Mostrar todas". */
+  height: number;
 }) {
+  const { tvMode } = useDashboard();
+  const box = React.useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = React.useState(false);
+  // cartão de meia largura e celular: a tabela fica mais compacta para caber
+  React.useLayoutEffect(() => {
+    if (!box.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 640));
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, []);
+  const [all, setAll] = React.useState(false);
   const [sort, setSort] = React.useState<SortState | null>(null);
   const views = React.useMemo(
     () => planColumns(result.columns, result.rows),
     [result.columns, result.rows],
   );
+  const compact = narrow || views.length >= 8;
   const right = React.useMemo(() => {
     const set = new Set<string>();
     for (const v of views) {
-      if (ticketColumns.includes(v.column)) continue;
+      if (ticketColumns.includes(v.column) || isRankColumn(v.column)) continue;
       const values = result.rows.map((r) => r[v.column]).filter((x) => x != null && x !== "");
       if (
         v.kind === "pair" ||
@@ -198,68 +248,161 @@ export function ResultTable({
     () => (sort ? sortRows(result.rows, (r) => r[sort.column], sort.dir) : result.rows),
     [result.rows, sort],
   );
+  const grouped = React.useMemo(() => groupColumns(views, rows), [views, rows]);
+  const bars = React.useMemo(
+    () => barColumns(views, result.rows, [...ticketColumns, ...grouped]),
+    [views, result.rows, ticketColumns, grouped],
+  );
+  const limit = visibleRows(rows.length, height);
 
   const cell = (v: ColumnView, r: Row) => {
     const value = r[v.column];
     if (ticketColumns.includes(v.column))
-      return <TicketLinks ids={parseTicketIds(value)} baseUrl={baseUrl} raw={formatCell(value)} />;
+      return (
+        <TicketLinks
+          ids={parseTicketIds(value)}
+          baseUrl={baseUrl}
+          raw={formatCell(value)}
+          max={compact ? 1 : undefined}
+        />
+      );
     if (v.kind === "pair")
       return (
-        <PairCell column={v.column} value={value} variation={v.variation ? r[v.variation] : null} />
+        <PairCell
+          column={v.column}
+          value={value}
+          variation={v.variation ? r[v.variation] : null}
+          compact={compact}
+        />
       );
     if (typeof value === "string" && isTechnicianColumn(v.column))
-      return <TechnicianLink name={value} />;
+      return (
+        <span className="-my-1 inline-flex min-h-7 items-center gap-2.5">
+          {!compact && (
+            <span
+              aria-hidden
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand"
+            >
+              {initials(value)}
+            </span>
+          )}
+          <TechnicianLink name={value} />
+        </span>
+      );
     if (value === "Melhorou" || value === "Piorou")
       return <Trend improved={value === "Melhorou"} />;
+    if (isRankColumn(v.column))
+      return <span className="num text-muted-foreground">{formatCell(value)}</span>;
+    // zeros recuam para os valores aparecerem
+    if (value === 0) return <span className="text-muted-foreground">0</span>;
     return formatCell(value);
   };
 
   return (
-    <div className="scroll-hint min-h-0 flex-auto overflow-auto">
-      <table className="w-full text-sm">
-        <thead className="sticky top-0 z-[1] bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
-          <tr>
-            {views.map((v) => (
-              <SortableTH
-                key={v.column}
-                id={v.column}
-                sort={sort}
-                onSort={setSort}
-                align={right.has(v.column) ? "right" : "left"}
-                className="first:pl-0 last:pr-1"
-                title={v.kind === "pair" ? "Ordenar pelo valor atual" : undefined}
-              >
-                {prettyColumn(v.column)}
-              </SortableTH>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} className="border-b border-border/60 last:border-0 hover:bg-muted/60">
-              {views.map((v) => {
-                const isTicket = ticketColumns.includes(v.column);
-                const isRight = right.has(v.column);
-                return (
-                  <td
-                    key={v.column}
-                    className={cn(
-                      "px-2 py-2 align-top first:pl-0 last:pr-1 sm:px-3",
-                      isTicket && "min-w-52",
-                      isRight && "num whitespace-nowrap text-right",
-                      !isTicket &&
-                        !isRight &&
-                        (String(r[v.column] ?? "").length <= 32 ? "whitespace-nowrap" : "min-w-48"),
-                    )}
-                  >
-                    {cell(v, r)}
-                  </td>
-                );
-              })}
+    <>
+      <div
+        ref={box}
+        className="scroll-hint relative overflow-auto print:!max-h-none"
+        // aberta por inteiro, uma lista muito longa rola dentro do cartão
+        style={all ? { maxHeight: Math.max(height, 640) } : undefined}
+      >
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 z-[1] bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
+            <tr>
+              {views.map((v) => (
+                <SortableTH
+                  key={v.column}
+                  id={v.column}
+                  sort={sort}
+                  onSort={setSort}
+                  align={right.has(v.column) ? "right" : "left"}
+                  className={cn(
+                    "pb-1 first:pl-0 last:pr-1",
+                    compact && (narrow ? "px-1.5 sm:px-1.5" : "sm:px-2"),
+                  )}
+                  title={v.kind === "pair" ? "Ordenar pelo valor atual" : undefined}
+                >
+                  {prettyColumn(v.column)}
+                </SortableTH>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const same = grouped.size > 0 && continuesGroup(views, rows, i);
+              const last = i === (all ? rows.length : limit) - 1;
+              return (
+                <tr
+                  key={i}
+                  className={cn(
+                    "transition-colors hover:bg-muted/50",
+                    // a linha separa grupos; dentro do grupo, só o espaço
+                    i > 0 && !same && "border-t border-border",
+                    !all && i >= limit && "hidden",
+                    i < PRINT_ROWS ? "print:table-row" : "print:hidden",
+                  )}
+                >
+                  {views.map((v) => {
+                    const isTicket = ticketColumns.includes(v.column);
+                    const isRight = right.has(v.column);
+                    const max = bars.get(v.column);
+                    const size = max ? barValue(r[v.column]) : null;
+                    return (
+                      <td
+                        key={v.column}
+                        className={cn(
+                          "align-top first:pl-0 last:pr-1",
+                          narrow ? "px-1.5" : "px-2",
+                          !compact && "sm:px-3",
+                          grouped.size > 0
+                            ? cn(same ? "pt-1.5" : "pt-4", last ? "pb-1" : "pb-2")
+                            : "py-3",
+                          v === views[0] && !isRight && "font-medium",
+                          isTicket && (compact ? "min-w-28" : "min-w-52"),
+                          isRight && "num whitespace-nowrap text-right",
+                          isRankColumn(v.column) && "w-px pr-6",
+                          !isTicket &&
+                            !isRight &&
+                            (String(r[v.column] ?? "").length <= 32
+                              ? "whitespace-nowrap"
+                              : "min-w-48"),
+                        )}
+                      >
+                        {same && grouped.has(v.column) ? (
+                          <span className="sr-only">{formatCell(r[v.column])}</span>
+                        ) : (
+                          cell(v, r)
+                        )}
+                        {max && size != null && <Bar share={size / max} />}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > PRINT_ROWS && (
+        <p className="print-only mt-2 text-xs text-muted-foreground">
+          Primeiras {PRINT_ROWS} de {rows.length} linhas
+        </p>
+      )}
+      {tvMode && limit < rows.length && (
+        <p className="no-print mt-3 text-xs text-muted-foreground">
+          Mostrando {limit} de {rows.length} linhas
+        </p>
+      )}
+      {limit < rows.length && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="no-print tv-hide mt-3 inline-flex h-8 items-center gap-1.5 self-start rounded-lg border px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", all && "rotate-180")} />
+          {all ? "Mostrar menos" : `Mostrar as ${rows.length} linhas`}
+        </button>
+      )}
+    </>
   );
 }

@@ -81,7 +81,7 @@ export function ScopeNote({ scope }: { scope: QueryScope }) {
   if (scope === "no-period")
     return (
       // rodapé do gráfico: é contexto, não aviso
-      <p className="order-last mt-2 text-xs text-muted-foreground">
+      <p className="order-last mt-4 text-xs text-muted-foreground">
         Não depende do período escolhido.
       </p>
     );

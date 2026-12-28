@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  barColumns,
+  barValue,
+  continuesGroup,
+  groupColumns,
+  initials,
   nextSort,
   pairVariation,
   parseDuration,
@@ -7,6 +12,7 @@ import {
   planColumns,
   shortDuration,
   sortRows,
+  visibleRows,
 } from "../table-view";
 
 describe("tabelas: anterior x atual", () => {
@@ -88,5 +94,65 @@ describe("ordenação", () => {
     const b = nextSort(a, "c", "desc");
     expect([a?.dir, b?.dir, nextSort(b, "c", "desc")]).toEqual(["desc", "asc", null]);
     expect(nextSort(a, "outra", "asc")).toEqual({ column: "outra", dir: "asc" });
+  });
+});
+
+describe("leitura visual", () => {
+  const rows = [
+    { cliente: "A", categoria: "x", total_do_cliente: "3x5", chamados: "1x4" },
+    { cliente: "A", categoria: "y", total_do_cliente: "3x5", chamados: "2x1" },
+    { cliente: "B", categoria: "x", total_do_cliente: "2x2", chamados: "2x2" },
+  ];
+  const views = planColumns(Object.keys(rows[0]), rows);
+
+  it("agrupa a primeira coluna e os totais que a repetem", () => {
+    const grouped = groupColumns(views, rows);
+    expect([...grouped]).toEqual(["cliente", "total_do_cliente"]);
+    expect(continuesGroup(views, rows, 0)).toBe(false);
+    expect(continuesGroup(views, rows, 1)).toBe(true);
+    expect(continuesGroup(views, rows, 2)).toBe(false);
+  });
+
+  it("não esconde totais que variam dentro do grupo nem agrupa números ou linhas sem repetição", () => {
+    const varies = rows.map((r, i) => ({ ...r, total_do_cliente: `1x${i}` }));
+    expect([...groupColumns(planColumns(Object.keys(rows[0]), varies), varies)]).toEqual([
+      "cliente",
+    ]);
+    const nums = [{ dia: "1" }, { dia: "1" }, { dia: "2" }];
+    expect(groupColumns(planColumns(["dia"], nums), nums).size).toBe(0);
+    const unique = [{ mes: "jan" }, { mes: "fev" }, { mes: "mar" }];
+    expect(groupColumns(planColumns(["mes"], unique), unique).size).toBe(0);
+  });
+
+  it("dá barra só à primeira quantidade e às taxas altas", () => {
+    const t = [
+      {
+        posicao: 1,
+        tecnico: "A",
+        chamados: "9x10",
+        fora: 2,
+        dentro_do_sla: "80% x 90%",
+        taxa: "3%",
+      },
+      { posicao: 2, tecnico: "B", chamados: 5, fora: 1, dentro_do_sla: "70% x 60%", taxa: "4%" },
+    ];
+    const bars = barColumns(planColumns(Object.keys(t[0]), t), t);
+    expect([...bars]).toEqual([
+      ["chamados", 10],
+      ["dentro_do_sla", 100],
+    ]);
+    expect(barValue("9x10")).toBe(10);
+  });
+
+  it("mostra tabelas curtas inteiras e resume as longas", () => {
+    expect(visibleRows(8, 260)).toBe(8);
+    expect(visibleRows(10, 260)).toBe(10);
+    expect(visibleRows(20, 420)).toBe(8);
+    expect(visibleRows(20, 1200)).toBe(20);
+  });
+
+  it("monta as iniciais do técnico", () => {
+    expect(initials("Ana de Souza")).toBe("AS");
+    expect(initials("Bia")).toBe("B");
   });
 });

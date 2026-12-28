@@ -162,3 +162,102 @@ export function sortRows<T>(rows: T[], get: (row: T) => unknown, dir: SortDir): 
     })
     .map((x) => x.row);
 }
+
+// ---------------------------------------------------------------------------
+// Leitura visual: grupos, barras e quantas linhas cabem
+// ---------------------------------------------------------------------------
+
+const plain = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * Colunas que só repetem o grupo da primeira coluna: ela mesma e os totais dela
+ * (ex.: "cliente" e "total_do_cliente"). Vazio quando a primeira coluna não agrupa linhas.
+ */
+export function groupColumns(views: ColumnView[], rows: Row[]): Set<string> {
+  const first = views[0]?.column;
+  const out = new Set<string>();
+  if (!first || rows.length < 3) return out;
+  const text = (r: Row) => (typeof r[first] === "string" ? (r[first] as string).trim() : "");
+  // só texto agrupa: números iguais em sequência são coincidência
+  if (rows.some((r) => text(r) && sortValue(r[first]) !== r[first])) return out;
+  if (!rows.some((r, i) => i > 0 && text(r) && text(r) === text(rows[i - 1]))) return out;
+  out.add(first);
+  for (const { column } of views.slice(1)) {
+    if (!plain(column).split("_").includes(plain(first))) continue;
+    const seen = new Map<string, unknown>();
+    if (
+      rows.every((r) => {
+        const key = text(r);
+        if (!seen.has(key)) seen.set(key, r[column]);
+        return seen.get(key) === r[column];
+      })
+    )
+      out.add(column);
+  }
+  return out;
+}
+
+/** A linha continua o grupo da linha de cima? */
+export const continuesGroup = (views: ColumnView[], rows: Row[], i: number): boolean => {
+  const first = views[0]?.column;
+  return i > 0 && !!rows[i][first] && rows[i][first] === rows[i - 1][first];
+};
+
+const RANK = /^(posicao|ranking|rank|pos|#)$/;
+export const isRankColumn = (c: string) => RANK.test(plain(c).trim());
+
+/** Valor de uma célula para o tamanho da barra (pares usam o atual). */
+export const barValue = (v: unknown): number | null =>
+  parsePair(v)?.current ?? (v == null || v === "" ? null : toNumber(v));
+
+const isPercent = (v: unknown) => typeof v === "string" && v.trim().endsWith("%");
+
+/**
+ * Colunas que ganham barra e o valor que enche a barra: a primeira quantidade da tabela
+ * (cheia no maior valor) e as taxas de 0 a 100%. Mais do que isso voltaria a ser ruído.
+ */
+export function barColumns(
+  views: ColumnView[],
+  rows: Row[],
+  skip: Iterable<string> = [],
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const ignore = new Set(skip);
+  let counted = false;
+  if (rows.length < 2) return out;
+  for (const v of views) {
+    if (ignore.has(v.column) || isRankColumn(v.column)) continue;
+    if (v.kind === "pair" && v.duration) continue;
+    const cells = rows.map((r) => r[v.column]).filter((x) => x != null && x !== "");
+    const values = cells.map(barValue);
+    if (!values.length || values.some((n) => n == null || n < 0)) continue;
+    const max = Math.max(...(values as number[]));
+    if (cells.some(isPercent)) {
+      // taxas pequenas (ex.: 3% de reabertura) virariam barras vazias
+      if (max >= 40 && max <= 100) out.set(v.column, 100);
+    } else if (!counted && max > 0) {
+      counted = true;
+      out.set(v.column, max);
+    }
+  }
+  return out;
+}
+
+const ROW_HEIGHT = 54;
+
+/** Linhas mostradas antes de "Mostrar todas": tabelas curtas aparecem inteiras, sem linha cortada. */
+export function visibleRows(total: number, height: number): number {
+  const fit = Math.max(8, Math.floor((height - 48) / ROW_HEIGHT));
+  // esconder duas ou três linhas atrás de um botão atrapalha mais do que ajuda
+  return total <= Math.max(10, fit + 3) ? total : fit;
+}
+
+/** Iniciais para o avatar: "Ana de Souza" → "AS". */
+export function initials(name: string): string {
+  const w = name.trim().split(/\s+/).filter(Boolean);
+  return ((w[0]?.[0] ?? "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
+}

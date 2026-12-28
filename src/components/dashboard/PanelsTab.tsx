@@ -218,7 +218,7 @@ export function PanelsTab() {
   }
 
   return (
-    <div className="space-y-4">
+    <div>
       {!tvMode && panel && (
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b">
           <div
@@ -233,7 +233,10 @@ export function PanelsTab() {
                   key={p.id}
                   role="tab"
                   aria-selected={on}
-                  onClick={() => setSelectedId(p.id)}
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    window.scrollTo(0, 0);
+                  }}
                   title={p.visibility === "public" ? "Painel público" : "Painel privado"}
                   className={cn(
                     "flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1.5 text-sm transition-colors",
@@ -337,12 +340,16 @@ export function PanelsTab() {
             : "Ainda não há painéis públicos. Aguarde um administrador criar os painéis."}
         </EmptyState>
       ) : (
-        <>
-          {tvMode && <h3 className="text-lg font-semibold">{panel.name}</h3>}
-          <h3 className="print-only text-lg font-semibold">{panel.name}</h3>
-          {panel.description && (
-            <p className="max-w-3xl text-[13px] text-muted-foreground">{panel.description}</p>
-          )}
+        // a chave refaz a entrada suave a cada troca de painel
+        <div key={panel.id} className={cn("animate-fade-in", !tvMode && "pt-8")}>
+          <header className="mb-7">
+            <h3 className="font-display text-2xl font-semibold leading-tight">{panel.name}</h3>
+            {panel.description && (
+              <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+                {panel.description}
+              </p>
+            )}
+          </header>
 
           {!panel.widgets.length ? (
             <EmptyState
@@ -364,13 +371,13 @@ export function PanelsTab() {
                 : "Este painel ainda não possui gráficos."}
             </EmptyState>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-12">
               {groups.map(({ section, items }) => {
                 const pos = sections.findIndex((g) => g.section === section);
                 // no Modo TV todas as seções ficam abertas
                 const open = !section || tvMode || !closed.has(section.id);
                 return (
-                  <section key={section?.id ?? "top"} className="space-y-3">
+                  <section key={section?.id ?? "top"} className="space-y-5">
                     {section && (
                       <SectionHeader
                         section={section}
@@ -420,7 +427,7 @@ export function PanelsTab() {
                       </div>
                     )}
                     {open && items.length > 0 && (
-                      <div className="print-grid grid grid-cols-1 gap-4 lg:grid-cols-6">
+                      <div className="print-grid grid grid-cols-1 gap-6 lg:grid-cols-6">
                         {items.map((w) => {
                           const i = panel.widgets.indexOf(w);
                           return (
@@ -458,7 +465,7 @@ export function PanelsTab() {
               })}
             </div>
           )}
-        </>
+        </div>
       )}
 
       <PanelDialog
@@ -643,19 +650,19 @@ function WidgetCard({
         onDrop();
       }}
     >
-      <div className="flex items-start justify-between gap-2 px-4 pb-1 pt-3.5">
+      <div className="break-inside-avoid break-after-avoid flex items-start justify-between gap-2 px-4 pb-3 pt-5 sm:px-6">
         <div className="flex min-w-0 items-start gap-2">
           {canEdit && (
             <span
-              className="no-print tv-hide absolute left-0 top-4 cursor-grab text-muted-foreground opacity-0 transition-opacity group-hover/card:opacity-100 active:cursor-grabbing"
+              className="no-print tv-hide absolute left-0.5 top-5 cursor-grab text-muted-foreground opacity-0 transition-opacity group-hover/card:opacity-100 active:cursor-grabbing"
               title="Arraste para reorganizar"
             >
               <GripVertical className="h-4 w-4" />
             </span>
           )}
           <div className="min-w-0">
-            <h4 className="truncate text-sm font-semibold">{widget.title}</h4>
-            <div className="truncate text-xs text-muted-foreground">
+            <h4 className="font-display text-base font-semibold leading-snug">{widget.title}</h4>
+            <div className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
               {widget.kind === "metric"
                 ? `${METRICS[widget.metric].label}${
                     widget.groupBy !== "none"
@@ -752,7 +759,7 @@ function WidgetCard({
           )}
         </div>
       </div>
-      <div className="px-4 pb-4 pt-1.5">
+      <div className="px-4 pb-6 pt-1 sm:px-6">
         <WidgetBody panelId={panelId} widget={widget} height={widget.height} />
       </div>
     </div>

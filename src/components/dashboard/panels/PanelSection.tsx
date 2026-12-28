@@ -110,7 +110,9 @@ export function SectionHeader({
         />
         <span className="min-w-0">
           <span className="flex items-baseline gap-2">
-            <span className="truncate text-[15px] font-semibold">{section.title}</span>
+            <span className="truncate font-display text-lg font-semibold leading-snug">
+              {section.title}
+            </span>
             {!open && (
               <span className="num shrink-0 text-xs text-muted-foreground">
                 {count} {count === 1 ? "gráfico" : "gráficos"}
@@ -118,7 +120,7 @@ export function SectionHeader({
             )}
           </span>
           {section.description && (
-            <span className="block truncate text-xs text-muted-foreground">
+            <span className="block truncate text-[13px] text-muted-foreground">
               {section.description}
             </span>
           )}
