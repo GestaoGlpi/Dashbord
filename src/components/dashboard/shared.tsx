@@ -198,8 +198,8 @@ export function KpiCard({
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
             className={cn(
-              "num whitespace-nowrap font-semibold leading-none tracking-tight",
-              large ? "text-5xl" : "text-2xl",
+              "num whitespace-nowrap font-display font-semibold leading-none",
+              large ? "text-5xl" : "text-[1.75rem]",
               TONE_TEXT[tone],
             )}
           >
@@ -266,15 +266,21 @@ export function SectionTitle({
 /** Corpo com altura preservada (carregamento, erro e ausência de dados). */
 export function ChartBody({
   height,
+  fit,
   children,
   className,
 }: {
   height: number;
+  /** Segue o conteúdo: em tabelas a altura vira o máximo; "grow" cresce sem corte (indicadores). */
+  fit?: boolean | "grow";
   children: React.ReactNode;
   className?: string;
 }) {
   return (
-    <div style={{ height }} className={cn("relative w-full", className)}>
+    <div
+      style={fit === "grow" ? undefined : fit ? { maxHeight: height } : { height }}
+      className={cn("relative w-full", className)}
+    >
       {children}
     </div>
   );
@@ -328,3 +334,15 @@ export function deltaFrom(
     good: dir === "flat" ? null : p > 0 === higherIsBetter,
   };
 }
+
+/** Nome da série na cor do texto; a cor fica só no marcador ao lado. */
+export const legendText = (value: unknown) => (
+  <span style={{ color: "var(--muted-foreground)" }}>{String(value)}</span>
+);
+export const legendProps = {
+  // mesma ordem das séries (o padrão é alfabético)
+  itemSorter: null,
+  iconType: "circle",
+  iconSize: 8,
+  wrapperStyle: { fontSize: 12 },
+} as const;

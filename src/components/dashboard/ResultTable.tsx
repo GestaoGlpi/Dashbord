@@ -35,6 +35,8 @@ export function formatCell(v: unknown) {
   return String(v);
 }
 
+const MAX_LINKS = 6;
+
 /** Lista de números de chamado como links para o GLPI (+ atalho para o detalhamento). */
 export function TicketLinks({
   ids,
@@ -51,10 +53,13 @@ export function TicketLinks({
     const set = new Set(ids);
     return allTickets.filter((t) => set.has(t.id));
   }, [ids, allTickets]);
+  // lista longa: mostra as primeiras, e "ver todos" abre o detalhamento completo
+  const shown =
+    known.length === ids.length && ids.length > MAX_LINKS ? ids.slice(0, MAX_LINKS) : ids;
   if (!ids.length) return <span className="text-muted-foreground">{raw || "—"}</span>;
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {ids.map((id) => {
+      {shown.map((id) => {
         const url = glpiTicketUrl(baseUrl, id);
         return url ? (
           <a
@@ -81,7 +86,8 @@ export function TicketLinks({
           className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
           title="Ver no detalhamento (chamados presentes nos dados carregados)"
         >
-          <ListTree className="h-3 w-3" /> ver {known.length}
+          <ListTree className="h-3 w-3" />{" "}
+          {shown.length < ids.length ? `ver todos (${ids.length})` : `ver ${known.length}`}
         </button>
       )}
     </div>
@@ -209,7 +215,7 @@ export function ResultTable({
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto">
+    <div className="scroll-hint min-h-0 flex-auto overflow-auto">
       <table className="w-full text-sm">
         <thead className="sticky top-0 z-[1] bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
           <tr>
@@ -220,6 +226,7 @@ export function ResultTable({
                 sort={sort}
                 onSort={setSort}
                 align={right.has(v.column) ? "right" : "left"}
+                className="first:pl-0 last:pr-1"
                 title={v.kind === "pair" ? "Ordenar pelo valor atual" : undefined}
               >
                 {prettyColumn(v.column)}
@@ -237,8 +244,8 @@ export function ResultTable({
                   <td
                     key={v.column}
                     className={cn(
-                      "px-3 py-2 align-top",
-                      isTicket && "min-w-60",
+                      "px-2 py-2 align-top first:pl-0 last:pr-1 sm:px-3",
+                      isTicket && "min-w-52",
                       isRight && "num whitespace-nowrap text-right",
                       !isTicket &&
                         !isRight &&

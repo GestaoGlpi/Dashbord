@@ -122,7 +122,7 @@ export function TechnicianPage() {
         </div>
       </div>
 
-      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="kpi-strip grid grid-cols-2 lg:grid-cols-5">
         <KpiCard
           label="Chamados"
           amount={k.total}

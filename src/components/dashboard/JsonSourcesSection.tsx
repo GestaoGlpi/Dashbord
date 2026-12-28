@@ -12,6 +12,7 @@ import { maskUrl, validateJsonUrl, type JsonSourceEntry } from "@/lib/glpi/json-
 import { previewJsonFn } from "@/lib/glpi/json-source.functions";
 import { newId } from "@/lib/glpi/widgets";
 import { useDashboard } from "./shared";
+import { plural } from "@/lib/utils";
 
 /** Biblioteca de fontes JSON (ex.: um gráfico do PowerDash por técnico). URLs ficam só no servidor. */
 export function JsonSourcesSection() {
@@ -59,7 +60,7 @@ export function JsonSourcesSection() {
     try {
       const r = await preview({ data: { sourceIds: [s.id] } });
       toast.success(
-        `${s.name}: ${r.rows.length} linha(s), ${r.columns.length} coluna(s)${r.name ? ` — “${r.name}”` : ""}.`,
+        `${s.name}: ${plural(r.rows.length, "linha")}, ${plural(r.columns.length, "coluna")}${r.name ? ` — “${r.name}”` : ""}.`,
       );
     } catch (e: any) {
       toast.error(`${s.name}: ${e?.message ?? e}`);

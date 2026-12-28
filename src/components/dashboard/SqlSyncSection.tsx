@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { fmtDateTime, fmtNumber } from "@/lib/glpi/metrics";
 import { getSqlSyncConfigFn, runSqlSyncFn, saveSqlSyncConfigFn } from "@/lib/glpi/sync.functions";
 import { useDashboard } from "./shared";
+import { plural } from "@/lib/utils";
 
 /**
  * Indicadores automáticos direto do banco do GLPI: sem CSV, com reaberturas
@@ -48,7 +49,7 @@ export function SqlSyncSection() {
       if (cfg) await save({ data: cfg });
       const r = await run({ data: { mode } });
       toast.success(
-        `${fmtNumber(r.fetched)} chamado(s) lidos. Total no painel: ${fmtNumber(r.total)}.`,
+        `${plural(r.fetched, "chamado lido", "chamados lidos")}. Total no painel: ${fmtNumber(r.total)}.`,
         { id },
       );
       await qc.invalidateQueries({ queryKey: ["workspace"] });

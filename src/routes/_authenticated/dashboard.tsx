@@ -88,7 +88,7 @@ import { ALL, EMPTY_FILTERS, type DashboardFilters } from "@/lib/glpi/types";
 import { GROUP_BY_LABELS, groupKey } from "@/lib/glpi/widgets";
 import { paramsFromFilters } from "@/lib/glpi/sql-params";
 import { recordActivity } from "@/lib/workspace";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   ssr: false,
@@ -346,6 +346,10 @@ function Dashboard({ userId }: { userId: string }) {
   });
   const { refresh, refreshing } = refreshState;
 
+  // cada tela abre do início, não na altura em que a anterior estava
+  React.useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
   React.useEffect(() => localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0"), [collapsed]);
 
   const allTickets = dataset.tickets;
@@ -713,7 +717,7 @@ function Dashboard({ userId }: { userId: string }) {
           ? {
               ...t,
               badge: criticalCharges,
-              badgeTitle: `${criticalCharges} chamado(s) crítico(s) para cobrar`,
+              badgeTitle: `${plural(criticalCharges, "chamado crítico", "chamados críticos")} para cobrar`,
             }
           : t,
       )}

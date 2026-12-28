@@ -27,7 +27,7 @@ import type { Ticket } from "@/lib/glpi/types";
 import { recordActivity } from "@/lib/workspace";
 import { useChargeConfig, useChargeRecords } from "@/hooks/use-charges";
 import { assessTicket } from "@/lib/glpi/charges";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { ChargeLevelBadge, LastChargeLabel, levelBorder } from "./charges/ChargeBadge";
 import { useCharge } from "./charges/ChargeDialog";
 import { useDashboard } from "./shared";
@@ -107,7 +107,8 @@ function TicketDetailsDrawer({
         <DialogHeader>
           <DialogTitle>{state?.title}</DialogTitle>
           <DialogDescription>
-            {sorted.length} chamado(s){state?.description ? ` · ${state.description}` : ""}
+            {plural(sorted.length, "chamado")}
+            {state?.description ? ` · ${state.description}` : ""}
           </DialogDescription>
           <div className="flex flex-wrap gap-2 pt-2">
             <Button size="sm" variant="outline" onClick={exportCsv} disabled={!sorted.length}>

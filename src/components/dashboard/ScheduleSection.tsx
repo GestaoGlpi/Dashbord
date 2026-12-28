@@ -29,6 +29,7 @@ import {
   type Frequency,
   type ReportSchedule,
 } from "@/lib/glpi/schedule";
+import { plural } from "@/lib/utils";
 
 const RUN_STATUS: Record<
   string,
@@ -261,7 +262,7 @@ export function ScheduleSection() {
                       </Badge>
                     )}{" "}
                     {s.recipients.length > 0 && (
-                      <Badge variant="outline">{s.recipients.length} e-mail(s)</Badge>
+                      <Badge variant="outline">{plural(s.recipients.length, "e-mail")}</Badge>
                     )}
                   </TD>
                   <TD>

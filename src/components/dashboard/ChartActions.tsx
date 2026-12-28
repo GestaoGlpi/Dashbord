@@ -5,6 +5,7 @@ import { GROUP_BY_LABELS, type GroupBy } from "@/lib/glpi/widgets";
 import type { Ticket } from "@/lib/glpi/types";
 import { useDashboard } from "./shared";
 import { useTicketDetails } from "./TicketDetails";
+import { plural } from "@/lib/utils";
 
 export interface ChartActionTarget {
   title: string;
@@ -97,7 +98,7 @@ export function ChartActionsProvider({ children }: { children: React.ReactNode }
                 setState(null);
               }}
             >
-              <ListTree className="h-4 w-4" /> Ver {state.tickets.length} chamado(s)
+              <ListTree className="h-4 w-4" /> Ver {plural(state.tickets.length, "chamado")}
             </button>
             <button
               role="menuitem"

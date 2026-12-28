@@ -29,7 +29,7 @@ import {
   type MetricWidget,
 } from "@/lib/glpi/widgets";
 import type { Ticket } from "@/lib/glpi/types";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { useChartActions } from "./ChartActions";
 import { CenterMessage, CHART_COLORS, ChartBody, useDashboard } from "./shared";
 import { SortableTH } from "@/components/ui/sortable";
@@ -59,10 +59,10 @@ function ChartTooltip({ active, payload, label, fmt, metricLabel }: any) {
         <span className="num font-semibold text-foreground">{fmt(Number(p.value))}</span>
       </div>
       {p.payload?.count != null && (
-        <div className="mt-0.5 text-muted-foreground">{p.payload.count} chamado(s)</div>
+        <div className="mt-0.5 text-muted-foreground">{plural(p.payload.count, "chamado")}</div>
       )}
-      <div className="mt-1 flex items-center gap-1 text-[10px] text-brand">
-        <MousePointerClick className="h-3 w-3" /> clique para ações
+      <div className="mt-1 flex items-center gap-1 text-[11px] text-brand">
+        <MousePointerClick className="h-3 w-3" /> Clique para ações
       </div>
     </div>
   );
@@ -163,16 +163,8 @@ export function MetricWidgetView({
 
   const gradients = (
     <defs>
-      <linearGradient id={`${gid}-v`} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={1} />
-        <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={1} />
-      </linearGradient>
-      <linearGradient id={`${gid}-h`} x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={1} />
-        <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={1} />
-      </linearGradient>
       <linearGradient id={`${gid}-a`} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.35} />
+        <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.18} />
         <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
       </linearGradient>
     </defs>
@@ -197,15 +189,12 @@ export function MetricWidgetView({
             })
           }
         >
-          <div
-            className="num bg-clip-text text-6xl font-bold text-transparent"
-            style={{ backgroundImage: "linear-gradient(135deg, var(--chart-1), var(--chart-2))" }}
-          >
+          <div className="num font-display text-6xl font-semibold text-foreground">
             <AnimatedNumber value={all.value} format={(v) => (v == null ? "—" : fmt(v))} />
           </div>
           <div className="text-sm text-muted-foreground">{meta.label}</div>
           <div className="text-xs text-brand opacity-0 transition group-hover:opacity-100">
-            ver {all.tickets.length} chamado(s) →
+            Ver {plural(all.tickets.length, "chamado")}
           </div>
         </button>
       ) : null;
@@ -221,7 +210,7 @@ export function MetricWidgetView({
       }[sort?.column ?? ""];
       const sortedRows = sort && sortKey ? sortRows(rows, sortKey, sort.dir) : rows;
       body = (
-        <div className="h-full overflow-auto rounded-lg">
+        <div className="scroll-hint min-h-0 flex-auto overflow-auto">
           <table className="w-full text-sm">
             <thead className="sticky top-0 z-[1] bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
               <tr>
@@ -243,20 +232,20 @@ export function MetricWidgetView({
                   className="group cursor-pointer border-b border-border/60 last:border-0 hover:bg-brand-soft/60"
                   onClick={() => act(r)}
                 >
-                  <td className="px-3 py-2">
+                  <td className="px-2 py-2 sm:px-3">
                     <div className="font-medium">{r.label}</div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
                       <div
                         className="h-full rounded-full transition-all duration-700"
                         style={{
                           width: `${(r.value / max) * 100}%`,
-                          background: `linear-gradient(90deg, var(--chart-1), var(--chart-2))`,
+                          background: "var(--chart-1)",
                         }}
                       />
                     </div>
                   </td>
-                  <td className="num px-3 py-2 text-right font-semibold">{fmt(r.value)}</td>
-                  <td className="num px-3 py-2 text-right text-muted-foreground">
+                  <td className="num px-2 py-2 text-right sm:px-3 font-semibold">{fmt(r.value)}</td>
+                  <td className="num px-2 py-2 text-right sm:px-3 text-muted-foreground">
                     {r.tickets.length}
                   </td>
                 </tr>
@@ -430,8 +419,8 @@ export function MetricWidgetView({
             {tooltip}
             <Bar
               dataKey="value"
-              fill={`url(#${gid}-h)`}
-              radius={[0, 8, 8, 0]}
+              fill="var(--chart-1)"
+              radius={[0, 4, 4, 0]}
               maxBarSize={28}
               onClick={onItemClick}
               onMouseEnter={(_: any, i: number) => setActive(i)}
@@ -468,9 +457,9 @@ export function MetricWidgetView({
             {tooltip}
             <Bar
               dataKey="value"
-              fill={`url(#${gid}-v)`}
-              radius={[8, 8, 0, 0]}
-              maxBarSize={56}
+              fill="var(--chart-1)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={40}
               onClick={onItemClick}
               onMouseEnter={(_: any, i: number) => setActive(i)}
               cursor="pointer"
@@ -486,9 +475,13 @@ export function MetricWidgetView({
   }
 
   return (
-    <ChartBody height={height} className="flex flex-col">
+    <ChartBody height={height} fit={widget.chart === "table"} className="flex flex-col">
       {warn}
-      <div className="min-h-0 flex-1">{body}</div>
+      <div
+        className={cn("min-h-0", widget.chart === "table" ? "flex flex-auto flex-col" : "flex-1")}
+      >
+        {body}
+      </div>
     </ChartBody>
   );
 }

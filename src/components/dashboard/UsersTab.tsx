@@ -33,6 +33,7 @@ import {
 import { fmtDateTime } from "@/lib/glpi/metrics";
 import { ACTIVITY_LABELS, listActivity } from "@/lib/workspace";
 import { SectionTitle, useDashboard } from "./shared";
+import { plural } from "@/lib/utils";
 
 const ROLE_LABEL: Record<string, string> = {
   admin: "Administrador",
@@ -310,7 +311,7 @@ export function ActivityTab() {
         )}
         <div className="flex items-center justify-between border-t p-3 text-sm">
           <span className="text-muted-foreground">
-            Página {page} de {pages} · {q.data?.total ?? 0} registro(s)
+            Página {page} de {pages} · {plural(q.data?.total ?? 0, "registro")}
           </span>
           <div className="flex gap-2">
             <Button

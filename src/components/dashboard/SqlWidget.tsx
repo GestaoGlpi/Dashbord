@@ -51,10 +51,19 @@ import {
   type SqlChartType,
   type SqlWidget,
 } from "@/lib/glpi/widgets";
+import { plural } from "@/lib/utils";
 import { DataIssue } from "./DataIssue";
 import { Heatmap } from "./Heatmap";
 import { formatCell, ResultTable, TicketLinks } from "./ResultTable";
-import { CenterMessage, CHART_COLORS, ChartBody, tooltipStyle, useDashboard } from "./shared";
+import {
+  CenterMessage,
+  CHART_COLORS,
+  ChartBody,
+  legendProps,
+  legendText,
+  tooltipStyle,
+  useDashboard,
+} from "./shared";
 
 /** Resultado tabular comum a SQL e JSON. */
 export interface TabularResult {
@@ -162,33 +171,33 @@ export function TabularResultView({
     const pct = (c: string) =>
       result.rows.some((r) => typeof r[c] === "string" && String(r[c]).trim().endsWith("%"));
     return (
-      <ChartBody height={height} className="flex flex-col">
+      <ChartBody height={height} fit="grow" className="flex flex-col">
         {header}
-        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(170px,1fr))] content-start gap-3 overflow-auto">
+        <div className="grid min-h-0 flex-auto auto-rows-min grid-cols-[repeat(auto-fit,minmax(132px,1fr))] content-start gap-x-5 gap-y-4 overflow-auto py-1">
           {cols.map((c) => {
             // percentuais não se somam: usa a média
             const mode: KpiMode = kpiMode === "sum" && pct(c) ? "avg" : kpiMode;
             const v = kpiValue(result.rows, c, mode);
             return (
-              <div key={c} className="flex flex-col justify-between rounded-lg border p-3">
-                <div className="text-[13px] font-medium leading-tight text-muted-foreground first-letter:uppercase">
+              <div key={c} className="flex flex-col justify-between border-l-2 border-border pl-3">
+                <div className="text-[13px] leading-tight text-muted-foreground first-letter:uppercase">
                   {prettyColumn(c)}
                 </div>
-                <div className="num mt-1.5 text-2xl font-semibold tracking-tight text-foreground">
+                <div className="num mt-1.5 font-display text-[1.75rem] font-semibold leading-none text-foreground">
                   {v == null
                     ? "—"
                     : `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}${pct(c) ? "%" : ""}`}
                 </div>
                 {mode !== kpiMode && (
-                  <div className="mt-1 text-[10px] text-muted-foreground">média das linhas</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">média das linhas</div>
                 )}
               </div>
             );
           })}
           {ids.length > 0 && (
-            <div className="flex flex-col gap-2 rounded-lg border p-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Chamados ({ids.length}) — clique para abrir no GLPI
+            <div className="col-span-full flex flex-col gap-2 border-l-2 border-border pl-3">
+              <div className="text-[13px] text-muted-foreground">
+                {plural(ids.length, "chamado")}. Clique para abrir no GLPI.
               </div>
               <TicketLinks ids={ids.slice(0, 40)} baseUrl={baseUrl} raw="" />
             </div>
@@ -198,7 +207,7 @@ export function TabularResultView({
           )}
         </div>
         {result.rows.length > 1 && (
-          <div className="mt-1 text-[10px] text-muted-foreground">{KPI_MODE_LABELS[kpiMode]}</div>
+          <div className="mt-3 text-[11px] text-muted-foreground">{KPI_MODE_LABELS[kpiMode]}</div>
         )}
       </ChartBody>
     );
@@ -206,7 +215,7 @@ export function TabularResultView({
 
   if (chart === "table" || !label || !values.length) {
     return (
-      <ChartBody height={height} className="flex flex-col">
+      <ChartBody height={height} fit className="flex flex-col">
         {header}
         {chart !== "table" && (
           <div className="mb-1 text-xs text-muted-foreground">
@@ -264,7 +273,7 @@ export function TabularResultView({
           ))}
         </Pie>
         <Tooltip contentStyle={tooltipStyle} />
-        <Legend wrapperStyle={{ fontSize: 11 }} />
+        <Legend {...legendProps} formatter={legendText} />
       </PieChart>
     );
   } else if (chart === "line") {
@@ -274,7 +283,7 @@ export function TabularResultView({
         <XAxis dataKey="__label" {...axis} />
         <YAxis {...axis} width={48} />
         <Tooltip contentStyle={tooltipStyle} />
-        {values.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} formatter={prettyName} />}
+        {values.length > 1 && <Legend {...legendProps} formatter={legendText} />}
         {values.map((v, i) => (
           <Line
             key={v}
@@ -282,7 +291,7 @@ export function TabularResultView({
             type="monotone"
             dataKey={v}
             stroke={CHART_COLORS[i % CHART_COLORS.length]}
-            strokeWidth={2.5}
+            strokeWidth={2}
             dot={{ r: 3 }}
           />
         ))}
@@ -295,15 +304,15 @@ export function TabularResultView({
         <XAxis dataKey="__label" {...axis} />
         <YAxis {...axis} width={48} />
         <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--muted)", opacity: 0.6 }} />
-        {values.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} formatter={prettyName} />}
+        {values.length > 1 && <Legend {...legendProps} formatter={legendText} />}
         {values.map((v, i) => (
           <Bar
             key={v}
             name={prettyName(v)}
             dataKey={v}
             fill={CHART_COLORS[i % CHART_COLORS.length]}
-            radius={[6, 6, 0, 0]}
-            maxBarSize={48}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={32}
           />
         ))}
       </BarChart>
@@ -836,7 +845,7 @@ export function SqlEditor({
         </Button>
         {preview && (
           <span className="text-xs text-muted-foreground">
-            {preview.rows.length} linha(s) em {preview.elapsedMs} ms
+            {plural(preview.rows.length, "linha")} em {preview.elapsedMs} ms
           </span>
         )}
       </div>
@@ -1121,8 +1130,8 @@ export function JsonEditor({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {result.name && <span className="font-medium text-foreground">{result.name}</span>}
             <span>
-              {result.rows.length} linha(s) · {result.columns.length} coluna(s) · {result.elapsedMs}{" "}
-              ms
+              {plural(result.rows.length, "linha")}, {plural(result.columns.length, "coluna")},{" "}
+              {result.elapsedMs} ms
             </span>
             {detectTicketColumns(result).length > 0 && (
               <span className="inline-flex items-center gap-1 text-brand">

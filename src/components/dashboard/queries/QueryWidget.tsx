@@ -79,7 +79,12 @@ function MissingDataNote() {
 export function ScopeNote({ scope }: { scope: QueryScope }) {
   if (scope === "all") return null;
   if (scope === "no-period")
-    return <p className="mb-1.5 text-xs text-muted-foreground">Não depende do período escolhido</p>;
+    return (
+      // rodapé do gráfico: é contexto, não aviso
+      <p className="order-last mt-2 text-xs text-muted-foreground">
+        Não depende do período escolhido.
+      </p>
+    );
   return (
     <DataIssue
       tone="warning"

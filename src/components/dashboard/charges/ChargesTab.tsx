@@ -7,7 +7,7 @@ import { EmptyState, Segmented } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { useChargeConfig, useChargeRecords } from "@/hooks/use-charges";
 import { chargeStatus, type ChargeCandidate } from "@/lib/glpi/charges";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { uniqueSorted, useDashboard } from "../shared";
 import { useCharge } from "./ChargeDialog";
 import { ChargeRow } from "./ChargeRow";
@@ -151,7 +151,7 @@ export function ChargesTab() {
           const crit = items.filter((c) => c.assessment.level === "critical").length;
           const teamsOf =
             groupMode === "team"
-              ? `${new Set(items.map((c) => c.ticket.technician)).size} técnico(s)`
+              ? plural(new Set(items.map((c) => c.ticket.technician)).size, "técnico")
               : uniqueSorted(items.map((c) => c.ticket.team)).join(", ");
           return (
             <Card key={group} className="overflow-hidden">
@@ -161,8 +161,8 @@ export function ChargesTab() {
                     {groupMode === "technician" ? <TechnicianLink name={group} /> : group}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {teamsOf} · {items.length} chamado(s)
-                    {crit ? ` · ${crit} crítico(s)` : ""}
+                    {teamsOf}: {plural(items.length, "chamado")}
+                    {crit ? `, ${plural(crit, "crítico")}` : ""}
                   </div>
                 </div>
                 {items.length > 1 && (

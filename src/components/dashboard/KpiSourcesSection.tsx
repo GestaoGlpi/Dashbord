@@ -127,7 +127,7 @@ export function KpiSourcesSection() {
           <>
             <div className="overflow-x-auto rounded-xl border">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">Quadrado</th>
                     <th className="px-3 py-2 font-medium">Fonte</th>

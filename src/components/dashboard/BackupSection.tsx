@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { kvGet } from "@/lib/backend/kv";
 import { downloadBlob } from "@/lib/glpi/csv";
 import { exportBackup, importBackup } from "@/lib/workspace";
+import { plural } from "@/lib/utils";
 
 const LEGACY_KEYS = [
   "dataset",
@@ -110,11 +111,11 @@ export function BackupSection() {
       ((docs.panels_private as any)?.panels?.length ?? 0);
     const parts = [`${panels} painel(is)`];
     if ((docs.queries as any)?.items?.length)
-      parts.push(`${(docs.queries as any).items.length} pesquisa(s) salva(s)`);
+      parts.push(plural((docs.queries as any).items.length, "pesquisa salva", "pesquisas salvas"));
     if ((docs.report_schedules as any)?.items?.length)
-      parts.push(`${(docs.report_schedules as any).items.length} agendamento(s)`);
+      parts.push(plural((docs.report_schedules as any).items.length, "agendamento"));
     if ((docs.dataset as any)?.tickets?.length)
-      parts.push(`${(docs.dataset as any).tickets.length} chamado(s)`);
+      parts.push(plural((docs.dataset as any).tickets.length, "chamado"));
     return parts.join(", ");
   };
 

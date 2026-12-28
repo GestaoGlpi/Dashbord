@@ -1,6 +1,6 @@
 import * as React from "react";
 import { AlertTriangle, Info, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 
 export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn("h-4 w-4 animate-spin", className)} />;
@@ -111,7 +111,7 @@ export function MultiCheck({
           />
         )}
         <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
-          {value.length ? `${value.length} selecionado(s)` : emptyLabel}
+          {value.length ? plural(value.length, "selecionado") : emptyLabel}
         </span>
         {value.length > 0 && (
           <button

@@ -35,6 +35,7 @@ import { recordChargesFn, sendChargeWebhookFn } from "@/lib/glpi/charges.functio
 import { glpiTicketUrl } from "@/lib/glpi/operations";
 import { useDashboard } from "../shared";
 import { ChargeLevelBadge } from "./ChargeBadge";
+import { plural } from "@/lib/utils";
 
 export interface ChargeRequest {
   items: ChargeCandidate[];
@@ -118,7 +119,9 @@ function ChargeDialog({ request, onClose }: { request: ChargeRequest; onClose: (
 
   const done = async (channel: ChargeChannel) => {
     await qc.invalidateQueries({ queryKey: CHARGES_QUERY_KEY });
-    toast.success(`Cobrança registrada (${CHANNEL_LABELS[channel]}) · ${items.length} chamado(s).`);
+    toast.success(
+      `Cobrança registrada (${CHANNEL_LABELS[channel]}) · ${plural(items.length, "chamado")}.`,
+    );
     onClose();
   };
 

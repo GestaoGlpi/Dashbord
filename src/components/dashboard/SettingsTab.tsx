@@ -25,7 +25,7 @@ import { JsonTicketsSection } from "./settings/JsonTicketsSection";
 import { TimeModeSection } from "./settings/TimeModeSection";
 import { RefreshSettings } from "./RefreshSettings";
 import { ScheduleSection } from "./ScheduleSection";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { SectionTitle, useDashboard, type SettingsSection } from "./shared";
 
 const SOURCE_LABELS: Record<Dataset["source"], string> = {
@@ -187,8 +187,10 @@ function CsvImportSection() {
         skipped: res.skipped,
       });
       toast.success(
-        `${res.imported} chamado(s) importado(s).` +
-          (res.skipped ? ` ${res.skipped} linha(s) ignorada(s) por abertura inválida.` : "") +
+        `${plural(res.imported, "chamado importado", "chamados importados")}.` +
+          (res.skipped
+            ? ` ${plural(res.skipped, "linha ignorada", "linhas ignoradas")} por abertura inválida.`
+            : "") +
           (res.firstResponseDefaults
             ? ` ${res.firstResponseDefaults} com primeira resposta substituída por 30 min.`
             : ""),

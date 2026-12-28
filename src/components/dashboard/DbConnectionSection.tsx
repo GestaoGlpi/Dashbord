@@ -10,8 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Notice, Spinner } from "@/components/ui/misc";
 import { getSqlConfig, saveSqlConfig, testSqlConnection } from "@/lib/glpi/sql.functions";
-import { fmtDateTime, fmtNumber } from "@/lib/glpi/metrics";
+import { fmtDateTime } from "@/lib/glpi/metrics";
 import { recordActivity } from "@/lib/workspace";
+import { plural } from "@/lib/utils";
 
 /** Conexão SQL direta (MySQL/MariaDB) ao banco GLPI — separada da lista de chamados. */
 export function DbConnectionSection() {
@@ -70,7 +71,7 @@ export function DbConnectionSection() {
     setBusy("test");
     try {
       const r = await test({ data: form.host ? payload() : null });
-      toast.success(`Conexão OK — ${fmtNumber(r.tickets)} registro(s) em glpi_tickets.`);
+      toast.success(`Conexão OK: ${plural(r.tickets, "registro")} em glpi_tickets.`);
       await recordActivity("sql_test", form.host, { ok: true });
     } catch (e: any) {
       toast.error(`Falha: ${e?.message ?? e}`);

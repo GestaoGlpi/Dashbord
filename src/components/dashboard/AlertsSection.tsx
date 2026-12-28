@@ -19,6 +19,7 @@ import { listAlertEvents, resetAlertState, testAlertRule } from "@/lib/glpi/repo
 import { webhookKind } from "@/lib/glpi/webhook";
 import { ALL } from "@/lib/glpi/types";
 import { useDashboard } from "./shared";
+import { plural } from "@/lib/utils";
 
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const STATUS: Record<
@@ -231,7 +232,7 @@ export function AlertsSection({ draft }: { draft?: AlertRule | null }) {
                     {r.team ? ` · ${r.team}` : " · todas as equipes"}
                     {r.webhookUrl &&
                       ` · ${webhookKind(r.webhookUrl) === "teams" ? "Teams" : "Slack"}`}
-                    {r.emails.length > 0 && ` · ${r.emails.length} e-mail(s)`}
+                    {r.emails.length > 0 && ` · ${plural(r.emails.length, "e-mail")}`}
                   </div>
                 </div>
                 <Button

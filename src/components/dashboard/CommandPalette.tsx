@@ -103,7 +103,7 @@ export function CommandPalette({
             )}
             {groups.map((g) => (
               <div key={g.name} className="mb-1">
-                <div className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="px-2.5 pb-1 pt-2 text-xs font-medium text-muted-foreground">
                   {g.name}
                 </div>
                 {g.items.map(({ c, i }) => (

@@ -20,6 +20,7 @@ import {
   type PriorityClientsConfig,
 } from "@/lib/glpi/priority-clients";
 import { useDashboard } from "../shared";
+import { plural } from "@/lib/utils";
 
 /** Configurações → Avisos → Clientes prioritários. */
 export function PriorityClientsSection({ onCreateAlert }: { onCreateAlert: () => void }) {
@@ -112,7 +113,7 @@ export function PriorityClientsSection({ onCreateAlert }: { onCreateAlert: () =>
               ) : (
                 <p className="rounded-lg border border-warning/40 bg-warning-soft/40 px-3 py-2 text-sm">
                   {ranking.length
-                    ? `Só há ${ranking.length} cliente(s) nos chamados dos últimos ${RANKING_DAYS} dias, então todos seriam urgentes. Confira em Dados qual campo do GLPI é o cliente, ou escolha os clientes.`
+                    ? `Só há ${plural(ranking.length, "cliente")} nos chamados dos últimos ${RANKING_DAYS} dias, então todos seriam urgentes. Confira em Dados qual campo do GLPI é o cliente, ou escolha os clientes.`
                     : `Nenhum chamado com cliente nos últimos ${RANKING_DAYS} dias. Carregue os chamados ou escolha os clientes.`}
                 </p>
               )

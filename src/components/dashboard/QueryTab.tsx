@@ -38,6 +38,7 @@ import { SortableTH } from "@/components/ui/sortable";
 import { sortRows, type SortState } from "@/lib/glpi/table-view";
 import type { Ticket } from "@/lib/glpi/types";
 import { KpiCard, SectionTitle, slaTone, useDashboard } from "./shared";
+import { plural } from "@/lib/utils";
 
 /** Colunas do resultado e o valor usado para ordenar. */
 const COLUMNS: {
@@ -330,7 +331,7 @@ export function QueryTab() {
         </Notice>
       ) : (
         <>
-          <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="kpi-strip grid grid-cols-2 md:grid-cols-5">
             <KpiCard
               label="Encontrados"
               amount={k.total}
@@ -357,7 +358,7 @@ export function QueryTab() {
               <div className="text-sm text-muted-foreground">
                 {list.length > MAX_ROWS
                   ? `Exibindo ${MAX_ROWS} de ${list.length} chamados (a exportação inclui todos).`
-                  : `${list.length} chamado(s).`}
+                  : `${plural(list.length, "chamado")}.`}
               </div>
               <Button size="sm" variant="outline" onClick={exportCsv} disabled={!list.length}>
                 <Download /> Exportar CSV

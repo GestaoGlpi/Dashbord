@@ -59,7 +59,7 @@ export function sourceStatus(
 }
 
 const DOT: Record<StatusTone, string> = {
-  ok: "bg-[var(--chart-2)]",
+  ok: "bg-[var(--sidebar-accent)]",
   warn: "bg-amber-400",
   off: "bg-white/30",
 };
@@ -103,7 +103,7 @@ export function AppSidebar<T extends string>({
         />
         {!collapsed && (
           <div className="leading-tight">
-            <div className="text-[15px] font-semibold tracking-tight text-white">PontesTur</div>
+            <div className="font-display text-base font-bold text-white">PontesTur</div>
             <div className="text-[11px] text-sidebar-muted">Painel Executivo GLPI</div>
           </div>
         )}
@@ -128,7 +128,7 @@ export function AppSidebar<T extends string>({
                   : "text-sidebar-foreground/75 hover:bg-white/5 hover:text-white",
               )}
             >
-              <span className={cn(on && "text-[var(--chart-2)]")}>{t.icon}</span>
+              <span className={cn(on && "text-[var(--sidebar-accent)]")}>{t.icon}</span>
               {!collapsed && t.label}
               {!!t.badge && (
                 <span

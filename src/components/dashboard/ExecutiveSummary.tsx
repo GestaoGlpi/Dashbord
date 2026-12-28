@@ -203,7 +203,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
 
   if (tvMode) {
     return (
-      <div className="stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="animate-fade-in grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi
           sk="total"
           higherIsBetter={false}
@@ -256,7 +256,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
   if (variant === "sources" && !Object.keys(sources).length) return null;
   return (
     <div className="space-y-2">
-      <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="kpi-strip animate-fade-in grid grid-cols-2 md:grid-cols-4">
         {shows("total") && (
           <Kpi
             sk="total"

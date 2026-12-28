@@ -420,7 +420,7 @@ export function PanelsTab() {
                       </div>
                     )}
                     {open && items.length > 0 && (
-                      <div className="print-grid stagger grid grid-cols-1 gap-4 lg:grid-cols-6">
+                      <div className="print-grid grid grid-cols-1 gap-4 lg:grid-cols-6">
                         {items.map((w) => {
                           const i = panel.widgets.indexOf(w);
                           return (

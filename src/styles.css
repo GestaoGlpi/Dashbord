@@ -24,22 +24,24 @@
   --sidebar-foreground: #d7e7d7;
   --sidebar-muted: #8fae91;
   --sidebar-active: rgba(255, 255, 255, 0.1);
+  --sidebar-accent: #7cc47f;
 
-  --success: #2e7d32;
+  --success: #276b2b;
   --success-soft: #e6f4e7;
-  --danger: #d32f2f;
+  --danger: #c02626;
   --danger-soft: #fdecec;
-  --warning: #b7791f;
+  --warning: #8f5b0c;
   --warning-soft: #fdf4e3;
 
+  /* séries dos gráficos: ordem validada para daltonismo e contraste; não reordenar */
   --chart-1: #2d6a2e;
-  --chart-2: #5aa65d;
-  --chart-3: #c9a227;
-  --chart-4: #3b82a6;
-  --chart-5: #8b5cf6;
-  --chart-6: #e07a4f;
-  --chart-7: #14b8a6;
-  --chart-8: #94a3b8;
+  --chart-2: #c79a16;
+  --chart-3: #2b7bb9;
+  --chart-4: #d9643a;
+  --chart-5: #a8325e;
+  --chart-6: #7f8f2a;
+  --chart-7: #7c5cbf;
+  --chart-8: #12947f;
 
   /* métricas neutras (sem juízo de valor) */
   --neutral: #64748b;
@@ -77,14 +79,14 @@
   --warning: #f0b450;
   --warning-soft: #33280f;
 
-  --chart-1: #5fb463;
-  --chart-2: #9ad89c;
-  --chart-3: #e3c14f;
-  --chart-4: #60a5c8;
-  --chart-5: #a78bfa;
-  --chart-6: #f0946b;
-  --chart-7: #2dd4bf;
-  --chart-8: #7c8a96;
+  --chart-1: #368a3c;
+  --chart-2: #bf921c;
+  --chart-3: #4a94d0;
+  --chart-4: #dd7448;
+  --chart-5: #b8446f;
+  --chart-6: #8f9f3a;
+  --chart-7: #9678dc;
+  --chart-8: #1fa38f;
 
   --neutral: #94a3b8;
 
@@ -118,7 +120,8 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
 
-  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  /* Overpass: desenhada a partir das placas de rodovia */
+  --font-display: "Overpass", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
@@ -202,6 +205,19 @@
     font-family: var(--font-display);
     letter-spacing: -0.01em;
   }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* foco do teclado sempre visível; quem tem anel próprio o substitui */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .bg-sidebar :focus-visible {
+    outline-color: var(--sidebar-accent);
+  }
   ::selection {
     background: var(--brand-glow);
   }
@@ -223,6 +239,36 @@
   box-shadow: var(--shadow-card);
 }
 
+/* faixa de indicadores: uma superfície só, dividida por linhas finas */
+.kpi-strip {
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.kpi-strip > * {
+  margin: -1px 0 0 -1px;
+  border-width: 1px 0 0 1px;
+  border-radius: 0;
+}
+.kpi-strip > *:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  box-shadow: none;
+}
+.kpi-strip > button:hover {
+  background: color-mix(in srgb, var(--muted) 60%, var(--card));
+}
+
+/* rolagem lateral: sombra na borda enquanto houver coluna escondida */
+.scroll-hint {
+  background:
+    linear-gradient(90deg, var(--card) 30%, transparent) 0 0 / 32px 100% no-repeat local,
+    linear-gradient(-90deg, var(--card) 30%, transparent) 100% 0 / 32px 100% no-repeat local,
+    linear-gradient(90deg, rgba(15, 36, 18, 0.16), transparent) 0 0 / 10px 100% no-repeat scroll,
+    linear-gradient(-90deg, rgba(15, 36, 18, 0.16), transparent) 100% 0 / 10px 100% no-repeat scroll;
+}
+
 .lift {
   transition: border-color 0.15s ease;
 }
@@ -235,31 +281,6 @@
   background-size: 800px 100%;
   animation: var(--animate-shimmer);
   border-radius: 0.5rem;
-}
-
-.stagger > * {
-  animation: var(--animate-slide-up);
-}
-.stagger > *:nth-child(2) {
-  animation-delay: 40ms;
-}
-.stagger > *:nth-child(3) {
-  animation-delay: 80ms;
-}
-.stagger > *:nth-child(4) {
-  animation-delay: 120ms;
-}
-.stagger > *:nth-child(5) {
-  animation-delay: 160ms;
-}
-.stagger > *:nth-child(6) {
-  animation-delay: 200ms;
-}
-.stagger > *:nth-child(7) {
-  animation-delay: 240ms;
-}
-.stagger > *:nth-child(8) {
-  animation-delay: 280ms;
 }
 
 .recharts-wrapper,
@@ -313,6 +334,9 @@
   }
   .print-only {
     display: block !important;
+  }
+  .scroll-hint {
+    background: none !important;
   }
   .print-main {
     margin: 0 !important;

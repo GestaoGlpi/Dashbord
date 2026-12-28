@@ -8,6 +8,7 @@ import { sameClient } from "@/lib/glpi/priority-clients";
 import { useChargeCandidates } from "../charges/use-charge-candidates";
 import { useDashboard } from "../shared";
 import { useTicketDetails } from "../TicketDetails";
+import { plural } from "@/lib/utils";
 
 /** Os clientes prioritários e os chamados urgentes de cada um, agora. */
 export function PriorityClientsCard() {
@@ -22,10 +23,9 @@ export function PriorityClientsCard() {
         <div>
           <h2 className="text-sm font-semibold">Clientes prioritários</h2>
           <p className="text-xs text-muted-foreground">
-            {urgent.length
-              ? `${fmtNumber(urgent.length)} urgente(s) agora`
-              : "Nenhum urgente agora"}{" "}
-            · resolver em até {formatElapsed(priority.resolveHours)}
+            {urgent.length ? `${plural(urgent.length, "urgente")} agora` : "Nenhum urgente agora"}
+            {", "}
+            resolver em até {formatElapsed(priority.resolveHours)}
           </p>
         </div>
         {isAdmin && (
@@ -56,7 +56,7 @@ export function PriorityClientsCard() {
                     tickets: mine.map((c) => c.ticket).filter(isOpen),
                   })
                 }
-                className="flex w-full items-baseline gap-3 px-4 py-2.5 text-left text-sm transition-colors enabled:hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+                className="flex w-full items-baseline gap-3 px-4 py-2.5 text-left text-sm transition-colors enabled:hover:bg-muted/60 focus-visible:-outline-offset-2"
               >
                 <span className="num w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
                 <span className="min-w-0 flex-1 truncate" title={name}>
@@ -68,7 +68,7 @@ export function PriorityClientsCard() {
                     <span className="ml-1.5 text-xs text-muted-foreground">
                       {left < 0
                         ? `venceu há ${formatElapsed(-left)}`
-                        : `restam ${formatElapsed(left)}${overdue ? ` · ${fmtNumber(overdue)} vencido(s)` : ""}`}
+                        : `restam ${formatElapsed(left)}${overdue ? `, ${plural(overdue, "vencido")}` : ""}`}
                     </span>
                   </span>
                 ) : (

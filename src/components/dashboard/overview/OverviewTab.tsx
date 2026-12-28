@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowRight, CheckCircle2, Database } from "lucide-react";
+import { CheckCircle2, Database } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, Segmented } from "@/components/ui/misc";
@@ -14,6 +14,7 @@ import { SetupChecklist } from "../onboarding/SetupChecklist";
 import { useDashboard } from "../shared";
 import { normName } from "../technician/TechnicianLink";
 import { useTicketDetails } from "../TicketDetails";
+import { plural } from "@/lib/utils";
 
 const MAX_ACTIONS = 6;
 
@@ -67,13 +68,13 @@ function ActionList() {
         title="Precisa de ação"
         description={
           candidates.length
-            ? `${fmtNumber(critical)} crítico(s) e ${fmtNumber(candidates.length - critical)} em atenção agora`
+            ? `${plural(critical, "crítico")} e ${fmtNumber(candidates.length - critical)} em atenção agora`
             : "Em aberto agora, de qualquer período"
         }
       >
         {candidates.length > 0 && (
           <Button size="sm" variant="ghost" onClick={() => goTo("charges")}>
-            Ver todos <ArrowRight />
+            Ver todos
           </Button>
         )}
       </PanelHeader>
@@ -133,7 +134,7 @@ function Workload() {
                     : openDetails({ title: `Em aberto · ${r.name}`, tickets: r.tickets })
                 }
                 title={hasPage(r.name) ? "Ver a página do técnico" : "Ver os chamados"}
-                className="block w-full px-4 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+                className="block w-full px-4 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2"
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0 truncate text-sm">
@@ -148,17 +149,20 @@ function Workload() {
                     <b className="font-semibold">{fmtNumber(r.open)}</b>
                     {r.critical > 0 && (
                       <span className="ml-1.5 text-xs text-danger">
-                        {fmtNumber(r.critical)} crítico(s)
+                        {plural(r.critical, "crítico")}
                       </span>
                     )}
                   </span>
                 </span>
                 <span
                   aria-hidden
-                  className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-muted"
+                  className="mt-1.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-muted"
                 >
                   <span className="bg-danger" style={{ width: `${(r.critical / max) * 100}%` }} />
-                  <span className="bg-warning" style={{ width: `${(r.attention / max) * 100}%` }} />
+                  <span
+                    className="bg-[var(--chart-2)]"
+                    style={{ width: `${(r.attention / max) * 100}%` }}
+                  />
                   <span
                     className="bg-neutral/50"
                     style={{ width: `${((r.open - r.critical - r.attention) / max) * 100}%` }}

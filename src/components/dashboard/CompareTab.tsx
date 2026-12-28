@@ -77,6 +77,8 @@ import { HeightControl } from "./HeightControl";
 import {
   CenterMessage,
   ChartBody,
+  legendProps,
+  legendText,
   KpiCard,
   SectionTitle,
   tooltipStyle,
@@ -84,7 +86,7 @@ import {
 } from "./shared";
 
 const COLOR_A = "var(--chart-1)";
-const COLOR_B = "var(--chart-3)";
+const COLOR_B = "var(--chart-2)";
 
 function fmtKpi(v: number | null, unit: KpiComparison["unit"]) {
   if (unit === "pp") return fmtPct(v);
@@ -221,7 +223,7 @@ export function CompareTab() {
         </CardContent>
       </Card>
 
-      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="kpi-strip grid grid-cols-2 lg:grid-cols-4">
         {kpis.map((row) => {
           const better =
             row.diff == null || row.diff === 0 || row.key === "total" // volume: neutro
@@ -262,50 +264,23 @@ export function CompareTab() {
         })}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="lift flex items-start gap-3 rounded-xl border border-success/30 bg-success-soft p-4">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-success text-white">
-            <TrendingUp className="h-5 w-5" />
-          </span>
-          <div>
-            <div className="text-xs font-medium uppercase text-success">
-              Maior evolução (equipe)
-            </div>
-            <div className="font-medium">
-              {hl.best ? `${hl.best.group}: ${hl.best.text}` : "Sem melhora identificada."}
-            </div>
-          </div>
-        </div>
-        <div
-          className={cn(
-            "lift flex items-start gap-3 rounded-xl border p-4",
-            hl.attention ? "border-danger/30 bg-danger-soft" : "bg-card",
-          )}
-        >
-          <span
-            className={cn(
-              "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white",
-              hl.attention ? "bg-danger shadow-danger/30" : "bg-muted-foreground/60",
-            )}
-          >
-            <TriangleAlert className="h-5 w-5" />
-          </span>
-          <div>
-            <div
-              className={cn(
-                "text-xs font-medium uppercase",
-                hl.attention ? "text-danger" : "text-muted-foreground",
-              )}
-            >
-              Ponto de atenção (equipe)
-            </div>
-            <div className="font-medium">
-              {hl.attention
-                ? `${hl.attention.group}: ${hl.attention.text}`
-                : "Nenhum aumento relevante."}
-            </div>
-          </div>
-        </div>
+      <div className="kpi-strip grid md:grid-cols-2">
+        <Highlight
+          icon={<TrendingUp />}
+          tone={hl.best ? "text-success" : "text-muted-foreground"}
+          title="Equipe que mais evoluiu"
+          text={hl.best ? `${hl.best.group}: ${hl.best.text}` : "Sem melhora identificada."}
+        />
+        <Highlight
+          icon={<TriangleAlert />}
+          tone={hl.attention ? "text-danger" : "text-muted-foreground"}
+          title="Equipe que pede atenção"
+          text={
+            hl.attention
+              ? `${hl.attention.group}: ${hl.attention.text}`
+              : "Nenhum aumento relevante."
+          }
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -418,7 +393,7 @@ function ComparisonChartView({
               contentStyle={tooltipStyle}
               formatter={(v: any) => (v == null ? "—" : fmt(Number(v)))}
             />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
+            <Legend {...legendProps} formatter={legendText} />
             <Line
               name="A · Atual"
               type="monotone"
@@ -447,7 +422,7 @@ function ComparisonChartView({
   if (chart.type === "table") {
     const pp = METRICS[chart.metric].unit === "pct";
     return (
-      <ChartBody height={chart.height} className="overflow-auto">
+      <ChartBody height={chart.height} fit className="overflow-auto">
         <Table>
           <THead>
             <tr>
@@ -500,12 +475,12 @@ function ComparisonChartView({
             formatter={(v: any) => fmt(Number(v))}
             cursor={{ fill: "var(--muted)" }}
           />
-          <Legend wrapperStyle={{ fontSize: 11 }} />
+          <Legend {...legendProps} formatter={legendText} />
           <Bar
             name="A · Atual"
             dataKey="a"
             fill={COLOR_A}
-            radius={[6, 6, 0, 0]}
+            radius={[4, 4, 0, 0]}
             maxBarSize={40}
             animationDuration={700}
           />
@@ -513,7 +488,7 @@ function ComparisonChartView({
             name="B · Referência"
             dataKey="b"
             fill={COLOR_B}
-            radius={[6, 6, 0, 0]}
+            radius={[4, 4, 0, 0]}
             maxBarSize={40}
             animationDuration={700}
           />
@@ -605,5 +580,27 @@ function ComparisonChartDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Highlight({
+  icon,
+  tone,
+  title,
+  text,
+}: {
+  icon: React.ReactNode;
+  tone: string;
+  title: string;
+  text: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 px-4 py-3.5">
+      <span className={cn("mt-0.5 [&_svg]:h-5 [&_svg]:w-5", tone)}>{icon}</span>
+      <div>
+        <div className="text-[13px] text-muted-foreground">{title}</div>
+        <div className="font-medium">{text}</div>
+      </div>
+    </div>
   );
 }

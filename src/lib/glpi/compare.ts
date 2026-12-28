@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { addDays, computeKpis, dayKey, inRange, parseDay, type Kpis } from "./metrics";
 import { groupKey, metricValue, type GroupBy, type MetricId, type WidgetWidth } from "./widgets";
 import type { DateRange, Ticket } from "./types";
@@ -241,9 +242,9 @@ export function highlights(
     .sort((x, y) => y.lateDelta - x.lateDelta)[0];
   const worstVol = stats.filter((s) => s.volDelta > 0).sort((x, y) => y.volDelta - x.volDelta)[0];
   const attention = worstLate
-    ? { group: worstLate.g, text: `+${worstLate.lateDelta} chamado(s) fora do SLA` }
+    ? { group: worstLate.g, text: `+${plural(worstLate.lateDelta, "chamado")} fora do SLA` }
     : worstVol
-      ? { group: worstVol.g, text: `+${worstVol.volDelta} chamado(s) no volume` }
+      ? { group: worstVol.g, text: `+${plural(worstVol.volDelta, "chamado")} no volume` }
       : null;
 
   return { best, attention };

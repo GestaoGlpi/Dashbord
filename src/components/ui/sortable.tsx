@@ -30,7 +30,7 @@ export function SortableTH({
     <th
       aria-sort={dir ? (dir === "asc" ? "ascending" : "descending") : "none"}
       className={cn(
-        "px-3 py-2 align-bottom font-medium",
+        "px-2 py-0 align-bottom font-medium sm:px-3",
         align === "right" ? "text-right" : "text-left",
         className,
       )}
@@ -40,7 +40,7 @@ export function SortableTH({
         onClick={() => onSort(nextSort(sort, id, first))}
         title={title ?? "Ordenar"}
         className={cn(
-          "group/sort inline-flex items-end align-bottom gap-1 rounded leading-tight transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+          "group/sort inline-flex min-h-8 cursor-pointer items-end gap-1 rounded py-2 align-bottom leading-tight transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
           align === "right" && "flex-row-reverse text-right",
           dir && "text-foreground",
         )}

@@ -8,7 +8,7 @@ import {
   type ChargeCandidate,
 } from "@/lib/glpi/charges";
 import { glpiTicketUrl } from "@/lib/glpi/operations";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { useDashboard } from "../shared";
 import { ChargeLevelBadge, LastChargeLabel, levelBorder } from "./ChargeBadge";
 import { useCharge } from "./ChargeDialog";
@@ -36,8 +36,8 @@ export function ChargeRow({
       className={cn(
         "grid items-center gap-x-4 gap-y-1 px-4 py-2.5",
         compact
-          ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,200px)_auto]"
-          : "md:grid-cols-[minmax(0,1fr)_150px_minmax(0,220px)_auto]",
+          ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,230px)_auto]"
+          : "md:grid-cols-[minmax(0,1fr)_150px_minmax(0,240px)_auto]",
         levelBorder(c.assessment.level),
       )}
     >
@@ -60,11 +60,9 @@ export function ChargeRow({
           </span>
         </div>
         <div className="truncate text-xs text-muted-foreground">
-          {c.assessment.urgent && (
-            <span className="font-medium text-foreground">{t.client} · </span>
-          )}
-          {showTechnician && `${t.technician} · `}
-          {t.category} · {ticketStatusLabel(t)}
+          {c.assessment.urgent && <span className="font-medium text-foreground">{t.client}, </span>}
+          {showTechnician && `${t.technician}, `}
+          {t.category}, {ticketStatusLabel(t).toLowerCase()}
         </div>
       </div>
       {!compact && (
@@ -85,10 +83,14 @@ export function ChargeRow({
       <div className="min-w-0 space-y-0.5">
         <ChargeLevelBadge assessment={c.assessment} />
         <div
-          className="truncate text-[11px] text-muted-foreground"
+          className="text-xs leading-snug text-muted-foreground"
           title={c.assessment.reasons.map((r) => r.text).join("\n")}
         >
-          {c.assessment.reasons.map((r) => r.text).join(" · ")}
+          <span className="inline-block first-letter:uppercase">
+            {c.assessment.reasons[0]?.text}
+          </span>
+          {c.assessment.reasons.length > 1 &&
+            `, e mais ${plural(c.assessment.reasons.length - 1, "motivo")}`}
         </div>
         <LastChargeLabel record={byTicket.get(t.id)} cfg={cfg} />
       </div>

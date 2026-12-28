@@ -5,6 +5,7 @@ import { refreshDatasetFn } from "@/lib/glpi/dataset.functions";
 import { readDocument } from "@/lib/workspace";
 import type { Dataset } from "@/lib/glpi/types";
 import { docQueryKey } from "./use-workspace";
+import { plural } from "@/lib/utils";
 
 export interface RefreshConfig {
   /** Intervalo padrão em minutos para quem ainda não escolheu no cabeçalho (0 = usa 5 min). */
@@ -114,7 +115,7 @@ export function useDashboardRefresh(opts: {
             message =
               dataset.source === "json"
                 ? `Dados atualizados: ${r.total} chamados.`
-                : `Dados atualizados: ${r.fetched} chamado(s) novo(s) ou alterado(s).`;
+                : `Dados atualizados: ${plural(r.fetched, "chamado novo ou alterado", "chamados novos ou alterados")}.`;
         }
         // 1) chamados: busca explícita, que falha de verdade sem rede (e mantém os dados em cache)
         await qc.fetchQuery({
