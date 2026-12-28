@@ -159,6 +159,33 @@ describe("painéis prontos", () => {
     ]);
   });
 
+  it("tempo em Pendente traz o total e a média", async () => {
+    const r = await run("tempo-pendente");
+    // só o nº 2 esperou (3 h); a média é sobre os 2 solucionados do mês
+    expect(r.rows).toEqual([
+      expect.objectContaining({
+        equipe: "Sistemas",
+        com_espera: "0x1",
+        total_em_pendente: "0d 0h 0m x 0d 3h 0m",
+        media_em_pendente: "0d 0h 0m x 0d 1h 30m",
+      }),
+    ]);
+  });
+
+  it("cliente e categoria traz também o total do cliente", async () => {
+    const r = await run("cliente-categoria");
+    // outubro: 1 Cadastro; novembro: 2 Cadastro e 1 Rede
+    expect(r.rows).toEqual([
+      {
+        cliente: "Hotel Sol",
+        categoria: "Cadastro",
+        total_do_cliente: "1x3",
+        chamados: "1x2",
+      },
+      { cliente: "Hotel Sol", categoria: "Rede", total_do_cliente: "1x3", chamados: "0x1" },
+    ]);
+  });
+
   it("primeiro contato, backlog e mapa de calor", async () => {
     const fcr = await run("primeiro-contato");
     expect(fcr.rows.find((x) => x.categoria === "Cadastro")).toMatchObject({

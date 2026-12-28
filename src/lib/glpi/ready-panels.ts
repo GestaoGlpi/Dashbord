@@ -27,6 +27,8 @@ type Metric = {
   /** Agregação calculada nos dois períodos. */
   expr: string;
   as: "comparar" | "comparar_tempo" | "comparar_pct" | "tendencia";
+  /** Total de um grupo maior (ex.: do cliente), repetido em cada linha dele. */
+  totalBy?: string;
 };
 const count = (name = "chamados"): Metric => ({ name, expr: "COUNT(*)", as: "comparar" });
 const time = (name: string, column: string): Metric => ({
@@ -52,6 +54,8 @@ function compare(o: {
 }): string {
   const by = o.by.join(", ");
   const where = o.where ? `\n   WHERE ${o.where}` : "";
+  const value = (alias: string, m: Metric, i: number) =>
+    m.totalBy ? `SUM(${alias}.m${i + 1}) OVER (PARTITION BY g.${m.totalBy})` : `${alias}.m${i + 1}`;
   const cols = o.metrics.map((m, i) => `         ${m.expr} AS m${i + 1}`).join(",\n");
   const extra = (o.current ?? []).map(([e], i) => `,\n         ${e} AS x${i + 1}`).join("");
   return `WITH atual AS (
@@ -69,7 +73,9 @@ ${cols}
 )
 SELECT ${o.by.map((b) => `g.${b}`).join(", ")},
 ${[
-  ...o.metrics.map((m, i) => `       ${m.as}(p.m${i + 1}, a.m${i + 1}) AS ${m.name}`),
+  ...o.metrics.map(
+    (m, i) => `       ${m.as}(${value("p", m, i)}, ${value("a", m, i)}) AS ${m.name}`,
+  ),
   ...(o.current ?? []).map(([, n], i) => `       a.x${i + 1} AS ${n}`),
 ].join(",\n")}
   FROM grupos g
@@ -355,9 +361,14 @@ export const READY_QUERIES: ReadyQuery[] = [
   {
     id: "pronto:cliente-categoria",
     name: "Quantidade de chamados por cliente e categoria",
-    description: "Volume de cada cliente, comparado com o período anterior.",
+    description: "Total de cada cliente e a divisão por categoria, contra o período anterior.",
     view: TABLE,
-    sql: compare({ by: ["cliente", "categoria"], metrics: [count()], limit: 500 }),
+    sql: compare({
+      by: ["cliente", "categoria"],
+      metrics: [{ ...count("total_do_cliente"), totalBy: "cliente" }, count()],
+      order: "SUM(a.m1) OVER (PARTITION BY g.cliente) DESC, g.cliente, a.m2 DESC",
+      limit: 500,
+    }),
   },
   {
     id: "pronto:top-clientes-abertos",
@@ -469,7 +480,8 @@ SELECT date_format(d, '%d/%m') AS dia,
   {
     id: "pronto:tempo-pendente",
     name: "Tempo parado em Pendente",
-    description: "Quanto do atendimento foi espera por cliente ou terceiro.",
+    description:
+      "Espera por cliente ou terceiro: total e média por chamado, ao lado do tempo da equipe.",
     needs: "history",
     view: SHORT,
     sql: compare({
@@ -477,9 +489,14 @@ SELECT date_format(d, '%d/%m') AS dia,
       where: ATTENDED,
       metrics: [
         { name: "com_espera", expr: "SUM(horas_pendente > 0)", as: "comparar" },
-        time("tempo_total", "horas_atendimento"),
-        time("tempo_pendente", "horas_pendente"),
-        time("tempo_nossa_mao", "horas_nossa_mao"),
+        {
+          name: "total_em_pendente",
+          expr: "SUM(horas_pendente) * 3600",
+          as: "comparar_tempo",
+        },
+        time("media_em_pendente", "horas_pendente"),
+        time("media_total", "horas_atendimento"),
+        time("media_nossa_mao", "horas_nossa_mao"),
       ],
     }),
   },
