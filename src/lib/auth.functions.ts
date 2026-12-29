@@ -22,14 +22,9 @@ import {
   verifyPassword,
   type Role,
 } from "./server/auth.server";
-import {
-  isAllowedEmail,
-  isMailConfigured,
-  requiresEmailVerification,
-  serverConfig,
-} from "./server/config.server";
+import { isAllowedEmail, serverConfig } from "./server/config.server";
 import { audit, getDb, nowIso } from "./server/db.server";
-import { sendMail } from "./server/mail.server";
+import { isMailConfigured, requiresEmailVerification, sendMail } from "./server/mail.server";
 
 const ip = () => {
   try {

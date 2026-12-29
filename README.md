@@ -53,8 +53,8 @@ Para recomeçar do zero (apaga contas, painéis e configurações):
 docker compose down -v
 ```
 
-> Ambiente local: portas presas a `127.0.0.1`. Para uso real, troque `CRON_SECRET`, aponte `SMTP_*`
-> para o servidor de e-mail da empresa, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
+> Ambiente local: portas presas a `127.0.0.1`. Para uso real, troque `CRON_SECRET`, preencha
+> **Configurações → Avisos → Envio de e-mail**, ajuste `APP_URL` e `ALLOWED_EMAIL_DOMAINS`, e publique atrás
 > de HTTPS.
 
 ## De onde vêm os chamados
@@ -210,15 +210,15 @@ empresa ou no seu computador. Fontes JSON públicas (como o PowerDash) funcionam
 
 ## Configuração (variáveis de ambiente)
 
-| Variável                                                                       | Padrão                  | Função                                                                                      |
-| ------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------- |
-| `ALLOWED_EMAIL_DOMAINS`                                                        | `pontestur.com.br`      | Domínios que podem criar conta e entrar (vírgula separa vários)                             |
-| `NEW_USERS_ROLE`                                                               | `viewer`                | Papel de novas contas: `viewer` ou `none` (aguardar liberação)                              |
-| `APP_URL`                                                                      | `http://localhost:3080` | Endereço usado nos links enviados por e-mail                                                |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | —                       | Envio de e-mail. Com SMTP, a confirmação de e-mail é obrigatória                            |
-| `CRON_SECRET`                                                                  | —                       | Credencial de `POST /api/public/jobs/run`                                                   |
-| `TRUST_PROXY`                                                                  | `false`                 | `true` só com um proxy reverso na frente (usa o IP que ele informa no limite de tentativas) |
-| `DATA_DIR`                                                                     | `.data`                 | Pasta do banco da aplicação (`app.db`)                                                      |
+| Variável                                                                       | Padrão                  | Função                                                                                                    |
+| ------------------------------------------------------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `ALLOWED_EMAIL_DOMAINS`                                                        | `pontestur.com.br`      | Domínios que podem criar conta e entrar (vírgula separa vários)                                           |
+| `NEW_USERS_ROLE`                                                               | `viewer`                | Papel de novas contas: `viewer` ou `none` (aguardar liberação)                                            |
+| `APP_URL`                                                                      | `http://localhost:3080` | Endereço usado nos links enviados por e-mail                                                              |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | —                       | Envio de e-mail quando não há conta salva na tela. Com e-mail ativo, a confirmação de conta é obrigatória |
+| `CRON_SECRET`                                                                  | —                       | Credencial de `POST /api/public/jobs/run`                                                                 |
+| `TRUST_PROXY`                                                                  | `false`                 | `true` só com um proxy reverso na frente (usa o IP que ele informa no limite de tentativas)               |
+| `DATA_DIR`                                                                     | `.data`                 | Pasta do banco da aplicação (`app.db`)                                                                    |
 
 Modelo completo em `.env.example`.
 

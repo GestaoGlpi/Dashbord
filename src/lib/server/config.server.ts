@@ -29,12 +29,6 @@ export const serverConfig = {
   },
 };
 
-export const isMailConfigured = () => !!serverConfig.smtp.host;
-
-/** Confirmação de e-mail obrigatória sempre que houver SMTP (pode ser desligada explicitamente). */
-export const requiresEmailVerification = () =>
-  isMailConfigured() && process.env.REQUIRE_EMAIL_VERIFICATION !== "false";
-
 export function isAllowedEmail(email: string): boolean {
   const domain = email.trim().toLowerCase().split("@")[1] ?? "";
   return serverConfig.allowedDomains.includes(domain);

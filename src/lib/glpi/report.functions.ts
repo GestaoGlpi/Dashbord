@@ -1,10 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "../server/auth.server";
-import { isMailConfigured } from "../server/config.server";
 import { audit, getDb, readDoc } from "../server/db.server";
 import { processAlerts, sendReportNow } from "../server/jobs.server";
-import { sendMail } from "../server/mail.server";
+import { isMailConfigured, sendMail } from "../server/mail.server";
 import { postWebhook } from "../server/webhook.server";
 import type { ReportRun, ReportSchedule } from "./schedule";
 

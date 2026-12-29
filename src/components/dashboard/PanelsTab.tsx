@@ -1307,7 +1307,7 @@ function SendReportDialog({
               label="Destinatários"
               hint={
                 mailOn
-                  ? "Enviado pelo servidor (SMTP). Separe vários e-mails por vírgula."
+                  ? "Enviado pelo painel. Separe vários e-mails por vírgula."
                   : "Abre o seu programa de e-mail com assunto e corpo preenchidos; o envio não é automático."
               }
             >

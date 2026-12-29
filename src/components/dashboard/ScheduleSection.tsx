@@ -127,8 +127,8 @@ export function ScheduleSection() {
           title={mail.data?.configured ? "Envio por e-mail ativo" : "E-mail não configurado"}
         >
           {mail.data?.configured
-            ? "Os relatórios são enviados por e-mail (SMTP do servidor) e/ou webhook. "
-            : "Configure SMTP_HOST e as demais variáveis SMTP no servidor para enviar por e-mail; até lá, use webhook. "}
+            ? "Os relatórios são enviados por e-mail e/ou webhook. "
+            : "Para enviar por e-mail, preencha Envio de e-mail, no início desta página; até lá, use webhook. "}
           O serviço de agendamento chama <code>POST /api/public/jobs/run</code> a cada 5 minutos (já
           incluído no Docker). Atenção: o “dentro do SLA” do relatório usa todos os chamados do
           período como denominador, diferente do KPI principal (somente solucionados).

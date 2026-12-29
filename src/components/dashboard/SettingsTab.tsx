@@ -22,6 +22,7 @@ import { JsonSourcesSection } from "./JsonSourcesSection";
 import { KpiSourcesSection } from "./KpiSourcesSection";
 import { SqlSyncSection } from "./SqlSyncSection";
 import { GlpiApiSection } from "./settings/GlpiApiSection";
+import { MailSection } from "./settings/MailSection";
 import { JsonTicketsSection } from "./settings/JsonTicketsSection";
 import { TimeModeSection } from "./settings/TimeModeSection";
 import { RefreshSettings } from "./RefreshSettings";
@@ -55,7 +56,7 @@ const PARTS: { id: SettingsSection; label: string; description: string; icon: Re
       id: "avisos",
       label: "Avisos",
       description:
-        "Clientes prioritários, cobrança de chamados, alertas automáticos e relatórios agendados.",
+        "Envio de e-mail, clientes prioritários, cobrança de chamados, alertas automáticos e relatórios agendados.",
       icon: <BellRing />,
     },
     {
@@ -117,6 +118,7 @@ export function SettingsTab() {
       )}
       {current.id === "avisos" && (
         <>
+          <MailSection />
           <PriorityClientsSection onCreateAlert={() => setAlertDraft(newPriorityAlertRule())} />
           <ChargeChannelsSection />
           <ChargeSettingsSection />

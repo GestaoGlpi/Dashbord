@@ -203,3 +203,61 @@ describe("cobrança no Slack", () => {
     expect(isSlackChannelUrl("http://hooks.slack.com/services/T/B/x")).toBe(false);
   });
 });
+
+describe("envio de e-mail pela tela", () => {
+  const form = {
+    provider: "google" as const,
+    host: "",
+    port: 25,
+    email: "painel@pontestur.com.br",
+    user: "",
+    pass: "abcd efgh ijkl mnop",
+  };
+
+  it("preenche o servidor do provedor e limpa os espaços da senha de app", async () => {
+    const { completeMailSettings } = await import("../mail.server");
+    expect(completeMailSettings(form, null)).toMatchObject({
+      host: "smtp.gmail.com",
+      port: 587,
+      pass: "abcdefghijklmnop",
+    });
+  });
+
+  it("só reaproveita a senha salva no mesmo servidor e usuário", async () => {
+    const { completeMailSettings } = await import("../mail.server");
+    const saved = completeMailSettings(form, null);
+    const blank = { ...form, pass: "" };
+    expect(completeMailSettings(blank, saved).pass).toBe("abcdefghijklmnop");
+    expect(completeMailSettings({ ...blank, email: "x@pontestur.com.br" }, saved).pass).toBe("");
+    const other = { ...blank, provider: "outro" as const, host: "smtp.malicioso.com" };
+    expect(completeMailSettings(other, saved).pass).toBe("");
+  });
+
+  it("a conta da tela vale no lugar do servidor e exige confirmação de conta", async () => {
+    const m = await import("../mail.server");
+    expect(m.mailSource()).toBe("nenhum");
+    expect(m.requiresEmailVerification()).toBe(false);
+    m.saveMailSettings(m.completeMailSettings(form, null));
+    expect(m.mailSource()).toBe("painel");
+    expect(m.requiresEmailVerification()).toBe(true);
+    m.removeMailSettings();
+    expect(m.isMailConfigured()).toBe(false);
+    await expect(m.sendMail({ to: "a@b.com", subject: "x", text: "x" })).rejects.toThrow(
+      /não configurado/,
+    );
+  });
+
+  it("explica as falhas mais comuns", async () => {
+    const { explainMailError: ex } = await import("../mail.server");
+    const auth = (response: string) => ({ code: "EAUTH", response });
+    expect(
+      ex(auth("535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled")),
+    ).toMatch(/TI/);
+    expect(ex(auth("534-5.7.9 Application-specific password required"), "google")).toMatch(
+      /senha de app/,
+    );
+    expect(ex(auth("535-5.7.8 Username and Password not accepted"), "google")).toMatch(/16 letras/);
+    expect(ex({ code: "EDNS", message: "getaddrinfo ENOTFOUND smtp.x" })).toMatch(/não encontrado/);
+    expect(ex({ code: "ETIMEDOUT", message: "Connection timeout" })).toMatch(/não respondeu/);
+  });
+});

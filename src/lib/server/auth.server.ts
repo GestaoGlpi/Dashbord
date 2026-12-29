@@ -13,7 +13,8 @@ import {
   getRequestHeader,
   setCookie,
 } from "@tanstack/react-start/server";
-import { isAllowedEmail, requiresEmailVerification, serverConfig } from "./config.server";
+import { isAllowedEmail, serverConfig } from "./config.server";
+import { requiresEmailVerification } from "./mail.server";
 import { getDb, nowIso } from "./db.server";
 
 const scrypt = promisify(scryptCb) as (

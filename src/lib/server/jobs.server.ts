@@ -3,10 +3,10 @@ import { evaluateAlert, type AlertRule } from "../glpi/alerts";
 import { priorityRule, type PriorityClientsConfig } from "../glpi/priority-clients";
 import { buildScheduledSummary, isDue, type ReportSchedule } from "../glpi/schedule";
 import type { Dataset } from "../glpi/types";
-import { isMailConfigured, serverConfig } from "./config.server";
+import { serverConfig } from "./config.server";
 import { getDb, nowIso, readDoc } from "./db.server";
 import { autoSyncIfDue } from "./dataset-sync.server";
-import { sendMail } from "./mail.server";
+import { isMailConfigured, sendMail } from "./mail.server";
 import { postWebhook } from "./webhook.server";
 
 export function isCronAuthorized(header: string | null): boolean {
@@ -36,7 +36,7 @@ async function deliver(title: string, text: string, webhookUrl: string, emails: 
   }
   if (emails.length) {
     if (!isMailConfigured()) {
-      messages.push("E-mail não enviado: SMTP não configurado.");
+      messages.push("E-mail não enviado: envio não configurado em Configurações → Avisos.");
       fail++;
     } else {
       try {
@@ -44,7 +44,7 @@ async function deliver(title: string, text: string, webhookUrl: string, emails: 
         messages.push(`E-mail enviado a ${emails.length} destinatário(s).`);
         ok++;
       } catch (e: any) {
-        messages.push(`Falha no e-mail: ${e?.message ?? e}`);
+        messages.push(`E-mail não enviado: ${e?.message ?? e}`);
         fail++;
       }
     }
