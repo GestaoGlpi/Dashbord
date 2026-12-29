@@ -3,3 +3,6 @@ node_modules
 dist
 src/routeTree.gen.ts
 bun.lock
+
+# skills de terceiros: mantidas como vieram
+.claude/skills
