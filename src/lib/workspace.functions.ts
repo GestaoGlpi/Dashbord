@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "./server/auth.server";
 import { audit, deleteDoc, getDb, readDoc, writeDoc } from "./server/db.server";
+import { panelsForViewer } from "./server/widgets.server";
 
 export const DOCUMENT_KEYS = [
   "dataset",
@@ -37,8 +38,9 @@ const keySchema = z.enum(DOCUMENT_KEYS);
 export const getDocumentFn = createServerFn({ method: "GET" })
   .validator(z.object({ key: keySchema }))
   .handler(async ({ data }) => {
-    requireUser(ADMIN_ONLY_DOCS.includes(data.key) ? "admin" : "viewer");
+    const me = requireUser(ADMIN_ONLY_DOCS.includes(data.key) ? "admin" : "viewer");
     const doc = readDoc<unknown>(data.key);
+    if (doc && data.key === "panels" && me.role !== "admin") doc.data = panelsForViewer(doc.data);
     // conteúdo livre vai como texto JSON (o navegador converte)
     return doc
       ? { json: JSON.stringify(doc.data), updatedAt: doc.updatedAt, updatedBy: doc.updatedBy }
@@ -78,6 +80,14 @@ const ACTIVITY_ACTIONS = [
   "sql_test",
 ] as const;
 
+/** O que quem só visualiza pode registrar; o restante são ações de administrador. */
+const VIEWER_ACTIONS: readonly string[] = [
+  "export_excel",
+  "export_csv",
+  "export_pdf",
+  "open_email",
+];
+
 export const recordActivityFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
@@ -89,7 +99,7 @@ export const recordActivityFn = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const me = requireUser("viewer");
+    const me = requireUser(VIEWER_ACTIONS.includes(data.action) ? "viewer" : "admin");
     audit(me.id, me.label, data.action, data.target, data.details ?? {});
     return { ok: true as const };
   });

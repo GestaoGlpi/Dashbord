@@ -23,7 +23,7 @@ services:
       # Papel de novas contas do domínio: viewer (visualizador) ou none (aguardar liberação)
       NEW_USERS_ROLE: "viewer"
       # Credencial do serviço de agendamento
-      CRON_SECRET: "segredo-de-teste-local"
+      CRON_SECRET: "${CRON_SECRET:-segredo-de-teste-local}"
       # E-mail: aqui aponta para o Mailpit (teste). Em produção, use o SMTP da empresa.
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
@@ -56,7 +56,7 @@ services:
       - |
         while true; do
           sleep 300
-          curl -s -X POST -H "Authorization: Bearer segredo-de-teste-local" http://app:3000/api/public/jobs/run; echo
+          curl -s -X POST -H "Authorization: Bearer ${CRON_SECRET:-segredo-de-teste-local}" http://app:3000/api/public/jobs/run; echo
         done
     depends_on:
       - app

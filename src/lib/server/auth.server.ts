@@ -236,6 +236,17 @@ export const countAdmins = () =>
 // ---------------------------------------------------------------------------
 
 const attempts = new Map<string, { count: number; until: number }>();
+const MAX_KEYS = 5_000;
+
+/** Descarta contagens vencidas (e as mais antigas) para a lista não crescer sem limite. */
+function prune(now: number) {
+  if (attempts.size < MAX_KEYS) return;
+  for (const [k, a] of attempts) if (a.until <= now) attempts.delete(k);
+  for (const k of attempts.keys()) {
+    if (attempts.size < MAX_KEYS) break;
+    attempts.delete(k);
+  }
+}
 
 export function checkRateLimit(key: string, max = 8) {
   const now = Date.now();
@@ -249,8 +260,19 @@ export function checkRateLimit(key: string, max = 8) {
 export function registerFailure(key: string, windowMs = 15 * 60_000) {
   const now = Date.now();
   const a = attempts.get(key);
-  if (!a || a.until <= now) attempts.set(key, { count: 1, until: now + windowMs });
-  else a.count++;
+  if (!a || a.until <= now) {
+    prune(now);
+    attempts.set(key, { count: 1, until: now + windowMs });
+  } else a.count++;
+}
+
+/**
+ * Conta a tentativa antes de executá-la: pedidos simultâneos não passam do limite.
+ * Em caso de sucesso, quem chama zera a contagem com clearFailures.
+ */
+export function takeAttempt(key: string, max?: number) {
+  checkRateLimit(key, max);
+  registerFailure(key);
 }
 
 export const clearFailures = (key: string) => attempts.delete(key);

@@ -8,7 +8,9 @@ export function useAccess() {
 
   const refresh = useCallback(async () => {
     try {
-      setUser(await getCurrentUser());
+      const next = await getCurrentUser();
+      // mesma conta: mantém o objeto, para a verificação periódica não redesenhar o painel
+      setUser((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
     } catch {
       // falha de rede: mantém a conta atual e tenta de novo na próxima verificação
       // (o servidor continua validando a sessão em cada operação)

@@ -57,14 +57,16 @@ const FORBIDDEN = [
 
 export type SqlGuardResult = { ok: true; sql: string } | { ok: false; error: string };
 
-/** Remove comentários e conteúdo de strings para análise de palavras-chave. */
+/**
+ * Remove comentários e conteúdo de strings para análise de palavras-chave. Tudo em uma única
+ * passada: um comentário dentro de aspas (ou o contrário) não esconde parte da consulta.
+ * No MySQL, "--" só inicia comentário quando seguido de espaço.
+ */
 function stripForAnalysis(sql: string): string {
-  return sql
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/(--|#)[^\n]*/g, " ")
-    .replace(/'(?:[^'\\]|\\.|'')*'/g, "''")
-    .replace(/"(?:[^"\\]|\\.|"")*"/g, '""')
-    .replace(/`[^`]*`/g, "``");
+  return sql.replace(
+    /'(?:[^'\\]|\\[\s\S]|'')*'|"(?:[^"\\]|\\[\s\S]|"")*"|`[^`]*`|\/\*[\s\S]*?\*\/|--(?=\s|$)[^\n]*|#[^\n]*/g,
+    (m) => (/^['"`]/.test(m) ? m[0] + m[0] : " "),
+  );
 }
 
 export function validateReadOnlySql(input: string): SqlGuardResult {

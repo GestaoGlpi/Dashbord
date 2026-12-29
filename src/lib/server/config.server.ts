@@ -16,6 +16,8 @@ export const serverConfig = {
   allowedDomains: list(process.env.ALLOWED_EMAIL_DOMAINS, "pontestur.com.br"),
   /** Papel dado automaticamente a novas contas do domínio permitido. */
   newUserRole: (process.env.NEW_USERS_ROLE === "none" ? null : "viewer") as "viewer" | null,
+  /** Há um proxy reverso confiável na frente, que informa o IP real de quem acessa. */
+  trustProxy: process.env.TRUST_PROXY === "true",
   cronSecret: process.env.CRON_SECRET ?? "",
   smtp: {
     host: process.env.SMTP_HOST ?? "",

@@ -22,25 +22,17 @@ import {
   Users,
   UserRound,
   UsersRound,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BrandMark } from "@/components/dashboard/Brand";
 import { ChartActionsProvider } from "@/components/dashboard/ChartActions";
 import { CommandPalette, type Command } from "@/components/dashboard/CommandPalette";
-import { CompareTab } from "@/components/dashboard/CompareTab";
 import { ExecutiveSummary } from "@/components/dashboard/ExecutiveSummary";
-import { OverviewTab } from "@/components/dashboard/overview/OverviewTab";
 import { decodeFilters, encodeFilters, loadFilters, saveFilters } from "@/lib/filter-storage";
 import type { SavedView, ViewTab } from "@/lib/views";
 import { SavedViews } from "@/components/dashboard/layout/SavedViews";
 import { normName } from "@/components/dashboard/technician/TechnicianLink";
-import { TechnicianPage } from "@/components/dashboard/technician/TechnicianPage";
 import type { FilterValues } from "@/lib/glpi/json-source";
-import { PanelsTab } from "@/components/dashboard/PanelsTab";
-import { QueriesTab } from "@/components/dashboard/queries/QueriesTab";
-import { QueryTab } from "@/components/dashboard/QueryTab";
-import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import {
   DashboardProvider,
   uniqueSorted,
@@ -52,14 +44,14 @@ import {
 import { TicketDetailsProvider } from "@/components/dashboard/TicketDetails";
 import { AutoRefreshControl } from "@/components/dashboard/AutoRefreshControl";
 import { ChargeProvider } from "@/components/dashboard/charges/ChargeDialog";
-import { ChargesTab } from "@/components/dashboard/charges/ChargesTab";
 import { PriorityWatcher } from "@/components/dashboard/priority/PriorityWatcher";
 import { usePriorityRule } from "@/hooks/use-priority-clients";
 import { useChargeCandidates } from "@/components/dashboard/charges/use-charge-candidates";
 import { AppSidebar } from "@/components/dashboard/layout/AppSidebar";
 import { FilterBar } from "@/components/dashboard/layout/FilterBar";
 import { HeaderMenu } from "@/components/dashboard/layout/HeaderMenu";
-import { ActivityTab, UsersTab } from "@/components/dashboard/UsersTab";
+import { lazyTab, whenIdle } from "@/components/dashboard/layout/lazy-tab";
+import { TvHeader } from "@/components/dashboard/layout/TvHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton, Spinner } from "@/components/ui/misc";
 import { useAccess } from "@/hooks/use-access";
@@ -94,6 +86,36 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   ssr: false,
   component: DashboardPage,
 });
+
+// cada tela vem em um arquivo próprio: a primeira abre sem esperar pelas outras
+const OverviewTab = lazyTab(() =>
+  import("@/components/dashboard/overview/OverviewTab").then((m) => m.OverviewTab),
+);
+const PanelsTab = lazyTab(() =>
+  import("@/components/dashboard/PanelsTab").then((m) => m.PanelsTab),
+);
+const QueryTab = lazyTab(() => import("@/components/dashboard/QueryTab").then((m) => m.QueryTab));
+const QueriesTab = lazyTab(() =>
+  import("@/components/dashboard/queries/QueriesTab").then((m) => m.QueriesTab),
+);
+const ChargesTab = lazyTab(() =>
+  import("@/components/dashboard/charges/ChargesTab").then((m) => m.ChargesTab),
+);
+const CompareTab = lazyTab(() =>
+  import("@/components/dashboard/CompareTab").then((m) => m.CompareTab),
+);
+const TechnicianPage = lazyTab(() =>
+  import("@/components/dashboard/technician/TechnicianPage").then((m) => m.TechnicianPage),
+);
+const SettingsTab = lazyTab(() =>
+  import("@/components/dashboard/SettingsTab").then((m) => m.SettingsTab),
+);
+const UsersTab = lazyTab(() => import("@/components/dashboard/UsersTab").then((m) => m.UsersTab));
+const ActivityTab = lazyTab(() =>
+  import("@/components/dashboard/UsersTab").then((m) => m.ActivityTab),
+);
+const VIEWER_SCREENS = [OverviewTab, PanelsTab, QueryTab, ChargesTab, CompareTab, TechnicianPage];
+const ADMIN_SCREENS = [QueriesTab, SettingsTab, UsersTab];
 
 const TABS: {
   id: TabId;
@@ -168,7 +190,6 @@ const SOURCE_LABEL = {
   "glpi-sql": "Banco GLPI",
   json: "PowerDash",
 } as const;
-const TV_REFRESH_SECONDS = 300;
 const SIDEBAR_KEY = "pontestur.sidebar";
 
 function DashboardPage() {
@@ -182,6 +203,19 @@ function DashboardPage() {
   if (!user) return <SignedOut />;
   if (!user.role) return <PendingAccess name={user.label} />;
   return <Dashboard userId={user.id} />;
+}
+
+function LoadingScreen() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <Skeleton key={i} className="h-20" />
+        ))}
+      </div>
+      <Skeleton className="h-80" />
+    </div>
+  );
 }
 
 function SignedOut() {
@@ -346,6 +380,14 @@ function Dashboard({ userId }: { userId: string }) {
   });
   const { refresh, refreshing } = refreshState;
 
+  // com a primeira tela pronta, busca o código das demais: trocar de tela é imediato
+  React.useEffect(() => {
+    if (isLoading) return;
+    return whenIdle(() => {
+      for (const s of isAdmin ? [...VIEWER_SCREENS, ...ADMIN_SCREENS] : VIEWER_SCREENS) s.preload();
+    });
+  }, [isLoading, isAdmin]);
+
   // cada tela abre do início, não na altura em que a anterior estava
   React.useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -477,33 +519,21 @@ function Dashboard({ userId }: { userId: string }) {
   }, []);
 
   // ---------------- Modo TV ----------------
-  const [countdown, setCountdown] = React.useState(TV_REFRESH_SECONDS);
   const exitTv = React.useCallback(() => {
     setTvMode(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
   }, []);
   React.useEffect(() => {
     if (!tvMode) return;
-    setCountdown(TV_REFRESH_SECONDS);
-    const t = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          void refresh(true);
-          return TV_REFRESH_SECONDS;
-        }
-        return c - 1;
-      });
-    }, 1000);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && exitTv();
     const onFs = () => !document.fullscreenElement && setTvMode(false);
     window.addEventListener("keydown", onKey);
     document.addEventListener("fullscreenchange", onFs);
     return () => {
-      clearInterval(t);
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("fullscreenchange", onFs);
     };
-  }, [tvMode, refresh, exitTv]);
+  }, [tvMode, exitTv]);
 
   const enterTv = async () => {
     setTab("panels");
@@ -656,33 +686,9 @@ function Dashboard({ userId }: { userId: string }) {
     },
   ];
 
-  if (!user) return null;
-  const ctx: DashboardContextValue = {
-    user,
-    isAdmin,
-    dataset,
-    isSharedDataset: isShared,
-    tickets,
-    scopedTickets,
-    allTickets,
-    priority,
-    filters,
-    periodLabel,
-    referenceDate: dataset.referenceDate,
-    glpiBaseUrl: refreshCfg.glpiBaseUrl,
-    tvMode,
-    options,
-    params: paramsFromFilters(filters, months),
-    crossFilters,
-    registerFilterValues,
-    goTo,
-    settingsSection: settingsSection ?? "dados",
-    panelId,
-    setPanelId,
-    technician,
-    openTechnician,
-    knownTechnicians,
-    addCrossFilter: (f) => {
+  const params = React.useMemo(() => paramsFromFilters(filters, months), [filters, months]);
+  const addCrossFilter = React.useCallback(
+    (f: CrossFilter) => {
       // campos que existem na barra de filtros são aplicados nela
       if (
         f.field === "team" ||
@@ -697,9 +703,75 @@ function Dashboard({ userId }: { userId: string }) {
       else setCrossFilters((cur) => [...cur.filter((x) => x.field !== f.field), f]);
       toast.success(`Painel filtrado por ${GROUP_BY_LABELS[f.field].toLowerCase()}: ${f.label}`);
     },
-    removeCrossFilter: (i) => setCrossFilters((cur) => cur.filter((_, k) => k !== i)),
-    clearCrossFilters: () => setCrossFilters([]),
-  };
+    [changeFilters],
+  );
+  const removeCrossFilter = React.useCallback(
+    (i: number) => setCrossFilters((cur) => cur.filter((_, k) => k !== i)),
+    [],
+  );
+  const clearCrossFilters = React.useCallback(() => setCrossFilters([]), []);
+  // o mesmo objeto enquanto nada muda: abrir a busca ou atualizar não redesenha os gráficos
+  const ctx = React.useMemo<DashboardContextValue | null>(
+    () =>
+      user && {
+        user,
+        isAdmin,
+        dataset,
+        isSharedDataset: isShared,
+        tickets,
+        scopedTickets,
+        allTickets,
+        priority,
+        filters,
+        periodLabel,
+        referenceDate: dataset.referenceDate,
+        glpiBaseUrl: refreshCfg.glpiBaseUrl,
+        tvMode,
+        options,
+        params,
+        crossFilters,
+        registerFilterValues,
+        goTo,
+        settingsSection: settingsSection ?? "dados",
+        panelId,
+        setPanelId,
+        technician,
+        openTechnician,
+        knownTechnicians,
+        addCrossFilter,
+        removeCrossFilter,
+        clearCrossFilters,
+      },
+    [
+      user,
+      isAdmin,
+      dataset,
+      isShared,
+      tickets,
+      scopedTickets,
+      allTickets,
+      priority,
+      filters,
+      periodLabel,
+      refreshCfg.glpiBaseUrl,
+      tvMode,
+      options,
+      params,
+      crossFilters,
+      registerFilterValues,
+      goTo,
+      settingsSection,
+      panelId,
+      setPanelId,
+      technician,
+      openTechnician,
+      knownTechnicians,
+      addCrossFilter,
+      removeCrossFilter,
+      clearCrossFilters,
+    ],
+  );
+  if (!user || !ctx) return null;
   const applyView = (v: SavedView) => {
     const f = decodeFilters(v.filters, periodMonths);
     if (!f) return void toast.error("Esta visão não pôde ser aberta. Salve-a de novo.");
@@ -776,44 +848,12 @@ function Dashboard({ userId }: { userId: string }) {
                 </div>
 
                 {tvMode ? (
-                  <div className="flex items-center justify-between border-b bg-card/80 px-8 py-4 backdrop-blur">
-                    <BrandMark subtitle={`Modo TV · ${periodLabel}`} />
-                    <div className="flex items-center gap-5 text-sm text-muted-foreground">
-                      <div className="flex items-center gap-3">
-                        <div className="relative h-10 w-10">
-                          <svg viewBox="0 0 36 36" className="h-10 w-10 -rotate-90">
-                            <circle
-                              cx="18"
-                              cy="18"
-                              r="15.5"
-                              fill="none"
-                              stroke="var(--border)"
-                              strokeWidth="3"
-                            />
-                            <circle
-                              cx="18"
-                              cy="18"
-                              r="15.5"
-                              fill="none"
-                              stroke="var(--brand)"
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                              strokeDasharray={`${(countdown / TV_REFRESH_SECONDS) * 97.4} 97.4`}
-                              className="transition-all duration-1000"
-                            />
-                          </svg>
-                          {refreshing && <Spinner className="absolute inset-0 m-auto" />}
-                        </div>
-                        <span className="num">
-                          Atualiza em {Math.floor(countdown / 60)}:
-                          {String(countdown % 60).padStart(2, "0")}
-                        </span>
-                      </div>
-                      <Button variant="outline" size="sm" onClick={exitTv}>
-                        <X /> Sair (Esc)
-                      </Button>
-                    </div>
-                  </div>
+                  <TvHeader
+                    periodLabel={periodLabel}
+                    refreshing={refreshing}
+                    refresh={refresh}
+                    onExit={exitTv}
+                  />
                 ) : (
                   <header className="no-print sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
                     <div className="flex h-14 items-center gap-3 px-4 lg:px-6">
@@ -884,7 +924,7 @@ function Dashboard({ userId }: { userId: string }) {
                           filters={filters}
                           onChange={changeFilters}
                           crossFilters={crossFilters}
-                          onRemoveCrossFilter={ctx.removeCrossFilter}
+                          onRemoveCrossFilter={removeCrossFilter}
                           onClear={() => {
                             changeFilters({
                               team: ALL,
@@ -925,16 +965,9 @@ function Dashboard({ userId }: { userId: string }) {
                   className={cn("print-main space-y-5 p-4 animate-fade-in lg:p-6", tvMode && "p-8")}
                 >
                   {isLoading ? (
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                        {Array.from({ length: 8 }).map((_, i) => (
-                          <Skeleton key={i} className="h-20" />
-                        ))}
-                      </div>
-                      <Skeleton className="h-80" />
-                    </div>
+                    <LoadingScreen />
                   ) : (
-                    <>
+                    <React.Suspense fallback={<LoadingScreen />}>
                       {!isShared && !tvMode && tab !== "overview" && (
                         <p className="no-print flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
                           Nenhum chamado carregado: indicadores e cobranças ficam vazios.
@@ -966,7 +999,7 @@ function Dashboard({ userId }: { userId: string }) {
                       {tab === "settings" && isAdmin && !tvMode && <SettingsTab />}
                       {tab === "users" && isAdmin && !tvMode && <UsersTab />}
                       {tab === "activity" && isAdmin && !tvMode && <ActivityTab />}
-                    </>
+                    </React.Suspense>
                   )}
                 </main>
               </div>

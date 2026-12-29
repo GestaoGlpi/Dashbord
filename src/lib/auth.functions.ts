@@ -5,7 +5,6 @@ import { z } from "zod";
 import { emailSchema, nameSchema, resetSchema, signInSchema, signUpSchema } from "./auth-schema";
 import {
   AuthError,
-  checkRateLimit,
   clearFailures,
   consumeOneTimeToken,
   countAdmins,
@@ -17,9 +16,9 @@ import {
   getDummyHash,
   getSessionUser,
   hashPassword,
-  registerFailure,
   requireUser,
   startSession,
+  takeAttempt,
   verifyPassword,
   type Role,
 } from "./server/auth.server";
@@ -34,7 +33,8 @@ import { sendMail } from "./server/mail.server";
 
 const ip = () => {
   try {
-    return getRequestIP({ xForwardedFor: true }) ?? "local";
+    // o cabeçalho X-Forwarded-For pode ser inventado por quem chama: só vale com proxy confiável
+    return getRequestIP({ xForwardedFor: serverConfig.trustProxy }) ?? "local";
   } catch {
     return "local";
   }
@@ -67,10 +67,11 @@ export const getMe = createServerFn({ method: "GET" }).handler(async () => getSe
 export const signUpFn = createServerFn({ method: "POST" })
   .validator(signUpSchema)
   .handler(async ({ data }) => {
-    checkRateLimit(`signup:${ip()}`, 10);
+    takeAttempt(`signup:${ip()}`, 30);
     if (!isAllowedEmail(data.email)) throw new AuthError(domainMessage());
+    const passwordHash = await hashPassword(data.password);
+    // daqui até a gravação não há espera: dois cadastros ao mesmo tempo não se misturam
     if (findUserByEmail(data.email)) {
-      registerFailure(`signup:${ip()}`);
       throw new AuthError(
         "Já existe uma conta com este e-mail. Use “Esqueci minha senha” se necessário.",
       );
@@ -82,15 +83,7 @@ export const signUpFn = createServerFn({ method: "POST" })
     const verify = requiresEmailVerification();
     db.prepare(
       "INSERT INTO users (id, email, name, password_hash, role, email_verified, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(
-      id,
-      data.email.toLowerCase(),
-      data.name,
-      await hashPassword(data.password),
-      role,
-      verify ? 0 : 1,
-      nowIso(),
-    );
+    ).run(id, data.email.toLowerCase(), data.name, passwordHash, role, verify ? 0 : 1, nowIso());
     audit(id, data.name, "signup", data.email.toLowerCase(), { role });
     if (verify) {
       await sendVerification(id, data.email, data.name);
@@ -103,19 +96,20 @@ export const signUpFn = createServerFn({ method: "POST" })
 export const signInFn = createServerFn({ method: "POST" })
   .validator(signInSchema)
   .handler(async ({ data }) => {
-    const key = `login:${data.email.toLowerCase()}:${ip()}`;
-    checkRateLimit(key);
+    const account = `login:${data.email.toLowerCase()}`;
+    const key = `${account}:${ip()}`;
+    takeAttempt(key);
+    // limite também por conta, para tentativas vindas de vários endereços
+    takeAttempt(account, 30);
     const user = findUserByEmail(data.email);
     const ok = await verifyPassword(data.password, user?.password_hash ?? (await getDummyHash()));
-    if (!user || !ok) {
-      registerFailure(key);
-      throw new AuthError("E-mail ou senha inválidos.");
-    }
+    if (!user || !ok) throw new AuthError("E-mail ou senha inválidos.");
+    clearFailures(key);
+    clearFailures(account);
     if (!isAllowedEmail(user.email)) throw new AuthError(domainMessage());
     if (requiresEmailVerification() && !user.email_verified) {
       return { status: "verify" as const, email: user.email };
     }
-    clearFailures(key);
     startSession(user.id);
     audit(user.id, user.name, "login");
     return { status: "ok" as const };
@@ -124,8 +118,7 @@ export const signInFn = createServerFn({ method: "POST" })
 export const resendVerificationFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: emailSchema }))
   .handler(async ({ data }) => {
-    checkRateLimit(`resend:${ip()}`, 5);
-    registerFailure(`resend:${ip()}`);
+    takeAttempt(`resend:${ip()}`, 5);
     const user = findUserByEmail(data.email);
     if (user && !user.email_verified && isAllowedEmail(user.email) && requiresEmailVerification()) {
       await sendVerification(user.id, user.email, user.name);
@@ -156,8 +149,7 @@ export const signOutFn = createServerFn({ method: "POST" }).handler(async () => 
 export const requestPasswordResetFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: emailSchema }))
   .handler(async ({ data }) => {
-    checkRateLimit(`reset:${ip()}`, 5);
-    registerFailure(`reset:${ip()}`);
+    takeAttempt(`reset:${ip()}`, 5);
     if (!isMailConfigured()) return { mail: false as const };
     const user = findUserByEmail(data.email);
     if (user && isAllowedEmail(user.email)) {

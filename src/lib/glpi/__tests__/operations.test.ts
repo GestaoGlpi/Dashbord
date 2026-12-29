@@ -55,6 +55,10 @@ describe("CSV", () => {
     expect(() => importTicketsFromCsv("id,titulo\n1,x")).toThrow(/abertura/);
   });
   it("exporta com ; e BOM", () => {
+    // texto que o Excel leria como fórmula sai como texto; números e percentuais não mudam
+    expect(toCsv(["t"], [["=1+1"], ["@soma"], ["-30,77%"], ["+48,4%"], ["-"], [-2.5]])).toBe(
+      "\uFEFFt\r\n'=1+1\r\n'@soma\r\n-30,77%\r\n+48,4%\r\n-\r\n-2,5",
+    );
     const out = toCsv(["a", "b"], [["x;y", 1.5]]);
     expect(out.startsWith("\uFEFF")).toBe(true);
     expect(out).toContain('"x;y";1,5');

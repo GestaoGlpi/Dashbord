@@ -1,4 +1,5 @@
 import { createRouter } from "@tanstack/react-router";
+import { createIsomorphicFn, getGlobalStartContext } from "@tanstack/react-start";
 import { QueryClient } from "@tanstack/react-query";
 import { routeTree } from "./routeTree.gen";
 
@@ -21,6 +22,11 @@ function installChunkRecovery() {
   );
 }
 
+/** Código que libera os scripts embutidos desta página (ver src/start.ts). */
+const pageNonce = createIsomorphicFn()
+  .server(() => (getGlobalStartContext() as { nonce?: string } | undefined)?.nonce)
+  .client(() => undefined);
+
 export function getRouter() {
   installChunkRecovery();
   const queryClient = new QueryClient({
@@ -28,6 +34,7 @@ export function getRouter() {
   });
   return createRouter({
     routeTree,
+    ssr: { nonce: pageNonce() },
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: "intent",

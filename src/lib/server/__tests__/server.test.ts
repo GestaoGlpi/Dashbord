@@ -9,8 +9,14 @@ process.env.DATA_DIR = dir;
 process.env.ALLOWED_EMAIL_DOMAINS = "pontestur.com.br, @exemplo.com";
 
 const { getDb, readDoc, writeDoc, audit } = await import("../db.server");
-const { hashPassword, verifyPassword, createOneTimeToken, consumeOneTimeToken } =
-  await import("../auth.server");
+const {
+  hashPassword,
+  verifyPassword,
+  createOneTimeToken,
+  consumeOneTimeToken,
+  takeAttempt,
+  clearFailures,
+} = await import("../auth.server");
 const { isAllowedEmail } = await import("../config.server");
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -49,6 +55,59 @@ describe("servidor", () => {
     expect(consumeOneTimeToken(t, "verify")).toBeNull();
     const old = createOneTimeToken("u1", "reset", -1);
     expect(consumeOneTimeToken(old, "reset")).toBeNull();
+  });
+});
+
+describe("segurança", () => {
+  it("limita as tentativas e libera depois do sucesso", () => {
+    for (let i = 0; i < 8; i++) takeAttempt("login:a");
+    expect(() => takeAttempt("login:a")).toThrow(/Muitas tentativas/);
+    expect(() => takeAttempt("login:b")).not.toThrow();
+    clearFailures("login:a");
+    expect(() => takeAttempt("login:a")).not.toThrow();
+  });
+  it("não envia o endereço (com token) das fontes JSON a quem só visualiza", async () => {
+    const { panelsForViewer, findAccessibleWidget } = await import("../widgets.server");
+    const doc = {
+      panels: [
+        {
+          id: "seg",
+          name: "P",
+          widgets: [
+            { id: "j", kind: "json", url: "https://x.example/?token=SEGREDO", chart: "bar" },
+            { id: "s", kind: "sql", sql: "SELECT 1" },
+          ],
+        },
+      ],
+    };
+    writeDoc("panels", doc, null);
+    const seen = panelsForViewer(readDoc("panels")!.data) as typeof doc;
+    expect(JSON.stringify(seen)).not.toContain("SEGREDO");
+    expect(seen.panels[0].widgets[0]).toMatchObject({ id: "j", kind: "json", chart: "bar" });
+    expect(seen.panels[0].widgets[1]).toEqual(doc.panels[0].widgets[1]);
+    // no servidor, o gráfico continua com o endereço completo
+    const viewer = { id: "v", email: "", name: "", role: "viewer" as const, label: "" };
+    expect(findAccessibleWidget(viewer, "seg", "j")).toMatchObject({
+      url: "https://x.example/?token=SEGREDO",
+    });
+  });
+  it("interrompe respostas JSON maiores que o limite", async () => {
+    const { createServer } = await import("node:http");
+    const { fetchJsonTable } = await import("../json-fetch.server");
+    const server = createServer((_, res) => {
+      res.write('{"data":[{"nome":"São Paulo","total":3}');
+      if (_.url === "/grande")
+        for (let i = 0; i < 50; i++) res.write(`,{"nome":"${"x".repeat(1000)}"}`);
+      res.end("]}");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const ok = await fetchJsonTable(`${base}/`, undefined, { maxBytes: 10_000 });
+    expect(ok.rows[0]).toMatchObject({ nome: "São Paulo" });
+    await expect(fetchJsonTable(`${base}/grande`, undefined, { maxBytes: 10_000 })).rejects.toThrow(
+      /Resposta maior/,
+    );
+    server.close();
   });
 });
 

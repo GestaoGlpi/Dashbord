@@ -263,7 +263,10 @@ export function importTicketsFromCsv(text: string, label = "Importação CSV"): 
 
 function escapeCell(v: unknown): string {
   if (v == null) return "";
-  const s = typeof v === "number" ? String(v).replace(".", ",") : String(v);
+  let s = typeof v === "number" ? String(v).replace(".", ",") : String(v);
+  // texto iniciado por = + - @ viraria fórmula no Excel (ex.: título de um chamado);
+  // números e percentuais, como -30,77%, ficam como estão
+  if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,\s]*%?$/.test(s)) s = `'${s}`;
   return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

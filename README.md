@@ -205,16 +205,29 @@ empresa ou no seu computador. Fontes JSON públicas (como o PowerDash) funcionam
 
 ## Configuração (variáveis de ambiente)
 
-| Variável                                                                       | Padrão                  | Função                                                           |
-| ------------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------- |
-| `ALLOWED_EMAIL_DOMAINS`                                                        | `pontestur.com.br`      | Domínios que podem criar conta e entrar (vírgula separa vários)  |
-| `NEW_USERS_ROLE`                                                               | `viewer`                | Papel de novas contas: `viewer` ou `none` (aguardar liberação)   |
-| `APP_URL`                                                                      | `http://localhost:3080` | Endereço usado nos links enviados por e-mail                     |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | —                       | Envio de e-mail. Com SMTP, a confirmação de e-mail é obrigatória |
-| `CRON_SECRET`                                                                  | —                       | Credencial de `POST /api/public/jobs/run`                        |
-| `DATA_DIR`                                                                     | `.data`                 | Pasta do banco da aplicação (`app.db`)                           |
+| Variável                                                                       | Padrão                  | Função                                                                                      |
+| ------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------- |
+| `ALLOWED_EMAIL_DOMAINS`                                                        | `pontestur.com.br`      | Domínios que podem criar conta e entrar (vírgula separa vários)                             |
+| `NEW_USERS_ROLE`                                                               | `viewer`                | Papel de novas contas: `viewer` ou `none` (aguardar liberação)                              |
+| `APP_URL`                                                                      | `http://localhost:3080` | Endereço usado nos links enviados por e-mail                                                |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | —                       | Envio de e-mail. Com SMTP, a confirmação de e-mail é obrigatória                            |
+| `CRON_SECRET`                                                                  | —                       | Credencial de `POST /api/public/jobs/run`                                                   |
+| `TRUST_PROXY`                                                                  | `false`                 | `true` só com um proxy reverso na frente (usa o IP que ele informa no limite de tentativas) |
+| `DATA_DIR`                                                                     | `.data`                 | Pasta do banco da aplicação (`app.db`)                                                      |
 
 Modelo completo em `.env.example`.
+
+## Segurança
+
+- **Respostas do servidor** levam política de conteúdo (CSP), bloqueio de molduras e outras proteções,
+  definidas em `src/start.ts`. Ao usar um endereço externo novo no navegador (fonte, imagem, script),
+  inclua-o ali; buscas de dados passam pelo servidor e não precisam disso.
+- **Chamadas de outros sites** às funções do servidor são recusadas.
+- **Entrada:** até 8 tentativas por conta e endereço e 30 por conta a cada 15 minutos.
+- **Fontes JSON:** o endereço com o token não é enviado a quem só visualiza.
+- **CSV:** textos iniciados por `=`, `+`, `-` ou `@` saem com `'` na frente, para o Excel não os ler
+  como fórmula.
+- **Antes de abrir o painel na rede:** defina `CRON_SECRET` com um valor próprio e use HTTPS.
 
 ## Variáveis de filtro em SQL e JSON
 
