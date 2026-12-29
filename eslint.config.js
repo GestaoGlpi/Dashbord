@@ -7,6 +7,15 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    // demonstração: roda direto no Node
+    files: ["demo/**/*.mjs"],
+    languageOptions: {
+      globals: Object.fromEntries(
+        ["URL", "process", "fetch", "console", "setInterval"].map((g) => [g, "readonly"]),
+      ),
+    },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     plugins: { "react-hooks": reactHooks },
     rules: {
