@@ -71,6 +71,7 @@ import {
   GROUP_BY_LABELS,
   METRIC_CHART_LABELS,
   METRICS,
+  isTimeMetric,
   moveItem,
   newId,
   newMetricWidget,
@@ -665,6 +666,8 @@ function WidgetCard({
             <div className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
               {widget.kind === "metric"
                 ? `${METRICS[widget.metric].label}${
+                    isTimeMetric(widget.metric) ? " em horas corridas" : ""
+                  }${
                     widget.groupBy !== "none"
                       ? ` · por ${GROUP_BY_LABELS[widget.groupBy].toLowerCase()}`
                       : ""

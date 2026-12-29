@@ -65,6 +65,8 @@ interface SavedQuery {
 }
 
 const MAX_ROWS = 200;
+/** Sem coluna escolhida, os chamados mais recentes vêm primeiro. */
+const NEWEST_FIRST: SortState = { column: "openedAt", dir: "desc" };
 
 const SUGGESTIONS = [
   { label: "Abertos fora do SLA", query: "status:aberto sla:fora" },
@@ -125,9 +127,10 @@ export function QueryTab() {
   }, [tickets, mode, text, status, sla, appliedQuery, referenceDate]);
 
   const list = result.ok ? result.list : [];
-  const [sort, setSort] = React.useState<SortState | null>(null);
-  const col = COLUMNS.find((c) => c.id === sort?.column);
-  const sorted = sort && col ? sortRows(list, (t) => col.get(t, referenceDate), sort.dir) : list;
+  const [chosenSort, setSort] = React.useState<SortState | null>(null);
+  const sort = chosenSort ?? NEWEST_FIRST;
+  const col = COLUMNS.find((c) => c.id === sort.column);
+  const sorted = col ? sortRows(list, (t) => col.get(t, referenceDate), sort.dir) : list;
   const k = computeKpis(list, referenceDate);
 
   const chips: { label: string; clear: () => void }[] = [];
@@ -351,13 +354,22 @@ export function QueryTab() {
               format={(v) => fmtPct(v)}
               tone={slaTone(k.slaPct)}
             />
-            <KpiCard label="Solução média" amount={k.avgSolutionHours} format={fmtHours} />
+            <KpiCard
+              label="Solução média"
+              amount={k.avgSolutionHours}
+              format={fmtHours}
+              hint="em horas corridas"
+            />
           </div>
           <Card>
             <div className="flex items-center justify-between gap-2 p-4 pb-2">
               <div className="text-sm text-muted-foreground">
                 {list.length > MAX_ROWS
-                  ? `Exibindo ${MAX_ROWS} de ${list.length} chamados (a exportação inclui todos).`
+                  ? `Exibindo ${
+                      sort.column === "openedAt" && sort.dir === "desc"
+                        ? `os ${MAX_ROWS} mais recentes`
+                        : MAX_ROWS
+                    } de ${fmtNumber(list.length)} chamados (a exportação inclui todos).`
                   : `${plural(list.length, "chamado")}.`}
               </div>
               <Button size="sm" variant="outline" onClick={exportCsv} disabled={!list.length}>
@@ -380,6 +392,7 @@ export function QueryTab() {
                           sort={sort}
                           onSort={setSort}
                           align={c.right ? "right" : "left"}
+                          first={c.right || c.id === "openedAt" ? "desc" : "asc"}
                           className="whitespace-nowrap"
                         >
                           {c.label}

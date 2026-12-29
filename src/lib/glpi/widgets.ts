@@ -187,6 +187,8 @@ export const METRICS: Record<
   },
 };
 
+export const isTimeMetric = (m: MetricId) => ["hours", "minutes"].includes(METRICS[m].unit);
+
 export const GROUP_BY_LABELS: Record<GroupBy, string> = {
   none: "Sem agrupamento",
   month: "Mês",

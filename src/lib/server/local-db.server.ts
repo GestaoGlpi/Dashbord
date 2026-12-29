@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  timeNote,
   checkLocalSql,
   explainLocalError,
   LOCAL_MAX_ROWS,
@@ -216,6 +217,8 @@ export interface LocalResult {
   truncated: boolean;
   totalRows: number;
   elapsedMs: number;
+  /** Como os tempos foram contados (null = a consulta não mostra tempos). */
+  timeNote: string | null;
 }
 
 type WorkerReply =
@@ -295,6 +298,7 @@ export async function runLocalQuery(
 ): Promise<LocalResult> {
   const check = checkLocalSql(input);
   if (!check.ok) throw new Error(check.error);
+  const mode = readTimeMode();
   const { first } = ensureLocalDb();
   const bound = bindParams(check.sql, params);
   const ini = params.inicio ?? "1900-01-01 00:00:00";
@@ -334,6 +338,7 @@ export async function runLocalQuery(
     truncated: reply.total > reply.rows.length,
     totalRows: reply.total,
     elapsedMs: Date.now() - started,
+    timeNote: timeNote(check.sql, mode),
   };
   if (results.size > 200) results.clear();
   results.set(key, { at: Date.now(), value });

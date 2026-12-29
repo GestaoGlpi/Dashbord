@@ -101,6 +101,8 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
   7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas.
 - **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash.
 - **Primeiro contato**: solucionado com até uma resposta pública, sem reabertura nem troca de equipe.
+- **Regra visível**: cada gráfico com tempos diz, no rodapé, como eles foram contados. Visão geral,
+  Pesquisa, Comparar e a página do técnico usam horas corridas.
 - **SLA**: prazo do GLPI ou, sem prazo, 24 horas. Atrasos são sempre em horas corridas.
 - Backlog, carga, evolução mensal, últimos 7 dias e Top 20 (abertos e solucionados) não dependem do
   período; os demais filtros valem.

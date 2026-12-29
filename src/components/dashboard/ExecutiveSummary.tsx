@@ -234,6 +234,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
           label="Solução média"
           amount={k.avgSolutionHours}
           format={fmtHours}
+          hint="em horas corridas"
           icon={<Clock />}
           trend={series.sol}
           delta={prev ? deltaFrom(k.avgSolutionHours, prev.avgSolutionHours, false) : null}
@@ -291,6 +292,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
             label="Solução média"
             amount={k.avgSolutionHours}
             format={fmtHours}
+            hint="em horas corridas"
             icon={<Clock />}
             trend={series.sol}
             delta={prev ? deltaFrom(k.avgSolutionHours, prev.avgSolutionHours, false) : null}
@@ -304,6 +306,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
             label="1ª resposta média"
             amount={k.avgFirstResponseMin}
             format={fmtMinutes}
+            hint="em horas corridas"
             icon={<MessageSquare />}
             trend={series.fr}
             delta={prev ? deltaFrom(k.avgFirstResponseMin, prev.avgFirstResponseMin, false) : null}

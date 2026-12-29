@@ -136,6 +136,15 @@ export interface KpiDelta {
   good: boolean | null;
 }
 
+/** Indicadores calculados na tela contam horas corridas; os painéis prontos seguem a regra escolhida. */
+export function ClockNote({ className }: { className?: string }) {
+  return (
+    <p className={cn("text-xs text-muted-foreground", className)}>
+      Tempos em horas corridas. Nos painéis prontos, a conta usada aparece abaixo de cada tabela.
+    </p>
+  );
+}
+
 export function KpiCard({
   label,
   value,

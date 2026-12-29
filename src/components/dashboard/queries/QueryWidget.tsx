@@ -54,6 +54,7 @@ export function QueryWidgetView({
         <>
           <StaleNote error={q.error} />
           <ScopeNote scope={q.data!.scope} />
+          <TimeNote text={q.data!.timeNote} />
           {q.data!.missing && <MissingDataNote />}
         </>
       }
@@ -73,6 +74,12 @@ function MissingDataNote() {
       details="Pelo PowerDash: em Configurações → Dados, copie a query de novo, troque a do gráfico no PowerDash e carregue os chamados. A API do GLPI ainda não traz esse histórico."
     />
   );
+}
+
+/** Rodapé do gráfico: como os tempos foram contados. */
+export function TimeNote({ text }: { text: string | null }) {
+  if (!text) return null;
+  return <p className="order-last mt-4 text-xs text-muted-foreground [p+&]:mt-1">{text}</p>;
 }
 
 /** Quais filtros do topo a consulta ignora, se algum. */

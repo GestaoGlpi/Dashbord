@@ -75,6 +75,7 @@ import { type DateRange } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
 import { HeightControl } from "./HeightControl";
 import {
+  ClockNote,
   CenterMessage,
   ChartBody,
   legendProps,
@@ -264,12 +265,20 @@ export function CompareTab() {
         })}
       </div>
 
+      <ClockNote />
+
       <div className="kpi-strip grid md:grid-cols-2">
         <Highlight
           icon={<TrendingUp />}
           tone={hl.best ? "text-success" : "text-muted-foreground"}
           title="Equipe que mais evoluiu"
-          text={hl.best ? `${hl.best.group}: ${hl.best.text}` : "Sem melhora identificada."}
+          text={
+            hl.best
+              ? `${hl.best.group}: ${hl.best.text}`
+              : hl.attention
+                ? "Nenhuma outra com melhora relevante."
+                : "Nenhuma melhora relevante."
+          }
         />
         <Highlight
           icon={<TriangleAlert />}

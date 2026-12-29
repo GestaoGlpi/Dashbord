@@ -29,7 +29,7 @@ import { useCharge } from "../charges/ChargeDialog";
 import { ChargeRow } from "../charges/ChargeRow";
 import { useChargeCandidates } from "../charges/use-charge-candidates";
 import { MetricWidgetView } from "../MetricWidgetView";
-import { KpiCard, slaTone, uniqueSorted, useDashboard } from "../shared";
+import { ClockNote, KpiCard, slaTone, uniqueSorted, useDashboard } from "../shared";
 import { useTicketDetails } from "../TicketDetails";
 
 /** Situação de um técnico: indicadores contra a equipe, chamados a cobrar, volume e cobranças. */
@@ -163,6 +163,7 @@ export function TechnicianPage() {
           onClick={() => openDetails({ title: `Em aberto · ${name}`, tickets: open })}
         />
       </div>
+      <ClockNote />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card className="overflow-hidden">

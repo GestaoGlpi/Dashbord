@@ -84,4 +84,35 @@ describe("cálculos", () => {
     expect(h.best?.group).toBe("A");
     expect(h.attention?.group).toBe("B");
   });
+  it("a equipe que pede atenção não é também a que mais evoluiu", () => {
+    // A: SLA de 50% para 60%, mas com 1 chamado a mais fora do prazo; B: SLA de 50% para 52%
+    const many = (from: number, day: string, team: string, ok: number, late: number) =>
+      Array.from({ length: ok + late }, (_, i) =>
+        mk(from + i, day, { team, solutionHours: i < ok ? 2 : 40 }),
+      );
+    const h = highlights(
+      [...many(0, "2026-12-01", "A", 3, 2), ...many(100, "2026-12-01", "B", 13, 12)],
+      [...many(200, "2026-11-01", "A", 1, 1), ...many(300, "2026-11-01", "B", 12, 12)],
+      "team",
+      REF,
+    );
+    expect(h.attention?.group).toBe("A");
+    expect(h.best).toEqual({ group: "B", text: "SLA subiu 2,0 p.p." });
+    const only = highlights(
+      many(0, "2026-12-01", "A", 3, 2),
+      many(200, "2026-11-01", "A", 1, 1),
+      "team",
+      REF,
+    );
+    expect(only.attention?.group).toBe("A");
+    expect(only.best).toBeNull();
+  });
+  it("melhora muito pequena não vira destaque", () => {
+    const list = (from: number, day: string, hours: number) =>
+      Array.from({ length: 4 }, (_, i) => mk(from + i, day, { team: "A", solutionHours: hours }));
+    const best = (now: number, before: number) =>
+      highlights(list(0, "2026-12-01", now), list(9, "2026-11-01", before), "team", REF).best;
+    expect(best(5.5, 6)).toBeNull();
+    expect(best(4, 6)).toEqual({ group: "A", text: "Solução média caiu 2,0 h" });
+  });
 });

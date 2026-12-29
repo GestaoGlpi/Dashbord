@@ -1,3 +1,4 @@
+import type { TimeMode } from "./ticket-history";
 /**
  * Consultas da Central: SQL livre de leitura sobre a cópia local dos chamados (SQLite).
  * O arquivo consultado é aberto somente para leitura e não contém contas nem configurações;
@@ -151,6 +152,25 @@ SELECT a.equipe, a.tecnico,
  LIMIT 20`,
   },
 ];
+
+const TIME_NOTES: Record<TimeMode, string> = {
+  powerdash: "Tempos com o desconto das queries do PowerDash: cerca de 7 h a menos por chamado.",
+  uteis: "Tempos sem as horas de sábado e domingo.",
+  corridas: "Tempos em horas corridas.",
+};
+
+/** Como os tempos da consulta foram contados; null quando ela não mostra tempos. */
+export function timeNote(sql: string, mode: TimeMode): string | null {
+  if (/\bhoras_(resposta|atendimento|nossa_mao)\b/i.test(sql))
+    return mode !== "corridas" && /\bhoras_pendente\b/i.test(sql)
+      ? `${TIME_NOTES[mode]} O tempo em Pendente é em horas corridas.`
+      : TIME_NOTES[mode];
+  return /\b(horas_(solucao|pendente|atraso|atraso_nossa_mao)|minutos_primeira_resposta)\b/i.test(
+    sql,
+  )
+    ? TIME_NOTES.corridas
+    : null;
+}
 
 /** Quais filtros do topo a consulta acompanha. */
 export type QueryScope = "all" | "no-period" | "none";

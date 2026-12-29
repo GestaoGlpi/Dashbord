@@ -7,8 +7,8 @@ import type { Ticket } from "../../glpi/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "painel-local-"));
 process.env.DATA_DIR = dir;
-const { writeDoc } = await import("../db.server");
-const { ensureLocalDb, runLocalQuery } = await import("../local-db.server");
+const { writeDoc, writeSetting } = await import("../db.server");
+const { ensureLocalDb, runLocalQuery, TIME_MODE_SETTING } = await import("../local-db.server");
 const { QUERY_TEMPLATES } = await import("../../glpi/local-sql");
 const { LOCAL_COLUMNS } = await import("../../glpi/local-table");
 
@@ -109,6 +109,26 @@ describe("Central de consultas: cópia local", () => {
     });
   });
 
+  it("cada resultado diz como os tempos foram contados", async () => {
+    const note = async (sql: string) => (await runLocalQuery(sql, NOV)).timeNote;
+    const ruled = "SELECT AVG(horas_resposta) AS r FROM chamados_filtrados";
+    expect(await note(ruled)).toContain("PowerDash");
+    expect(await note("SELECT AVG(horas_solucao) AS h FROM chamados_filtrados")).toBe(
+      "Tempos em horas corridas.",
+    );
+    expect(await note("SELECT COUNT(*) AS n FROM chamados_filtrados")).toBeNull();
+    expect(
+      await note("SELECT AVG(horas_atendimento) AS a, AVG(horas_pendente) AS p FROM chamados"),
+    ).toMatch(/PowerDash.*Pendente é em horas corridas\.$/);
+    try {
+      writeSetting(TIME_MODE_SETTING, "uteis");
+      expect(await note(ruled)).toBe("Tempos sem as horas de sábado e domingo.");
+      writeSetting(TIME_MODE_SETTING, "corridas");
+      expect(await note(ruled)).toBe("Tempos em horas corridas.");
+    } finally {
+      writeSetting(TIME_MODE_SETTING, "powerdash");
+    }
+  });
   it("não alcança contas nem altera dados", async () => {
     for (const sql of [
       "SELECT * FROM users",

@@ -188,13 +188,18 @@ export function alignedTrend(
   return points;
 }
 
+/** Menor melhora que vira destaque: 1 ponto percentual de SLA ou 1 hora na solução média. */
+const MIN_SLA_GAIN = 1;
+const MIN_HOURS_GAIN = 1;
+
 export interface Highlight {
   group: string;
   text: string;
 }
 
 /**
- * Maior Evolução: prioriza melhora de SLA e, depois, redução do tempo de solução.
+ * Maior Evolução: prioriza melhora de SLA e, depois, redução do tempo de solução. Ignora melhoras
+ * mínimas e nunca repete a equipe que pede atenção.
  * Ponto de Atenção: prioriza aumento de chamados fora do SLA e, depois, aumento de volume.
  */
 export function highlights(
@@ -222,21 +227,6 @@ export function highlights(
     };
   });
 
-  const bestSla = stats
-    .filter((s) => (s.slaDelta ?? 0) > 0)
-    .sort((x, y) => (y.slaDelta ?? 0) - (x.slaDelta ?? 0))[0];
-  const bestSol = stats
-    .filter((s) => (s.solDelta ?? 0) < 0)
-    .sort((x, y) => (x.solDelta ?? 0) - (y.solDelta ?? 0))[0];
-  const best = bestSla
-    ? { group: bestSla.g, text: `SLA subiu ${bestSla.slaDelta!.toFixed(1).replace(".", ",")} p.p.` }
-    : bestSol
-      ? {
-          group: bestSol.g,
-          text: `Solução média caiu ${Math.abs(bestSol.solDelta!).toFixed(1).replace(".", ",")} h`,
-        }
-      : null;
-
   const worstLate = stats
     .filter((s) => s.lateDelta > 0)
     .sort((x, y) => y.lateDelta - x.lateDelta)[0];
@@ -245,6 +235,22 @@ export function highlights(
     ? { group: worstLate.g, text: `+${plural(worstLate.lateDelta, "chamado")} fora do SLA` }
     : worstVol
       ? { group: worstVol.g, text: `+${plural(worstVol.volDelta, "chamado")} no volume` }
+      : null;
+
+  const others = stats.filter((s) => s.g !== attention?.group);
+  const bestSla = others
+    .filter((s) => (s.slaDelta ?? 0) >= MIN_SLA_GAIN)
+    .sort((x, y) => (y.slaDelta ?? 0) - (x.slaDelta ?? 0))[0];
+  const bestSol = others
+    .filter((s) => (s.solDelta ?? 0) <= -MIN_HOURS_GAIN)
+    .sort((x, y) => (x.solDelta ?? 0) - (y.solDelta ?? 0))[0];
+  const best = bestSla
+    ? { group: bestSla.g, text: `SLA subiu ${bestSla.slaDelta!.toFixed(1).replace(".", ",")} p.p.` }
+    : bestSol
+      ? {
+          group: bestSol.g,
+          text: `Solução média caiu ${Math.abs(bestSol.solDelta!).toFixed(1).replace(".", ",")} h`,
+        }
       : null;
 
   return { best, attention };
