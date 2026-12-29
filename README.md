@@ -145,9 +145,12 @@ geral e das Cobranças, com prazo próprio (4 horas corridas, ajustável).
 ## Cobrança de chamados e atualização automática
 
 - **Cobranças** (menu): chamados em aberto sem atualização, sem primeira resposta ou com SLA em
-  risco/estourado. Permite cobrar um chamado ou todos de um técnico (copiar, e-mail ou Teams/Slack).
-  Limites, modelos e canal ficam em Configurações → Avisos. Usa os chamados carregados no painel
+  risco/estourado. Permite cobrar um chamado ou todos de um técnico (copiar, e-mail, Slack ou Teams).
+  Limites, modelos e canais ficam em Configurações → Avisos. Usa os chamados carregados no painel
   (banco do GLPI, API ou CSV), não as fontes JSON; o CSV não informa a última atualização.
+- **Slack**: em Configurações → Avisos → Canais de cobrança, cole o link de um _Incoming Webhook_
+  (api.slack.com/apps) e clique em Testar. Com o ID de membro de cada técnico, a cobrança o menciona.
+  O Teams é um canal à parte; os dois podem ficar ativos.
 - **Sincronizar** (cabeçalho): manual ou automático — desligado, 30s, 1, 5 (padrão) ou 15 min, por
   navegador. Pausa com a aba em segundo
   plano e, em caso de falha, mantém os últimos dados

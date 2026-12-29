@@ -1,6 +1,4 @@
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { Megaphone, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -10,27 +8,19 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/misc";
 import { Switch } from "@/components/ui/switch";
-import { useChargeConfig, useChargeWebhook } from "@/hooks/use-charges";
+import { useChargeConfig } from "@/hooks/use-charges";
 import { useSaveDoc } from "@/hooks/use-workspace";
 import { CHARGE_VARIABLES, DEFAULT_CHARGE_CONFIG, type ChargeConfig } from "@/lib/glpi/charges";
-import { saveChargeWebhookFn } from "@/lib/glpi/charges.functions";
-import { webhookKind } from "@/lib/glpi/webhook";
 
 const textareaClass =
   "w-full resize-y rounded-lg border border-input bg-card p-3 font-mono text-[13px] leading-relaxed shadow-xs focus-visible:border-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/15";
 
-/** Configurações → Avisos → Cobrança de chamados: limites, modelos de mensagem e canal do Teams/Slack. */
+/** Configurações → Avisos → Cobrança de chamados: limites e modelos de mensagem. */
 export function ChargeSettingsSection() {
   const current = useChargeConfig();
   const save = useSaveDoc<ChargeConfig>("charge_config");
   const [cfg, setCfg] = React.useState<ChargeConfig>(current);
   React.useEffect(() => setCfg(current), [current]);
-  const webhook = useChargeWebhook();
-  const saveWebhook = useServerFn(saveChargeWebhookFn);
-  const qc = useQueryClient();
-  const [hook, setHook] = React.useState("");
-  React.useEffect(() => setHook(webhook.data?.url ?? ""), [webhook.data?.url]);
-  const [savingHook, setSavingHook] = React.useState(false);
 
   const num = (k: keyof ChargeConfig, label: string, hint?: string) => (
     <Field label={label} hint={hint}>
@@ -54,21 +44,6 @@ export function ChargeSettingsSection() {
       toast.success("Regras de cobrança salvas.");
     } catch (e: any) {
       toast.error(e?.message ?? String(e));
-    }
-  };
-
-  const submitHook = async () => {
-    if (hook.trim() && !webhookKind(hook.trim()))
-      return toast.error("Use uma URL HTTPS de webhook do Microsoft Teams ou do Slack.");
-    setSavingHook(true);
-    try {
-      await saveWebhook({ data: { url: hook.trim() } });
-      await qc.invalidateQueries({ queryKey: ["charges", "webhook"] });
-      toast.success(hook.trim() ? "Canal de cobrança salvo." : "Canal de cobrança removido.");
-    } catch (e: any) {
-      toast.error(e?.message ?? String(e));
-    } finally {
-      setSavingHook(false);
     }
   };
 
@@ -145,31 +120,6 @@ export function ChargeSettingsSection() {
           <Button variant="ghost" onClick={() => setCfg(DEFAULT_CHARGE_CONFIG)}>
             <RotateCcw /> Restaurar padrão
           </Button>
-        </div>
-
-        <div className="space-y-2 border-t pt-4">
-          <Field
-            label="Canal do Teams ou Slack para cobranças (opcional)"
-            hint="URL do webhook de entrada. Fica guardada só no servidor; quem cobra vê apenas o botão de envio."
-          >
-            <div className="flex gap-2">
-              <Input
-                value={hook}
-                onChange={(e) => setHook(e.target.value)}
-                placeholder="https://….webhook.office.com/… ou https://hooks.slack.com/…"
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <Button variant="secondary" onClick={submitHook} disabled={savingHook}>
-                {savingHook ? <Spinner /> : <Save />} Salvar canal
-              </Button>
-            </div>
-          </Field>
-          {webhook.data?.configured && (
-            <Badge variant="success">
-              Canal configurado ({webhook.data.kind === "slack" ? "Slack" : "Teams"})
-            </Badge>
-          )}
         </div>
       </CardContent>
     </Card>

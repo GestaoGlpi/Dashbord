@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { DEFAULT_CHARGE_CONFIG, type ChargeConfig, type ChargeRecord } from "@/lib/glpi/charges";
-import { getChargeWebhookFn, listChargesFn } from "@/lib/glpi/charges.functions";
+import { getChargeChannelsFn, listChargesFn } from "@/lib/glpi/charges.functions";
 import { useWorkspaceDoc } from "./use-workspace";
 
 export const CHARGES_QUERY_KEY = ["charges"] as const;
@@ -29,8 +29,8 @@ export function useChargeRecords() {
   return { byTicket, isLoading: q.isLoading };
 }
 
-/** Canal do Teams/Slack para cobranças (a URL só é devolvida a administradores). */
-export function useChargeWebhook() {
-  const get = useServerFn(getChargeWebhookFn);
-  return useQuery({ queryKey: ["charges", "webhook"], queryFn: () => get(), staleTime: 60_000 });
+/** Canais do Slack e do Teams para cobranças (os links só vão para administradores). */
+export function useChargeChannels() {
+  const get = useServerFn(getChargeChannelsFn);
+  return useQuery({ queryKey: ["charges", "channels"], queryFn: () => get(), staleTime: 60_000 });
 }

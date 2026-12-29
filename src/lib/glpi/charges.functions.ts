@@ -2,10 +2,17 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "../server/auth.server";
 import { listRecentCharges, listTechnicianCharges, recordCharges } from "../server/charges.server";
-import { audit, readSetting, writeSetting } from "../server/db.server";
-import { postWebhook, webhookKind } from "../server/webhook.server";
+import {
+  CHANNEL_NAMES,
+  postToChargeChannel,
+  readChargeChannels,
+  saveChargeChannels,
+} from "../server/charge-channels.server";
+import { audit } from "../server/db.server";
+import { webhookKind } from "../server/webhook.server";
+import { isSlackChannelUrl, SLACK_MEMBER_ID } from "./slack";
 
-const WEBHOOK_SETTING = "charge_webhook";
+const channelKind = z.enum(["slack", "teams"]);
 
 const itemsInput = z
   .array(
@@ -45,10 +52,11 @@ export const recordChargesFn = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-/** Envia a cobrança ao canal do Teams/Slack configurado e registra. */
-export const sendChargeWebhookFn = createServerFn({ method: "POST" })
+/** Envia a cobrança ao canal do Slack ou do Teams e registra. */
+export const sendChargeFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
+      channel: channelKind,
       title: z.string().min(1).max(200),
       text: z.string().min(1).max(8000),
       items: itemsInput,
@@ -56,38 +64,77 @@ export const sendChargeWebhookFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const me = requireUser("viewer");
-    const cfg = readSetting<{ url: string }>(WEBHOOK_SETTING);
-    if (!cfg?.url) throw new Error("Nenhum canal do Teams/Slack configurado para cobranças.");
-    await postWebhook(cfg.url, data.title, `${data.text}\n\n— enviado por ${me.label}`);
-    recordCharges(me, "webhook", data.items);
+    await postToChargeChannel(
+      data.channel,
+      data.title,
+      `${data.text}\n\n— enviado por ${me.label}`,
+      data.items.map((i) => i.technician),
+    );
+    recordCharges(me, data.channel, data.items);
     audit(me.id, me.label, "ticket_charge", data.items.map((i) => `#${i.ticketId}`).join(", "), {
-      channel: "webhook",
+      channel: data.channel,
       tickets: data.items.length,
     });
     return { ok: true as const };
   });
 
-/** Se há canal configurado (sem expor a URL a visualizadores). */
-export const getChargeWebhookFn = createServerFn({ method: "GET" }).handler(async () => {
+/** Canais configurados. Os links contêm o segredo do canal: só administradores os recebem. */
+export const getChargeChannelsFn = createServerFn({ method: "GET" }).handler(async () => {
   const me = requireUser("viewer");
-  const cfg = readSetting<{ url: string }>(WEBHOOK_SETTING);
-  const kind = cfg?.url ? webhookKind(cfg.url) : null;
+  const c = readChargeChannels();
   return {
-    configured: !!kind,
-    kind,
-    // a URL contém o segredo do canal: só administradores a veem
-    url: me.role === "admin" ? (cfg?.url ?? "") : "",
+    slack: !!c.slack,
+    teams: !!c.teams,
+    /** Técnicos que serão mencionados no Slack. */
+    mentioned: Object.keys(c.mentions),
+    admin: me.role === "admin" ? c : null,
   };
 });
 
-export const saveChargeWebhookFn = createServerFn({ method: "POST" })
-  .validator(z.object({ url: z.string().max(2000) }))
+export const saveChargeChannelsFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      slack: z
+        .string()
+        .trim()
+        .max(2000)
+        .refine((u) => !u || isSlackChannelUrl(u), {
+          message: "O link do Slack deve começar com https://hooks.slack.com/services/.",
+        }),
+      teams: z
+        .string()
+        .trim()
+        .max(2000)
+        .refine((u) => !u || webhookKind(u) === "teams", {
+          message: "Use uma URL HTTPS de webhook do Microsoft Teams.",
+        }),
+      mentions: z.record(z.string().min(1).max(200), z.string().regex(SLACK_MEMBER_ID)),
+    }),
+  )
   .handler(async ({ data }) => {
     const me = requireUser("admin");
-    const url = data.url.trim();
-    if (url && !webhookKind(url))
-      throw new Error("Use uma URL HTTPS de webhook do Microsoft Teams ou do Slack.");
-    writeSetting(WEBHOOK_SETTING, { url });
-    audit(me.id, me.label, "charge_webhook_updated", url ? (webhookKind(url) ?? null) : "removido");
+    saveChargeChannels(data);
+    audit(
+      me.id,
+      me.label,
+      "charge_webhook_updated",
+      (["slack", "teams"] as const)
+        .filter((k) => data[k])
+        .map((k) => CHANNEL_NAMES[k])
+        .join(", ") || "removido",
+    );
+    return { ok: true as const };
+  });
+
+/** Mensagem de teste no canal salvo (não registra cobrança). */
+export const testChargeChannelFn = createServerFn({ method: "POST" })
+  .validator(z.object({ channel: channelKind }))
+  .handler(async ({ data }) => {
+    const me = requireUser("admin");
+    await postToChargeChannel(
+      data.channel,
+      "Teste do Painel Executivo GLPI",
+      `Teste do Painel Executivo GLPI: as cobranças de chamados vão chegar aqui.\n\n— enviado por ${me.label}`,
+    );
     return { ok: true as const };
   });

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Mail, MessageSquareShare, RotateCcw } from "lucide-react";
+import { Copy, Hash, Mail, MessageSquareShare, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +20,7 @@ import {
   CHARGES_QUERY_KEY,
   useChargeConfig,
   useChargeRecords,
-  useChargeWebhook,
+  useChargeChannels,
 } from "@/hooks/use-charges";
 import {
   batchChargeMessage,
@@ -31,7 +31,7 @@ import {
   type ChargeCandidate,
   type ChargeChannel,
 } from "@/lib/glpi/charges";
-import { recordChargesFn, sendChargeWebhookFn } from "@/lib/glpi/charges.functions";
+import { recordChargesFn, sendChargeFn } from "@/lib/glpi/charges.functions";
 import { glpiTicketUrl } from "@/lib/glpi/operations";
 import { useDashboard } from "../shared";
 import { ChargeLevelBadge } from "./ChargeBadge";
@@ -78,13 +78,13 @@ async function copyText(text: string) {
 }
 
 function ChargeDialog({ request, onClose }: { request: ChargeRequest; onClose: () => void }) {
-  const { glpiBaseUrl } = useDashboard();
+  const { glpiBaseUrl, isAdmin } = useDashboard();
   const cfg = useChargeConfig();
   const { byTicket } = useChargeRecords();
-  const webhook = useChargeWebhook();
+  const channels = useChargeChannels().data;
   const qc = useQueryClient();
   const record = useServerFn(recordChargesFn);
-  const sendWebhook = useServerFn(sendChargeWebhookFn);
+  const send = useServerFn(sendChargeFn);
   const { items } = request;
   const single = items.length === 1;
   const recipient =
@@ -136,6 +136,13 @@ function ChargeDialog({ request, onClose }: { request: ChargeRequest; onClose: (
       setBusy(null);
     }
   };
+
+  const sendTo = (channel: "slack" | "teams") =>
+    run(channel, async () => {
+      await send({ data: { channel, title: subject.slice(0, 200), text, items: payload } });
+    });
+  const technicians = Array.from(new Set(items.map((c) => c.ticket.technician)));
+  const unmentioned = technicians.filter((t) => !channels?.mentioned.includes(t));
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -201,6 +208,13 @@ function ChargeDialog({ request, onClose }: { request: ChargeRequest; onClose: (
               <RotateCcw /> Restaurar modelo
             </Button>
           </div>
+          {channels?.slack && (
+            <p className="text-xs text-muted-foreground">
+              {unmentioned.length === 0
+                ? `No Slack, ${technicians.join(", ")} ${technicians.length > 1 ? "recebem" : "recebe"} a menção.`
+                : `No Slack, a mensagem vai para o canal sem mencionar ${unmentioned.join(", ")}: falta o ID em Configurações → Avisos.`}
+            </p>
+          )}
           <Field label="E-mail do destinatário (opcional, para o botão de e-mail)">
             <Input
               type="email"
@@ -223,22 +237,29 @@ function ChargeDialog({ request, onClose }: { request: ChargeRequest; onClose: (
           >
             {busy === "email" ? <Spinner /> : <Mail />} Abrir e-mail
           </Button>
+          {channels?.teams && (
+            <Button
+              variant="outline"
+              disabled={!!busy || !text.trim()}
+              onClick={() => sendTo("teams")}
+            >
+              {busy === "teams" ? <Spinner /> : <MessageSquareShare />} Enviar ao Teams
+            </Button>
+          )}
           <Button
             variant="outline"
-            disabled={!!busy || !text.trim() || !webhook.data?.configured}
-            title={
-              webhook.data?.configured
-                ? `Enviar ao canal do ${webhook.data.kind === "slack" ? "Slack" : "Teams"}`
-                : "Configure um canal do Teams/Slack em Configurações → Avisos"
-            }
+            disabled={!!busy || !text.trim() || !channels}
             onClick={() =>
-              run("webhook", async () => {
-                await sendWebhook({ data: { title: subject, text, items: payload } });
-              })
+              channels?.slack
+                ? sendTo("slack")
+                : toast.info("O canal do Slack ainda não foi configurado.", {
+                    description: isAdmin
+                      ? "Cole o link do canal em Configurações → Avisos → Canais de cobrança."
+                      : "Peça a um administrador para configurar em Configurações → Avisos.",
+                  })
             }
           >
-            {busy === "webhook" ? <Spinner /> : <MessageSquareShare />} Enviar ao{" "}
-            {webhook.data?.kind === "slack" ? "Slack" : "Teams"}
+            {busy === "slack" ? <Spinner /> : <Hash />} Enviar ao Slack
           </Button>
           <Button
             disabled={!!busy || !text.trim()}

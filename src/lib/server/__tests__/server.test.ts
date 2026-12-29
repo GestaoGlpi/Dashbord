@@ -139,3 +139,67 @@ describe("cobranças", () => {
     expect(listRecentCharges(new Date("2027-02-01T00:00:00Z").getTime())).toEqual([]);
   });
 });
+
+describe("cobrança no Slack", () => {
+  const SLACK = "https://hooks.slack.com/services/T000/B000/xxxx";
+  const TEAMS = "https://contoso.webhook.office.com/webhookb2/abc";
+  const withFetch = async (reply: () => Response, run: () => Promise<unknown>) => {
+    const sent: { url: string; body: any }[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: any, init: any) => {
+      sent.push({ url: String(url), body: JSON.parse(init.body) });
+      return reply();
+    }) as typeof fetch;
+    try {
+      await run();
+    } finally {
+      globalThis.fetch = real;
+    }
+    return sent;
+  };
+
+  it("o canal único antigo continua valendo", async () => {
+    const { writeSetting } = await import("../db.server");
+    const { readChargeChannels } = await import("../charge-channels.server");
+    writeSetting("charge_webhook", { url: TEAMS });
+    expect(readChargeChannels()).toEqual({ slack: "", teams: TEAMS, mentions: {} });
+    writeSetting("charge_webhook", { url: SLACK });
+    expect(readChargeChannels()).toMatchObject({ slack: SLACK, teams: "" });
+  });
+
+  it("menciona o técnico e não deixa o título do chamado notificar o canal", async () => {
+    const { saveChargeChannels, postToChargeChannel } = await import("../charge-channels.server");
+    saveChargeChannels({ slack: SLACK, teams: TEAMS, mentions: { Ana: "U012AB3CD" } });
+    const text = "Chamado #1 – <!channel> R&D";
+    const ok = () => new Response("ok");
+    const slack = await withFetch(ok, () =>
+      postToChargeChannel("slack", "Cobrança", text, ["Ana", "Ana", "Bruno", null]),
+    );
+    expect(slack).toEqual([
+      { url: SLACK, body: { text: "<@U012AB3CD>\nChamado #1 – &lt;!channel&gt; R&amp;D" } },
+    ]);
+    const teams = await withFetch(ok, () =>
+      postToChargeChannel("teams", "Cobrança", text, ["Ana"]),
+    );
+    expect(teams[0].url).toBe(TEAMS);
+    expect(teams[0].body.text).not.toContain("U012AB3CD");
+  });
+
+  it("explica a recusa do Slack e a falta de canal", async () => {
+    const { saveChargeChannels, postToChargeChannel } = await import("../charge-channels.server");
+    const gone = () => new Response("channel_is_archived", { status: 410 });
+    await expect(withFetch(gone, () => postToChargeChannel("slack", "t", "x"))).rejects.toThrow(
+      /canal foi arquivado/,
+    );
+    saveChargeChannels({ slack: "", teams: "", mentions: {} });
+    await expect(postToChargeChannel("slack", "t", "x")).rejects.toThrow(/não está configurado/);
+  });
+
+  it("aceita só o link de canal do Slack", async () => {
+    const { isSlackChannelUrl } = await import("../../glpi/slack");
+    expect(isSlackChannelUrl(SLACK)).toBe(true);
+    expect(isSlackChannelUrl("https://hooks.slack.com/triggers/T0/1/abc")).toBe(false);
+    expect(isSlackChannelUrl("https://hooks.slack.com.evil.com/services/T/B/x")).toBe(false);
+    expect(isSlackChannelUrl("http://hooks.slack.com/services/T/B/x")).toBe(false);
+  });
+});

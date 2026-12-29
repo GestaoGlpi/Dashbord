@@ -15,6 +15,7 @@ import { newPriorityAlertRule, type AlertRule } from "@/lib/glpi/alerts";
 import { AlertsSection } from "./AlertsSection";
 import { PriorityClientsSection } from "./priority/PriorityClientsSection";
 import { BackupSection } from "./BackupSection";
+import { ChargeChannelsSection } from "./charges/ChargeChannelsSection";
 import { ChargeSettingsSection } from "./charges/ChargeSettingsSection";
 import { DbConnectionSection } from "./DbConnectionSection";
 import { JsonSourcesSection } from "./JsonSourcesSection";
@@ -117,6 +118,7 @@ export function SettingsTab() {
       {current.id === "avisos" && (
         <>
           <PriorityClientsSection onCreateAlert={() => setAlertDraft(newPriorityAlertRule())} />
+          <ChargeChannelsSection />
           <ChargeSettingsSection />
           <AlertsSection draft={alertDraft} />
           <ScheduleSection />

@@ -361,11 +361,14 @@ export interface ChargeRecord {
   count: number;
 }
 
-export type ChargeChannel = "copy" | "email" | "webhook";
+/** "webhook": cobranças antigas, de quando havia um canal só. */
+export type ChargeChannel = "copy" | "email" | "slack" | "teams" | "webhook";
 
 export const CHANNEL_LABELS: Record<ChargeChannel, string> = {
   copy: "texto copiado",
   email: "e-mail",
+  slack: "Slack",
+  teams: "Teams",
   webhook: "Teams/Slack",
 };
 
