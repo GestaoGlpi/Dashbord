@@ -14,6 +14,11 @@ export const paramsInput = z
     prioridade: text,
     tipo: text,
     localizacao: text,
+    /** Meses alternados (AAAA-MM), quando o período escolhido não é contínuo. */
+    meses: z
+      .array(z.string().regex(/^\d{4}-\d{2}$/))
+      .max(600)
+      .optional(),
   })
   .partial()
   .optional();

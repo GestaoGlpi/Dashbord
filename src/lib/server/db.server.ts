@@ -132,15 +132,31 @@ export const nowIso = () => new Date().toISOString();
 // Documentos e configurações
 // ---------------------------------------------------------------------------
 
-export function readDoc<T>(
+/** Documento como está gravado (texto JSON), sem converter. */
+export function readDocText(
   key: string,
-): { data: T; updatedAt: string; updatedBy: string | null } | null {
+): { json: string; updatedAt: string; updatedBy: string | null } | null {
   const r = getDb()
     .prepare("SELECT data, updated_at, updated_by FROM documents WHERE key = ?")
     .get(key) as { data: string; updated_at: string; updated_by: string | null } | undefined;
+  return r ? { json: r.data, updatedAt: r.updated_at, updatedBy: r.updated_by } : null;
+}
+
+export function readDoc<T>(
+  key: string,
+): { data: T; updatedAt: string; updatedBy: string | null } | null {
+  const r = readDocText(key);
   return r
-    ? { data: JSON.parse(r.data) as T, updatedAt: r.updated_at, updatedBy: r.updated_by }
+    ? { data: JSON.parse(r.json) as T, updatedAt: r.updatedAt, updatedBy: r.updatedBy }
     : null;
+}
+
+/** Origem dos chamados em uso, sem carregar a lista inteira na memória. */
+export function readDatasetSource(): string | null {
+  const r = getDb()
+    .prepare("SELECT json_extract(data, '$.source') AS source FROM documents WHERE key = 'dataset'")
+    .get() as { source: string | null } | undefined;
+  return r?.source ?? null;
 }
 
 export function writeDoc(key: string, data: unknown, userId: string | null) {

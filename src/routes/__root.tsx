@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   HeadContent,
   Link,
@@ -37,7 +37,42 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   }),
   component: RootComponent,
   notFoundComponent: NotFound,
-  errorComponent: ({ error }) => (
+  errorComponent: ErrorScreen,
+});
+
+const RETRY_MS = 30_000;
+
+/**
+ * Tela de erro. Tenta de novo sozinha a cada 30 s, para a TV voltar sem ninguém por perto.
+ * Só recarrega quando o servidor responde: antes disso, o navegador trocaria esta tela pela
+ * página de erro dele, que não tenta de novo.
+ */
+function ErrorScreen({ error }: { error: unknown }) {
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const retry = async () => {
+      try {
+        const r = await fetch(window.location.href, {
+          method: "HEAD",
+          cache: "no-store",
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (cancelled) return;
+        // 502 a 504: o proxy respondeu, mas a aplicação ainda não voltou
+        if (r.status < 502 || r.status > 504) return window.location.reload();
+      } catch {
+        /* ainda sem conexão */
+      }
+      if (!cancelled) timer = setTimeout(() => void retry(), RETRY_MS);
+    };
+    timer = setTimeout(() => void retry(), RETRY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  return (
     <div className="mx-auto max-w-lg p-10 text-center">
       <h1 className="text-2xl font-semibold">Algo deu errado</h1>
       <p className="mt-2 text-sm text-muted-foreground">
@@ -49,9 +84,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       >
         Recarregar
       </button>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Nova tentativa automática a cada 30 segundos.
+      </p>
     </div>
-  ),
-});
+  );
+}
 
 function NotFound() {
   return (

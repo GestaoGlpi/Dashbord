@@ -2,7 +2,14 @@ import type { AutoMinutesValue } from "../glpi/auto-minutes";
 import { ticketsFromTable, type ClientField } from "../glpi/json-tickets";
 import type { JsonSourceEntry } from "../glpi/json-source";
 import type { Dataset } from "../glpi/types";
-import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
+import {
+  auditSync,
+  readDatasetSource,
+  readDoc,
+  readSetting,
+  writeDoc,
+  writeSetting,
+} from "./db.server";
 import {
   readApiSettings,
   readApiState,
@@ -116,11 +123,12 @@ export async function refreshDataset(actor: Actor, force: boolean): Promise<Sync
   return syncDataset(ds.source, "incremental", actor);
 }
 
-const DAY = 24 * 3_600_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 /** Atualização automática no servidor (serviço de agendamento), mesmo com o painel fechado. */
 export async function autoSyncIfDue(now = new Date()): Promise<string> {
-  const current = readDoc<Dataset>("dataset")?.data?.source ?? "none";
+  const current = readDatasetSource() ?? "none";
   const api = readApiSettings();
   const json = readJsonDatasetConfig();
   const options: { source: SyncSource; minutes: number; ready: boolean; state: SyncState }[] = [
@@ -148,7 +156,7 @@ export async function autoSyncIfDue(now = new Date()): Promise<string> {
   const syncable = options.some((o) => o.source === current);
   const o = syncable ? enabled.find((x) => x.source === current) : enabled[0];
   if (!o) return "atualização automática desligada";
-  const { lastRunAt, lastFullAt } = o.state;
+  const { lastRunAt, lastFullAt, lastFullAttemptAt } = o.state;
   // folga de 30 s: o agendador não chama no segundo exato
   if (lastRunAt && now.getTime() - new Date(lastRunAt).getTime() < o.minutes * 60_000 - 30_000)
     return "ainda no intervalo";
@@ -156,7 +164,10 @@ export async function autoSyncIfDue(now = new Date()): Promise<string> {
   const daily =
     o.source === "glpi-api" &&
     (!lastFullAt || now.getTime() - new Date(lastFullAt).getTime() > DAY);
-  const mode = o.source === current && !daily ? "incremental" : "full";
+  // a completa falhou há menos de 1 hora: segue com a incremental e tenta de novo depois
+  const waitFull =
+    !!lastFullAttemptAt && now.getTime() - new Date(lastFullAttemptAt).getTime() < HOUR;
+  const mode = o.source === current && (!daily || waitFull) ? "incremental" : "full";
   const r = await syncDataset(o.source, mode, { id: null, label: "Sincronização automática" });
   return `${o.source} ${mode}: ${r.fetched} lidos, ${r.total} no conjunto`;
 }

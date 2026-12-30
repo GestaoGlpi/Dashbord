@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Ticket } from "../../glpi/types";
+import { EMPTY_FILTERS, type HistoryTicket, type Ticket } from "../../glpi/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "painel-local-"));
 process.env.DATA_DIR = dir;
@@ -11,8 +11,15 @@ const { writeDoc, writeSetting } = await import("../db.server");
 const { ensureLocalDb, runLocalQuery, TIME_MODE_SETTING } = await import("../local-db.server");
 const { QUERY_TEMPLATES } = await import("../../glpi/local-sql");
 const { LOCAL_COLUMNS } = await import("../../glpi/local-table");
+const { filterTickets, previousPeriodFilters } = await import("../../glpi/metrics");
+const { paramsFromFilters } = await import("../../glpi/sql-params");
 
-const t = (id: number, day: string, technician: string, extra?: Partial<Ticket>): Ticket => ({
+const t = (
+  id: number,
+  day: string,
+  technician: string,
+  extra?: Partial<HistoryTicket>,
+): Ticket => ({
   id,
   title: `Chamado ${id}`,
   openedAt: `${day}T13:00:00.000Z`,
@@ -168,5 +175,77 @@ describe("Central de consultas: cópia local", () => {
     await new Promise((r) => setTimeout(r, 5));
     save([t(9, "2026-11-03", "Ana")]);
     expect((await runLocalQuery("SELECT id FROM chamados")).rows).toEqual([{ id: 9 }]);
+  });
+
+  it("meses alternados: mesmos chamados dos indicadores, agora e no período anterior", async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    const months = ["05", "06", "07", "08", "09", "10", "11", "12"];
+    const tickets = months.map((m, i) => t(i + 1, `2026-${m}-10`, "Ana"));
+    save(tickets);
+    const ids = async (table: string, params: object) =>
+      (await runLocalQuery(`SELECT id FROM ${table} ORDER BY id`, params)).rows.map((r) => r.id);
+    for (const chosen of [["2026-11", "2026-09"], ["2026-10", "2026-11"], ["2026-11"]]) {
+      const f = { ...EMPTY_FILTERS, months: chosen };
+      const params = paramsFromFilters(f, []);
+      const expected = (x: typeof f) => filterTickets(tickets, x).map((k) => k.id);
+      expect(await ids("chamados_filtrados", params)).toEqual(expected(f));
+      expect(await ids("chamados_anterior", params)).toEqual(expected(previousPeriodFilters(f)!));
+    }
+    // setembro e novembro, contra julho e agosto
+    const p = paramsFromFilters({ ...EMPTY_FILTERS, months: ["2026-09", "2026-11"] }, []);
+    expect(await ids("chamados_filtrados", p)).toEqual([5, 7]);
+    expect(await ids("chamados_anterior", p)).toEqual([3, 4]);
+  });
+
+  it("na nossa mão: sem fim de semana, a espera também vai sem ele", async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    // sexta 06/11 10:00 → terça 10/11 10:00, pendente de sexta 16:00 a segunda 10:00
+    const wait = { solutionHours: 96, pendingHours: 66 };
+    save([
+      t(1, "2026-11-06", "Ana", { ...wait, pendingWeekdayHours: 18 }),
+      // guardado antes de o dado existir: mantém a conta anterior
+      t(2, "2026-11-06", "Ana", wait),
+      t(3, "2026-11-06", "Ana", { solutionHours: 96 }),
+    ]);
+    const sql = "SELECT horas_pendente AS p, horas_nossa_mao AS h FROM chamados ORDER BY id";
+    const hours = async () => (await runLocalQuery(sql)).rows.map((r) => r.h);
+    try {
+      writeSetting(TIME_MODE_SETTING, "uteis");
+      expect(await hours()).toEqual([30, 0, null]);
+      const r = await runLocalQuery(sql);
+      expect(r.rows[0].p).toBe(66);
+      expect(r.timeNote).toMatch(/não inclui sábado e domingo\.$/);
+      writeSetting(TIME_MODE_SETTING, "corridas");
+      expect(await hours()).toEqual([30, 30, null]);
+    } finally {
+      writeSetting(TIME_MODE_SETTING, "powerdash");
+    }
+    // a query desconta 54,9 h das 96 h; menos 66 h de espera, não passa de zero
+    expect(await hours()).toEqual([0, 0, null]);
+  });
+
+  it("pedidos iguais ao mesmo tempo usam um só processo; erro não fica guardado", async () => {
+    const sql = "SELECT COUNT(*) AS n, 'juntos' AS x FROM chamados";
+    const [a, b] = await Promise.all([runLocalQuery(sql), runLocalQuery(sql)]);
+    expect(b).toBe(a);
+    const fail = () => runLocalQuery("SELECT nada FROM chamados").catch((e: Error) => e);
+    const [x, y] = await Promise.all([fail(), fail()]);
+    expect(x).toBeInstanceOf(Error);
+    expect(y).toBe(x);
+    expect(await fail()).not.toBe(x);
+  });
+
+  it("consulta iniciada antes de refazer a cópia não responde depois", async () => {
+    const sql = "SELECT AVG(horas_atendimento) AS antes FROM chamados";
+    try {
+      const before = runLocalQuery(sql);
+      // a cópia é refeita com a consulta ainda em andamento
+      writeSetting(TIME_MODE_SETTING, "uteis");
+      ensureLocalDb();
+      expect((await before).timeNote).toContain("PowerDash");
+      expect((await runLocalQuery(sql)).timeNote).toBe("Tempos sem as horas de sábado e domingo.");
+    } finally {
+      writeSetting(TIME_MODE_SETTING, "powerdash");
+    }
   });
 });

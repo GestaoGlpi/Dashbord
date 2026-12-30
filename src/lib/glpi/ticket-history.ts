@@ -45,23 +45,26 @@ export const wasReopened = (status: Event[]): boolean =>
 const round = (ms: number) => Math.round((ms / HOUR) * 1000) / 1000;
 
 /**
- * Horas em Pendente até `end`; `late` conta só a parte depois do prazo.
- * O status vale até a mudança seguinte.
+ * Horas em Pendente até `end`; `late` conta só a parte depois do prazo e `weekdays`, só a
+ * parte fora de sábados e domingos. O status vale até a mudança seguinte.
  */
 export function pendingHours(
   events: Event[],
   end: number,
   due: number | null,
-): { total: number; late: number } {
+): { total: number; late: number; weekdays: number } {
   let total = 0;
   let late = 0;
+  let weekdays = 0;
   events.forEach((e, i) => {
     if (e.value !== "4") return;
     const stop = Math.min(events[i + 1]?.at ?? end, end);
-    total += Math.max(0, stop - e.at);
+    const spent = Math.max(0, stop - e.at);
+    total += spent;
+    weekdays += spent - weekendMs(e.at, stop);
     if (due != null) late += Math.max(0, stop - Math.max(e.at, due));
   });
-  return { total: round(total), late: round(late) };
+  return { total: round(total), late: round(late), weekdays: round(weekdays) };
 }
 
 /** Atribuições quase simultâneas à primeira fazem parte da abertura, não são transferências. */
@@ -116,6 +119,17 @@ const dayOf = (ms: number) => Math.floor((ms - BRT) / DAY);
 /** Segunda = 0 … domingo = 6, como o WEEKDAY() do MySQL. */
 const weekday = (day: number) => (((day + 3) % 7) + 7) % 7;
 
+/** Parte do intervalo que caiu em sábado ou domingo (horário de Brasília). */
+function weekendMs(startMs: number, endMs: number): number {
+  let off = 0;
+  for (let d = dayOf(startMs); d <= dayOf(endMs); d++) {
+    if (weekday(d) < 5) continue;
+    const s = d * DAY + BRT;
+    off += Math.max(0, Math.min(endMs, s + DAY) - Math.max(startMs, s));
+  }
+  return off;
+}
+
 /** Horas entre dois momentos, segundo a regra escolhida. */
 export function elapsedHours(startMs: number, endMs: number, mode: TimeMode): number {
   const raw = Math.max(0, endMs - startMs);
@@ -125,11 +139,5 @@ export function elapsedHours(startMs: number, endMs: number, mode: TimeMode): nu
   if (mode === "powerdash")
     // a mesma conta das queries em uso: desconta 2/7 do período arredondado em semanas
     return round(Math.max(0, raw - ((b - a - weekday(b) + weekday(a) + 1) / 7) * 2 * DAY));
-  let off = 0;
-  for (let d = a; d <= b; d++) {
-    if (weekday(d) < 5) continue;
-    const s = d * DAY + BRT;
-    off += Math.max(0, Math.min(endMs, s + DAY) - Math.max(startMs, s));
-  }
-  return round(Math.max(0, raw - off));
+  return round(Math.max(0, raw - weekendMs(startMs, endMs)));
 }

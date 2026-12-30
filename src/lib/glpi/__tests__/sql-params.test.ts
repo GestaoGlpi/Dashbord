@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bindParams, bindUrlParams, paramsFromFilters, usedParams } from "../sql-params";
+import { paramsInput } from "../params-schema";
 import { EMPTY_FILTERS } from "../types";
 
 describe("variáveis de filtro", () => {
@@ -24,6 +25,27 @@ describe("variáveis de filtro", () => {
     expect(paramsFromFilters(EMPTY_FILTERS, ["2025-01", "2026-02"]).fim).toBe(
       "2026-02-28 23:59:59",
     );
+  });
+  it("meses alternados vão em lista; seguidos e intervalos, não", () => {
+    const p = paramsFromFilters({ ...EMPTY_FILTERS, months: ["2026-11", "2026-09"] }, []);
+    // {inicio} e {fim} continuam cobrindo do primeiro ao último mês
+    expect(p).toMatchObject({
+      inicio: "2026-09-01 00:00:00",
+      fim: "2026-11-30 23:59:59",
+      meses: ["2026-09", "2026-11"],
+    });
+    expect(paramsInput.parse(p)).toEqual(p);
+    expect(paramsInput.safeParse({ meses: ["setembro"] }).success).toBe(false);
+    const range = { start: "2026-09-10", end: "2026-11-05" };
+    for (const f of [
+      { months: ["2027-01", "2026-12"] },
+      { months: ["2026-11"] },
+      { months: [] },
+      { months: ["2026-09", "2026-11"], range },
+    ])
+      expect(
+        paramsFromFilters({ ...EMPTY_FILTERS, ...f }, ["2026-01", "2026-05"]),
+      ).not.toHaveProperty("meses");
   });
   it("troca variáveis por parâmetros, ignorando texto entre aspas", () => {
     const r = bindParams(

@@ -24,8 +24,8 @@ export interface ReadyQuery {
 
 type Metric = {
   name: string;
-  /** Agregação calculada nos dois períodos. */
-  expr: string;
+  /** Agregação calculada nos dois períodos; a função recebe a tabela de cada um. */
+  expr: string | ((table: string) => string);
   as: "comparar" | "comparar_tempo" | "comparar_pct" | "tendencia";
   /** Total de um grupo maior (ex.: do cliente), repetido em cada linha dele. */
   totalBy?: string;
@@ -56,16 +56,19 @@ function compare(o: {
   const where = o.where ? `\n   WHERE ${o.where}` : "";
   const value = (alias: string, m: Metric, i: number) =>
     m.totalBy ? `SUM(${alias}.m${i + 1}) OVER (PARTITION BY g.${m.totalBy})` : `${alias}.m${i + 1}`;
-  const cols = o.metrics.map((m, i) => `         ${m.expr} AS m${i + 1}`).join(",\n");
+  const cols = (table: string) =>
+    o.metrics
+      .map((m, i) => `         ${typeof m.expr === "string" ? m.expr : m.expr(table)} AS m${i + 1}`)
+      .join(",\n");
   const extra = (o.current ?? []).map(([e], i) => `,\n         ${e} AS x${i + 1}`).join("");
   return `WITH atual AS (
   SELECT ${by},
-${cols}${extra}
+${cols("chamados_filtrados")}${extra}
     FROM chamados_filtrados${where}
    GROUP BY ${by}
 ), anterior AS (
   SELECT ${by},
-${cols}
+${cols("chamados_anterior")}
     FROM chamados_anterior${where}
    GROUP BY ${by}
 ), grupos AS (
@@ -300,7 +303,8 @@ export const READY_QUERIES: ReadyQuery[] = [
         count(),
         {
           name: "parte_do_total",
-          expr: "100.0 * COUNT(*) / SUM(COUNT(*)) OVER ()",
+          // com uma categoria no filtro, o total ainda é o de todas elas
+          expr: (table) => `100.0 * COUNT(*) / (SELECT COUNT(*) FROM ${table}_sem_categoria)`,
           as: "comparar_pct",
         },
         time("atendimento_medio", "horas_atendimento"),
@@ -313,7 +317,8 @@ export const READY_QUERIES: ReadyQuery[] = [
   {
     id: "pronto:sla-equipe-tecnico",
     name: "Cumprimento de SLA por equipe e técnico",
-    description: "Percentual dentro do prazo. Em aberto conta como fora depois de vencer.",
+    description:
+      "Percentual dentro do prazo, sobre todos (em aberto conta como fora depois de vencer) e só sobre os solucionados.",
     view: TABLE,
     sql: compare({
       by: ["equipe", "tecnico"],
@@ -321,6 +326,12 @@ export const READY_QUERIES: ReadyQuery[] = [
         count(),
         { name: "fora_do_prazo", expr: "SUM(fora_do_sla)", as: "comparar" },
         pct("dentro_do_sla", "1 - fora_do_sla"),
+        // mesma conta do SLA da Visão geral: só os solucionados
+        pct(
+          "sla_dos_solucionados",
+          "CASE WHEN situacao = 'Solucionado' THEN 1 - fora_do_sla END",
+          "SUM(situacao = 'Solucionado')",
+        ),
       ],
       order: "g.equipe, a.m3 DESC",
     }),

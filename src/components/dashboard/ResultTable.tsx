@@ -27,6 +27,7 @@ import {
   visibleRows,
   type SortState,
 } from "@/lib/glpi/table-view";
+import type { Ticket } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "./shared";
 import { TechnicianLink } from "./technician/TechnicianLink";
@@ -46,6 +47,31 @@ const MAX_LINKS = 6;
 /** No PDF, listas longas param aqui; a lista inteira sai pelo CSV. */
 const PRINT_ROWS = 20;
 
+/** Posições de cada número de chamado, montadas uma vez por lista e usadas por todas as células. */
+const positions = new WeakMap<Ticket[], Map<number, number[]>>();
+function positionsOf(tickets: Ticket[]): Map<number, number[]> {
+  const ready = positions.get(tickets);
+  if (ready) return ready;
+  const map = new Map<number, number[]>();
+  tickets.forEach((t, i) => {
+    const at = map.get(t.id);
+    if (at) at.push(i);
+    else map.set(t.id, [i]);
+  });
+  positions.set(tickets, map);
+  return map;
+}
+
+/** Chamados com os números informados, na ordem da lista de chamados. */
+export function ticketsByIds(tickets: Ticket[], ids: number[]): Ticket[] {
+  if (!ids.length) return [];
+  const map = positionsOf(tickets);
+  return Array.from(new Set(ids))
+    .flatMap((id) => map.get(id) ?? [])
+    .sort((a, b) => a - b)
+    .map((i) => tickets[i]);
+}
+
 /** Lista de números de chamado como links para o GLPI (+ atalho para o detalhamento). */
 export function TicketLinks({
   ids,
@@ -61,10 +87,7 @@ export function TicketLinks({
 }) {
   const { allTickets } = useDashboard();
   const openDetails = useTicketDetails();
-  const known = React.useMemo(() => {
-    const set = new Set(ids);
-    return allTickets.filter((t) => set.has(t.id));
-  }, [ids, allTickets]);
+  const known = React.useMemo(() => ticketsByIds(allTickets, ids), [ids, allTickets]);
   // lista longa: mostra as primeiras, e "ver todos" abre o detalhamento completo
   const shown = known.length === ids.length && ids.length > max ? ids.slice(0, max) : ids;
   if (!ids.length) return <span className="text-muted-foreground">{raw || "—"}</span>;
@@ -254,6 +277,8 @@ export function ResultTable({
     [views, result.rows, ticketColumns, grouped],
   );
   const limit = visibleRows(rows.length, height);
+  // recolhida, monta só o que aparece na tela ou na impressão
+  const mounted = all ? rows : rows.slice(0, Math.max(limit, PRINT_ROWS));
 
   const cell = (v: ColumnView, r: Row) => {
     const value = r[v.column];
@@ -328,7 +353,7 @@ export function ResultTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => {
+            {mounted.map((r, i) => {
               const same = grouped.size > 0 && continuesGroup(views, rows, i);
               const last = i === (all ? rows.length : limit) - 1;
               return (

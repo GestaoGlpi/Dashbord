@@ -1,4 +1,4 @@
-import { dayKey, parseDay } from "./metrics";
+import { dayKey, parseDay, shiftMonth } from "./metrics";
 import { ALL, type DashboardFilters } from "./types";
 
 /**
@@ -22,11 +22,18 @@ export const PARAM_NAMES = [
   "localizacao",
 ] as const;
 export type ParamName = (typeof PARAM_NAMES)[number];
-export type DashboardParams = Record<ParamName, string | null>;
+export type DashboardParams = Record<ParamName, string | null> & {
+  /**
+   * Meses escolhidos (AAAA-MM), só quando não são seguidos (ex.: setembro e novembro). Vale para
+   * as visões da Central de consultas; {inicio} e {fim} continuam indo do primeiro ao último.
+   */
+  meses?: string[];
+};
 
 export function paramsFromFilters(f: DashboardFilters, availableMonths: string[]): DashboardParams {
   let start = "1900-01-01";
   let end = "2999-12-31";
+  let split: string[] | null = null;
   if (f.range) {
     start = f.range.start;
     end = f.range.end;
@@ -37,6 +44,8 @@ export function paramsFromFilters(f: DashboardFilters, availableMonths: string[]
       const [y, m] = months[months.length - 1].split("-").map(Number);
       end = dayKey(new Date(y, m, 0));
     }
+    const chosen = Array.from(new Set(f.months)).sort();
+    if (chosen.some((m, i) => i > 0 && m !== shiftMonth(chosen[i - 1], 1))) split = chosen;
   }
   return {
     inicio: `${start} 00:00:00`,
@@ -48,6 +57,7 @@ export function paramsFromFilters(f: DashboardFilters, availableMonths: string[]
     prioridade: f.priority === ALL ? null : f.priority,
     tipo: f.type === ALL ? null : f.type,
     localizacao: f.location === ALL ? null : f.location,
+    ...(split && { meses: split }),
   };
 }
 

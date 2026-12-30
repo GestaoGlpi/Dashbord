@@ -2,7 +2,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { newAlertRule } from "../../glpi/alerts";
 
 const dir = mkdtempSync(path.join(tmpdir(), "painel-test-"));
 process.env.DATA_DIR = dir;
@@ -18,6 +19,7 @@ const {
   clearFailures,
 } = await import("../auth.server");
 const { isAllowedEmail } = await import("../config.server");
+const { processAlerts, runJobs } = await import("../jobs.server");
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -259,5 +261,97 @@ describe("envio de e-mail pela tela", () => {
     expect(ex(auth("535-5.7.8 Username and Password not accepted"), "google")).toMatch(/16 letras/);
     expect(ex({ code: "EDNS", message: "getaddrinfo ENOTFOUND smtp.x" })).toMatch(/não encontrado/);
     expect(ex({ code: "ETIMEDOUT", message: "Connection timeout" })).toMatch(/não respondeu/);
+  });
+});
+
+describe("tarefas agendadas", () => {
+  const TEAMS = "https://contoso.webhook.office.com/webhookb2/abc";
+  const real = globalThis.fetch;
+  let httpStatus = 200;
+  let sent = 0;
+  /** Fila acima do limite e sem intervalo: o alerta sempre tem o que avisar. */
+  const rule = (id: string, webhookUrl = TEAMS) => ({
+    ...newAlertRule(),
+    id,
+    name: id,
+    kind: "open_queue" as const,
+    threshold: 0,
+    cooldownMin: 0,
+    webhookUrl,
+  });
+  const at = (min: number) => new Date(Date.now() + min * 60_000);
+  const events = (id: string) =>
+    (
+      getDb().prepare("SELECT COUNT(*) AS n FROM alert_events WHERE rule_id = ?").get(id) as {
+        n: number;
+      }
+    ).n;
+
+  beforeAll(() => {
+    globalThis.fetch = (async () => {
+      sent++;
+      await new Promise((r) => setTimeout(r, 10));
+      return new Response("", { status: httpStatus });
+    }) as typeof fetch;
+    const openedAt = new Date().toISOString();
+    writeDoc(
+      "dataset",
+      { source: "csv", tickets: [{ id: 1, title: "A", openedAt, status: "Em aberto" }] },
+      null,
+    );
+  });
+  beforeEach(() => {
+    httpStatus = 200;
+    sent = 0;
+  });
+  afterAll(() => {
+    globalThis.fetch = real;
+  });
+
+  it("alerta com falha espera 5, 15 e 60 minutos; o teste manual ignora a espera", async () => {
+    writeDoc("alert_rules", { items: [rule("falha")] }, null);
+    const run = async (min: number) => (await processAlerts(at(min))).map((r) => r.status);
+    httpStatus = 500;
+    expect(await run(0)).toEqual(["error"]);
+    expect(await run(4)).toEqual([]);
+    expect(await run(6)).toEqual(["error"]);
+    expect(await run(14)).toEqual([]);
+    expect(await run(16)).toEqual(["error"]);
+    expect(await run(59)).toEqual([]);
+    expect(await run(61)).toEqual(["error"]);
+    expect(await run(59)).toEqual([]);
+    expect(events("falha")).toBe(4);
+    // envio com sucesso zera a contagem
+    httpStatus = 200;
+    expect(await processAlerts(at(1), "falha", true)).toMatchObject([{ status: "success" }]);
+    expect(await run(1)).toEqual(["success"]);
+    httpStatus = 500;
+    expect(await run(1)).toEqual(["error"]);
+    expect(await run(6)).toEqual(["error"]);
+  });
+
+  it("alerta sem destino também espera, sem segurar os outros", async () => {
+    writeDoc("alert_rules", { items: [rule("vazio", ""), rule("ok")] }, null);
+    expect((await processAlerts(at(0))).map((r) => r.status)).toEqual(["skipped", "success"]);
+    expect((await processAlerts(at(1))).map((r) => r.rule)).toEqual(["ok"]);
+  });
+
+  it("chamadas simultâneas usam a mesma execução", async () => {
+    writeDoc("alert_rules", { items: [rule("junto")] }, null);
+    const [a, b] = await Promise.all([runJobs(), runJobs()]);
+    expect(a).toMatchObject({ reports: 0, alerts: 1 });
+    expect(b).toBe(a);
+    expect(sent).toBe(1);
+    expect(await runJobs(at(1))).not.toBe(a);
+    expect(sent).toBe(2);
+  });
+
+  it("falha nos relatórios não impede os alertas, nem o contrário", async () => {
+    writeDoc("alert_rules", { items: [rule("isolado")] }, null);
+    writeDoc("report_schedules", { items: [null] }, null);
+    expect(await runJobs()).toMatchObject({ reports: expect.stringMatching(/^erro/), alerts: 1 });
+    writeDoc("report_schedules", { items: [] }, null);
+    writeDoc("alert_rules", { items: [null] }, null);
+    expect(await runJobs()).toMatchObject({ reports: 0, alerts: expect.stringMatching(/^erro/) });
   });
 });

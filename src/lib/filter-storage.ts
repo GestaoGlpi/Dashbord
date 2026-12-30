@@ -26,10 +26,32 @@ interface Stored {
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** Atalho "últimos N meses" que corresponde aos meses (em ordem crescente), se houver. */
+const lastOf = (months: string[], calendar: string[]) =>
+  months.length ? LAST.find((n) => same(months, calendar.slice(-n))) : undefined;
+
+/**
+ * Virada do mês com a tela aberta: "últimos N meses" do calendário anterior passa a ser
+ * "últimos N meses" do novo. Meses avulsos e intervalos de dias ficam como estão
+ * (devolve o mesmo objeto quando nada muda).
+ */
+export function followCalendar(
+  f: DashboardFilters,
+  previous: string[],
+  calendar: string[],
+): DashboardFilters {
+  if (f.range || !calendar.length) return f;
+  const current = [...f.months].sort();
+  const last = lastOf(current, previous);
+  if (!last) return f;
+  const months = calendar.slice(-last);
+  return same(current, months) ? f : { ...f, months };
+}
+
 /** @param calendar meses oferecidos no seletor, em ordem crescente */
 export function encodeFilters(f: DashboardFilters, calendar: string[]): string {
   const months = [...f.months].sort();
-  const last = LAST.find((n) => same(months, calendar.slice(-n)));
+  const last = lastOf(months, calendar);
   const period: StoredPeriod = f.range
     ? { kind: "range", ...f.range }
     : !months.length

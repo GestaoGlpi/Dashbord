@@ -4,7 +4,7 @@ import { toNumber, type JsonCell } from "./json-source";
 import { extraColumnName } from "./local-table";
 import { priorityLabel, typeLabel } from "./ticket-fields";
 import { parseEvents, parseHops, pendingHours, wasReopened } from "./ticket-history";
-import type { Ticket } from "./types";
+import type { HistoryTicket, Ticket } from "./types";
 
 /**
  * Lista de chamados a partir de uma fonte JSON com uma linha por chamado (ex.: PowerDash).
@@ -111,7 +111,7 @@ export function ticketsFromTable(
   const extraCols = table.columns.filter((c) => !used.has(c)).slice(0, MAX_EXTRAS);
   const extraNames = new Map(extraCols.map((c) => [c, extraColumnName(c)]));
 
-  const byId = new Map<number, Ticket>();
+  const byId = new Map<number, HistoryTicket>();
   let skipped = 0;
   for (const r of table.rows) {
     const raw = (f: Field) => (mapping[f] ? r[mapping[f]!] : null);
@@ -169,6 +169,7 @@ export function ticketsFromTable(
       dueAt: due?.toISOString() ?? null,
       pendingHours: pending?.total ?? null,
       pendingLateHours: pending?.late ?? null,
+      pendingWeekdayHours: pending?.weekdays ?? null,
       firstReplyAt: parseDate(raw("firstReplyAt"), offset)?.toISOString() ?? null,
       replies: mapping.replies ? (toNumber(raw("replies")) ?? 0) : null,
       hops,

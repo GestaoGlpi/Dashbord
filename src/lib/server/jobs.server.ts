@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { evaluateAlert, type AlertRule } from "../glpi/alerts";
 import { priorityRule, type PriorityClientsConfig } from "../glpi/priority-clients";
 import { buildScheduledSummary, isDue, type ReportSchedule } from "../glpi/schedule";
-import type { Dataset } from "../glpi/types";
+import type { Dataset, Ticket } from "../glpi/types";
 import { serverConfig } from "./config.server";
 import { getDb, nowIso, readDoc } from "./db.server";
 import { autoSyncIfDue } from "./dataset-sync.server";
@@ -16,6 +16,8 @@ export function isCronAuthorized(header: string | null): boolean {
   const b = Buffer.from(secret);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+const readTickets = () => readDoc<Dataset>("dataset")?.data?.tickets ?? [];
 
 const glpiBaseUrl = () =>
   readDoc<{ glpiBaseUrl?: string }>("refresh_config")?.data?.glpiBaseUrl ?? "";
@@ -59,7 +61,8 @@ async function deliver(title: string, text: string, webhookUrl: string, emails: 
 export async function processScheduledReports(now = new Date()) {
   const db = getDb();
   const schedules = readDoc<{ items: ReportSchedule[] }>("report_schedules")?.data?.items ?? [];
-  const tickets = readDoc<Dataset>("dataset")?.data?.tickets ?? [];
+  // a lista é grande: só é lida quando algum relatório vai sair
+  let tickets: Ticket[] | null = null;
   const runs = db
     .prepare("SELECT schedule_id AS scheduleId, occurrence FROM report_runs")
     .all() as { scheduleId: string; occurrence: string }[];
@@ -67,6 +70,7 @@ export async function processScheduledReports(now = new Date()) {
   for (const s of schedules) {
     const occ = isDue(s, runs, now);
     if (!occ) continue;
+    tickets ??= readTickets();
     const summary = buildScheduledSummary(tickets, now, s.name);
     const r = await deliver(s.name, summary.text, s.webhookUrl, s.recipients);
     db.prepare(
@@ -88,7 +92,7 @@ export async function processScheduledReports(now = new Date()) {
 
 /** Envia um relatório imediatamente (botão "Enviar agora"). */
 export async function sendReportNow(s: ReportSchedule, now = new Date()) {
-  const tickets = readDoc<Dataset>("dataset")?.data?.tickets ?? [];
+  const tickets = readTickets();
   const summary = buildScheduledSummary(tickets, now, s.name);
   const r = await deliver(s.name, summary.text, s.webhookUrl, s.recipients);
   getDb()
@@ -108,13 +112,32 @@ export async function sendReportNow(s: ReportSchedule, now = new Date()) {
   return r;
 }
 
-/** Avalia os alertas e envia os novos avisos. */
+/** Espera, em minutos, após 1, 2 e 3 ou mais falhas seguidas do mesmo alerta. */
+const ALERT_RETRY_MIN = [5, 15, 60];
+
+/** O último envio falhou (ou não tinha destino) e ainda não é hora de tentar de novo? */
+function isWaitingRetry(ruleId: string, now: Date): boolean {
+  const last = getDb()
+    .prepare(
+      "SELECT status, created_at AS createdAt FROM alert_events WHERE rule_id = ? ORDER BY id DESC LIMIT ?",
+    )
+    .all(ruleId, ALERT_RETRY_MIN.length) as { status: string; createdAt: string }[];
+  const ok = last.findIndex((e) => e.status !== "error" && e.status !== "skipped");
+  const failures = ok < 0 ? last.length : ok;
+  if (!failures) return false;
+  const elapsed = now.getTime() - new Date(last[0].createdAt).getTime();
+  return elapsed < ALERT_RETRY_MIN[failures - 1] * 60_000;
+}
+
+/** Avalia os alertas e envia os novos avisos. `force` ignora a espera e o histórico de avisos. */
 export async function processAlerts(now = new Date(), onlyRuleId?: string, force = false) {
   const db = getDb();
   const rules = (readDoc<{ items: AlertRule[] }>("alert_rules")?.data?.items ?? []).filter(
-    (r) => !onlyRuleId || r.id === onlyRuleId,
+    (r) =>
+      (!onlyRuleId || r.id === onlyRuleId) && (force || (r.active && !isWaitingRetry(r.id, now))),
   );
-  const tickets = readDoc<Dataset>("dataset")?.data?.tickets ?? [];
+  if (!rules.length) return [];
+  const tickets = readTickets();
   const base = glpiBaseUrl();
   const priority = priorityRule(
     readDoc<Partial<PriorityClientsConfig>>("priority_clients")?.data,
@@ -154,15 +177,30 @@ export async function processAlerts(now = new Date(), onlyRuleId?: string, force
   return results;
 }
 
-/** Execução completa do serviço de agendamento. */
-export async function runJobs(now = new Date()) {
-  const out: Record<string, unknown> = {};
+/** Uma etapa com falha não impede as outras: o erro vai no resultado. */
+async function step(run: () => Promise<unknown>): Promise<unknown> {
   try {
-    out.sync = await autoSyncIfDue(now);
+    return await run();
   } catch (e: any) {
-    out.sync = `erro: ${e?.message ?? e}`;
+    return `erro: ${e?.message ?? e}`;
   }
-  out.reports = await processScheduledReports(now);
-  out.alerts = (await processAlerts(now)).length;
+}
+
+async function executeJobs(now: Date) {
+  const out: Record<string, unknown> = {};
+  out.sync = await step(() => autoSyncIfDue(now));
+  out.reports = await step(() => processScheduledReports(now));
+  out.alerts = await step(async () => (await processAlerts(now)).length);
   return out;
+}
+
+/** Execução em curso: chamadas simultâneas aguardam a mesma, sem repetir envios. */
+let running: Promise<Record<string, unknown>> | null = null;
+
+/** Execução completa do serviço de agendamento. */
+export function runJobs(now = new Date()): Promise<Record<string, unknown>> {
+  running ??= executeJobs(now).finally(() => {
+    running = null;
+  });
+  return running;
 }

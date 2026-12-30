@@ -12,9 +12,15 @@ import {
 } from "../glpi/local-sql";
 import { extraColumns, LOCAL_COLUMNS, localTime, type LocalCell } from "../glpi/local-table";
 import { previousRange } from "../glpi/json-source";
-import { bindParams, type DashboardParams } from "../glpi/sql-params";
+import { previousPeriodFilters } from "../glpi/metrics";
+import {
+  bindParams,
+  paramsFromFilters,
+  type DashboardParams,
+  type ParamName,
+} from "../glpi/sql-params";
 import type { TimeMode } from "../glpi/ticket-history";
-import type { Dataset } from "../glpi/types";
+import { EMPTY_FILTERS, type Dataset } from "../glpi/types";
 import { serverConfig } from "./config.server";
 import { getDb, readDoc, readSetting } from "./db.server";
 
@@ -137,11 +143,12 @@ export function ensureLocalDb(): LocalInfo {
   };
   built = { stamp, info };
   results.clear();
+  inFlight.clear();
   return info;
 }
 
 /** Colunas de filtro da tabela, na ordem usada pela consulta filtrada. */
-const FILTERS: [column: string, param: keyof DashboardParams][] = [
+const FILTERS: [column: string, param: ParamName][] = [
   ["equipe", "equipe"],
   ["tecnico", "tecnico"],
   ["categoria", "categoria"],
@@ -163,14 +170,21 @@ try {
   const db = new DatabaseSync(w.file, { readOnly: true });
   db.exec("PRAGMA temp_store = MEMORY; PRAGMA hard_heap_limit = 268435456;");
   const f = w.filters.map(([c]) => c);
-  db.exec("CREATE TEMP TABLE _filtro (ini, fim, ini_ant, fim_ant" + f.map((c) => ", " + c).join("") + ")");
-  db.prepare("INSERT INTO _filtro VALUES (" + Array(4 + f.length).fill("?").join(", ") + ")")
-    .run(w.range[0], w.range[1], w.range[2], w.range[3], ...w.filters.map(([, v]) => v));
-  const cond = f.map((c) => " AND (f." + c + " IS NULL OR c." + c + " = f." + c + ")").join("");
-  const view = (name, a, b) => db.exec("CREATE TEMP VIEW " + name + " AS SELECT c.* FROM main.chamados c, temp._filtro f WHERE c.abertura BETWEEN f." + a + " AND f." + b + cond);
-  view("chamados_filtrados", "ini", "fim");
-  view("chamados_anterior", "ini_ant", "fim_ant");
-  db.exec("CREATE TEMP VIEW chamados_sem_periodo AS SELECT c.* FROM main.chamados c, temp._filtro f WHERE 1 = 1" + cond);
+  db.exec("CREATE TEMP TABLE _filtro (ini, fim, ini_ant, fim_ant, meses" + f.map((c) => ", " + c).join("") + ")");
+  db.prepare("INSERT INTO _filtro VALUES (" + Array(5 + f.length).fill("?").join(", ") + ")")
+    .run(w.range[0], w.range[1], w.range[2], w.range[3], w.months, ...w.filters.map(([, v]) => v));
+  const cond = (cols) => cols.map((c) => " AND (f." + c + " IS NULL OR c." + c + " = f." + c + ")").join("");
+  const view = (name, where) => db.exec("CREATE TEMP VIEW " + name + " AS SELECT c.* FROM main.chamados c, temp._filtro f WHERE " + where);
+  // meses alternados deixam buracos só no período atual; o anterior é sempre contínuo
+  const atual = "c.abertura BETWEEN f.ini AND f.fim AND (f.meses IS NULL OR instr(f.meses, c.mes) > 0)";
+  const anterior = "c.abertura BETWEEN f.ini_ant AND f.fim_ant";
+  view("chamados_filtrados", atual + cond(f));
+  view("chamados_anterior", anterior + cond(f));
+  view("chamados_sem_periodo", "1 = 1" + cond(f));
+  // base da parte de cada categoria no total: todos os filtros, menos a categoria
+  const semCategoria = cond(f.filter((c) => c !== "categoria"));
+  view("chamados_filtrados_sem_categoria", atual + semCategoria);
+  view("chamados_anterior_sem_categoria", anterior + semCategoria);
   const compara = w.range[2] != null;
 
   const p2 = (n) => String(n).padStart(2, "0");
@@ -291,6 +305,19 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
 /** Resultados recentes, para abrir o mesmo painel várias vezes sem refazer as contas. */
 const results = new Map<string, { at: number; value: LocalResult }>();
 const CACHE_MS = 60_000;
+/** Consultas em andamento: pedidos iguais ao mesmo tempo esperam o mesmo processo. */
+const inFlight = new Map<string, Promise<LocalResult>>();
+
+/** Início e fim do período anterior, com as mesmas regras dos indicadores da tela. */
+function previousPeriod(ini: string, fim: string, months: string[] | null): [string, string] {
+  if (months) {
+    const before = previousPeriodFilters({ ...EMPTY_FILTERS, months })!;
+    const p = paramsFromFilters(before, []);
+    return [p.inicio!, p.fim!];
+  }
+  const p = previousRange(ini, fim);
+  return [`${p.start} 00:00:00`, `${p.end} 23:59:59`];
+}
 
 export async function runLocalQuery(
   input: string,
@@ -300,27 +327,50 @@ export async function runLocalQuery(
   if (!check.ok) throw new Error(check.error);
   const mode = readTimeMode();
   const { first } = ensureLocalDb();
+  const copy = built!;
   const bound = bindParams(check.sql, params);
   const ini = params.inicio ?? "1900-01-01 00:00:00";
   const fim = params.fim ?? "2999-12-31 23:59:59";
   const all = ini.startsWith("1900") && fim.startsWith("2999");
+  const months = params.meses?.length ? Array.from(new Set(params.meses)).sort() : null;
   // sem chamados antes do período ("Todo o período" ou o início dos dados) não há com o que comparar
-  const prev = all || !first || first >= ini ? null : previousRange(ini, fim);
+  const prev = all || !first || first >= ini ? null : previousPeriod(ini, fim, months);
   const data = {
     file: file(),
     sql: bound.sql,
     values: bound.values,
-    range: [ini, fim, prev ? `${prev.start} 00:00:00` : null, prev ? `${prev.end} 23:59:59` : null],
+    range: [ini, fim, prev?.[0] ?? null, prev?.[1] ?? null],
+    months: months?.join(",") ?? null,
     filters: FILTERS.map(([c, p]) => [c, params[p] ?? null]),
     maxRows: LOCAL_MAX_ROWS,
   };
-  const key = JSON.stringify(data);
+  // a versão dos dados faz parte da chave: resultado antigo nunca responde por dados novos
+  const key = JSON.stringify([copy.stamp, data]);
   const hit = results.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  const same = inFlight.get(key);
+  if (same) return same;
+  const job = execute(data, check.sql, mode);
+  inFlight.set(key, job);
+  try {
+    const value = await job;
+    // a cópia foi refeita durante a consulta: entrega o resultado, mas não o guarda
+    if (built === copy) {
+      if (results.size > 200) results.clear();
+      results.set(key, { at: Date.now(), value });
+    }
+    return value;
+  } finally {
+    // com erro também sai da lista, para a próxima tentativa rodar de novo
+    if (inFlight.get(key) === job) inFlight.delete(key);
+  }
+}
+
+async function execute(data: object, sql: string, mode: TimeMode): Promise<LocalResult> {
   const started = Date.now();
   const reply = await slot(() => runWorker(data));
-  if (!reply.ok) throw new Error(explainLocalError(reply.error, check.sql));
-  const value: LocalResult = {
+  if (!reply.ok) throw new Error(explainLocalError(reply.error, sql));
+  return {
     columns: reply.columns,
     rows: reply.rows.map((r) =>
       Object.fromEntries(
@@ -338,9 +388,6 @@ export async function runLocalQuery(
     truncated: reply.total > reply.rows.length,
     totalRows: reply.total,
     elapsedMs: Date.now() - started,
-    timeNote: timeNote(check.sql, mode),
+    timeNote: timeNote(sql, mode),
   };
-  if (results.size > 200) results.clear();
-  results.set(key, { at: Date.now(), value });
-  return value;
 }

@@ -16,6 +16,23 @@ describe("histórico do chamado", () => {
     expect(pendingHours(e, at("2026-11-03T18:00:00"), at("2026-11-03T16:00:00"))).toEqual({
       total: 6,
       late: 2,
+      weekdays: 6,
+    });
+  });
+
+  it("espera sem fim de semana", () => {
+    // sexta 16:00 → segunda 10:00: 66 h corridas, 18 h em dias de semana
+    const e = parseEvents("2|261106100000,4|261106160000,2|261109100000");
+    expect(pendingHours(e, at("2026-11-10T10:00:00"), null)).toEqual({
+      total: 66,
+      late: 0,
+      weekdays: 18,
+    });
+    // só no sábado
+    const sab = parseEvents("4|261107100000,2|261107120000");
+    expect(pendingHours(sab, at("2026-11-10T10:00:00"), null)).toMatchObject({
+      total: 2,
+      weekdays: 0,
     });
   });
 

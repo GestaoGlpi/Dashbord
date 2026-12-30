@@ -128,7 +128,8 @@ function TicketDetailsDrawer({
           {!sorted.length ? (
             <p className="p-6 text-sm text-muted-foreground">Nenhum chamado para este item.</p>
           ) : (
-            <Table className="table-fixed">
+            // largura mínima: no celular a tabela rola de lado e o título continua legível
+            <Table className="min-w-[760px] table-fixed">
               <colgroup>
                 <col className="w-[86px]" />
                 <col />

@@ -23,7 +23,8 @@ export function lazyTab(load: () => Promise<React.ComponentType>) {
     const [View] = React.useState<React.ComponentType>(() => ready ?? Lazy);
     return <View />;
   }
-  return Object.assign(Tab, { preload: () => void get().catch(() => undefined) });
+  // sem propriedades: só redesenha quando os dados que a própria tela usa mudam
+  return Object.assign(React.memo(Tab), { preload: () => void get().catch(() => undefined) });
 }
 
 /** Executa quando o navegador estiver livre; devolve o cancelamento. */

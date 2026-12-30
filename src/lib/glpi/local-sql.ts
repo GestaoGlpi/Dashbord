@@ -161,10 +161,13 @@ const TIME_NOTES: Record<TimeMode, string> = {
 
 /** Como os tempos da consulta foram contados; null quando ela não mostra tempos. */
 export function timeNote(sql: string, mode: TimeMode): string | null {
-  if (/\bhoras_(resposta|atendimento|nossa_mao)\b/i.test(sql))
-    return mode !== "corridas" && /\bhoras_pendente\b/i.test(sql)
-      ? `${TIME_NOTES[mode]} O tempo em Pendente é em horas corridas.`
-      : TIME_NOTES[mode];
+  if (/\bhoras_(resposta|atendimento|nossa_mao)\b/i.test(sql)) {
+    if (mode === "corridas" || !/\bhoras_pendente\b/i.test(sql)) return TIME_NOTES[mode];
+    const waiting = `${TIME_NOTES[mode]} O tempo em Pendente é em horas corridas.`;
+    return mode === "uteis" && /\bhoras_nossa_mao\b/i.test(sql)
+      ? `${waiting} Na nossa mão, a espera descontada não inclui sábado e domingo.`
+      : waiting;
+  }
   return /\b(horas_(solucao|pendente|atraso|atraso_nossa_mao)|minutos_primeira_resposta)\b/i.test(
     sql,
   )
@@ -175,6 +178,6 @@ export function timeNote(sql: string, mode: TimeMode): string | null {
 /** Quais filtros do topo a consulta acompanha. */
 export type QueryScope = "all" | "no-period" | "none";
 export function queryScope(sql: string): QueryScope {
-  if (/\bchamados_(filtrados|anterior)\b|\{\w+\}/i.test(sql)) return "all";
+  if (/\bchamados_(filtrados|anterior)(_sem_categoria)?\b|\{\w+\}/i.test(sql)) return "all";
   return /\bchamados_sem_periodo\b/i.test(sql) ? "no-period" : "none";
 }

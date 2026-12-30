@@ -173,6 +173,28 @@ describe("API do GLPI pelo servidor", () => {
     // uma vez por dia, carga completa
     expect(await sync.autoSyncIfDue(new Date(Date.now() + 25 * 3_600_000))).toMatch(/full/);
   });
+
+  it("completa diária com falha: segue na incremental e só repete depois de 1 hora", async () => {
+    settings({ autoMinutes: 1 });
+    await sync.syncDataset("glpi-api", "full", actor);
+    const old = new Date(Date.now() - 25 * 3_600_000).toISOString();
+    const state = { lastRunAt: old, lastFullAt: old, lastFullAttemptAt: old };
+    db.writeSetting(api.API_STATE, { ...api.readApiState(), ...state });
+    // sem nenhum chamado visível, a completa falha e a incremental continua valendo
+    rowsOverride = [];
+    await expect(sync.autoSyncIfDue()).rejects.toThrow(/Nenhum chamado/);
+    const attempt = api.readApiState().lastFullAttemptAt!;
+    expect(attempt > old).toBe(true);
+    expect(api.readApiState().lastFullAt).toBe(old);
+    const after = (min: number) => new Date(new Date(attempt).getTime() + min * 60_000);
+    expect(await sync.autoSyncIfDue(after(2))).toMatch(/incremental/);
+    expect(await sync.autoSyncIfDue(after(59))).toMatch(/incremental/);
+    expect(api.readApiState()).toMatchObject({ lastFullAt: old, lastFullAttemptAt: attempt });
+    expect(ds().tickets).toHaveLength(TOTAL);
+    rowsOverride = null;
+    expect(await sync.autoSyncIfDue(after(61))).toMatch(/full/);
+    expect(api.readApiState().lastFullAt! > old).toBe(true);
+  });
 });
 
 describe("registro de auditoria das cargas", () => {

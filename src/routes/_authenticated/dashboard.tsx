@@ -28,7 +28,13 @@ import { BrandMark } from "@/components/dashboard/Brand";
 import { ChartActionsProvider } from "@/components/dashboard/ChartActions";
 import { CommandPalette, type Command } from "@/components/dashboard/CommandPalette";
 import { ExecutiveSummary } from "@/components/dashboard/ExecutiveSummary";
-import { decodeFilters, encodeFilters, loadFilters, saveFilters } from "@/lib/filter-storage";
+import {
+  decodeFilters,
+  encodeFilters,
+  followCalendar,
+  loadFilters,
+  saveFilters,
+} from "@/lib/filter-storage";
 import type { SavedView, ViewTab } from "@/lib/views";
 import { SavedViews } from "@/components/dashboard/layout/SavedViews";
 import { normName } from "@/components/dashboard/technician/TechnicianLink";
@@ -73,6 +79,8 @@ import {
   filterTickets,
   inScope,
   fmtDateTime,
+  monthKey,
+  parseDay,
 } from "@/lib/glpi/metrics";
 import { priorityRank } from "@/lib/glpi/ticket-fields";
 import { EXPORT_HEADER, exportRows } from "@/lib/glpi/operations";
@@ -84,6 +92,9 @@ import { cn, plural } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   ssr: false,
+  // ?tv=1 abre direto no Modo TV; qualquer outro valor é ignorado
+  validateSearch: (search: Record<string, unknown>): { tv?: 1 } =>
+    search.tv === 1 || search.tv === "1" || search.tv === true ? { tv: 1 } : {},
   component: DashboardPage,
 });
 
@@ -269,6 +280,7 @@ const FILTER_TABS: TabId[] = [
 /** Tratam do momento atual ou escolhem os próprios períodos. */
 const NO_PERIOD_TABS: TabId[] = ["charges", "compare"];
 const TAB_KEY = "pontestur.tab";
+const TV_KEY = "pontestur.tv";
 
 /** Estado que sobrevive ao recarregar a página, só nesta aba do navegador. */
 function useSessionState<T extends string>(key: string, initial: T | null) {
@@ -314,7 +326,13 @@ function Dashboard({ userId }: { userId: string }) {
   const { dataset, isShared, isLoading } = useDataset();
   const refreshDoc = useWorkspaceDoc<RefreshConfig>("refresh_config");
   const refreshCfg = { ...DEFAULT_REFRESH, ...(refreshDoc.data?.data ?? {}) };
-  const [savedTab] = React.useState(() => {
+  // Modo TV: vem do endereço (?tv=1) ou desta aba do navegador, e resiste a recarregar a página
+  const { tv: tvParam } = Route.useSearch();
+  const [tv, setTv] = useSessionState<"1">(TV_KEY, tvParam ? "1" : null);
+  const tvMode = tv === "1";
+  const [savedTab] = React.useState<TabId | null>(() => {
+    // a TV mostra sempre os painéis
+    if (tvMode) return "panels";
     const t = sessionStorage.getItem(TAB_KEY) as TabId | null;
     return t && TABS.some((x) => x.id === t) ? t : null;
   });
@@ -362,7 +380,6 @@ function Dashboard({ userId }: { userId: string }) {
     [],
   );
   const [crossFilters, setCrossFilters] = React.useState<CrossFilter[]>([]);
-  const [tvMode, setTvMode] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(
@@ -397,7 +414,19 @@ function Dashboard({ userId }: { userId: string }) {
   const allTickets = dataset.tickets;
   const months = React.useMemo(() => availableMonths(allTickets), [allTickets]);
   // seletor: meses dos chamados + calendário (fontes JSON/SQL funcionam sem chamados carregados)
-  const periodMonths = React.useMemo(() => pickerMonths(months), [months]);
+  // (a tela é redesenhada ao menos a cada minuto, então a virada do mês é percebida sozinha)
+  const currentMonth = monthKey(new Date());
+  const periodMonths = React.useMemo(
+    () => pickerMonths(months, 24, parseDay(`${currentMonth}-01`)),
+    [months, currentMonth],
+  );
+  // virou o mês com a tela aberta: "últimos N meses" acompanha. Ajustado durante o desenho,
+  // antes de o efeito que guarda os filtros gravar os meses antigos como avulsos
+  const [calendar, setCalendar] = React.useState(periodMonths);
+  if (calendar.join() !== periodMonths.join()) {
+    setCalendar(periodMonths);
+    setFilters((f) => followCalendar(f, calendar, periodMonths));
+  }
   // chamados críticos para cobrar (selo no menu)
   const priority = usePriorityRule(allTickets);
   const criticalCharges = useChargeCandidates(allTickets, priority).filter(
@@ -414,6 +443,15 @@ function Dashboard({ userId }: { userId: string }) {
     if (savedFilters || filtersTouched.current) return;
     setFilters((f) => (f.months.length || f.range ? f : { ...f, months: months.slice(-3) }));
   }, [months, dataset, savedFilters]);
+
+  // o período inicial (que ninguém escolheu) acompanha os meses com chamados
+  const previousMonths = React.useRef(months);
+  React.useEffect(() => {
+    const previous = previousMonths.current;
+    previousMonths.current = months;
+    if (savedFilters || filtersTouched.current) return;
+    setFilters((f) => followCalendar(f, previous, months));
+  }, [months, savedFilters]);
 
   React.useEffect(() => {
     if (filtersTouched.current) saveFilters(userId, filters, periodMonths);
@@ -520,16 +558,22 @@ function Dashboard({ userId }: { userId: string }) {
 
   // ---------------- Modo TV ----------------
   const exitTv = React.useCallback(() => {
-    setTvMode(false);
+    setTv(null);
+    if (tvParam) void navigate({ to: "/dashboard", search: {}, replace: true });
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-  }, []);
+  }, [setTv, tvParam, navigate]);
   React.useEffect(() => {
     if (!tvMode) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && exitTv();
-    const onFs = () => !document.fullscreenElement && setTvMode(false);
+    // recarregar a página também sai da tela cheia, mas não é sair do Modo TV
+    let leaving = false;
+    const onHide = () => (leaving = true);
+    const onFs = () => !document.fullscreenElement && !leaving && exitTv();
+    window.addEventListener("pagehide", onHide);
     window.addEventListener("keydown", onKey);
     document.addEventListener("fullscreenchange", onFs);
     return () => {
+      window.removeEventListener("pagehide", onHide);
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("fullscreenchange", onFs);
     };
@@ -537,7 +581,7 @@ function Dashboard({ userId }: { userId: string }) {
 
   const enterTv = async () => {
     setTab("panels");
-    setTvMode(true);
+    setTv("1");
     try {
       await document.documentElement.requestFullscreen?.();
     } catch {
@@ -850,8 +894,12 @@ function Dashboard({ userId }: { userId: string }) {
                 {tvMode ? (
                   <TvHeader
                     periodLabel={periodLabel}
+                    intervalSec={autoRefreshSec}
                     refreshing={refreshing}
                     refresh={refresh}
+                    lastUpdatedAt={refreshState.lastUpdatedAt}
+                    lastError={refreshState.lastError}
+                    dataset={dataset}
                     onExit={exitTv}
                   />
                 ) : (

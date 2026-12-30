@@ -56,6 +56,15 @@ export interface Ticket {
   awaitingFirstResponse?: boolean | null;
 }
 
+/**
+ * Chamado com o que só o histórico de status permite calcular. Chamados guardados antes deste
+ * campo existir continuam válidos (undefined).
+ */
+export interface HistoryTicket extends Ticket {
+  /** Horas em Pendente até a solução, sem sábados e domingos. */
+  pendingWeekdayHours?: number | null;
+}
+
 export type DatasetSource = "none" | "csv" | "glpi-api" | "glpi-sql" | "json";
 
 export interface Dataset {

@@ -81,6 +81,9 @@ A aba **Consultas** (administradores) roda SQL de leitura sobre uma cópia local
 **Adicionar ao painel**; o gráfico acompanha a consulta quando ela muda.
 
 - `chamados_filtrados`: período e filtros do topo. `chamados_anterior`: mesmos filtros, período anterior.
+  As duas têm a versão `_sem_categoria`, que ignora só o filtro de categoria.
+- Meses alternados (ex.: setembro e novembro): as tabelas acima trazem só os meses escolhidos, e o
+  período anterior é a mesma quantidade de meses antes do primeiro (julho e agosto).
 - `chamados_sem_periodo`: filtros do topo, menos o período. `chamados`: todos.
 - `transferencias`: trocas de equipe e técnico. `cobrancas`: cobranças registradas.
 - Colunas extras da query do PowerDash também aparecem.
@@ -98,12 +101,17 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
   completa do botão **Copiar query** (`glpi_logs`, validada no GLPI 11). Sem ela, o gráfico avisa
   "Faltam dados na origem". A API do GLPI ainda não traz esse histórico.
 - **Regra de tempo** (Configurações → Dados): igual às queries do PowerDash (padrão; desconta cerca de
-  7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas.
+  7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas. Sem sábados e domingos,
+  o "na nossa mão" também desconta a espera em Pendente sem os fins de semana. Chamados guardados por
+  uma versão anterior passam a seguir essa conta na próxima carga pelo PowerDash.
 - **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash.
 - **Primeiro contato**: solucionado com até uma resposta pública, sem reabertura nem troca de equipe.
 - **Regra visível**: cada gráfico com tempos diz, no rodapé, como eles foram contados. Visão geral,
   Pesquisa, Comparar e a página do técnico usam horas corridas.
-- **SLA**: prazo do GLPI ou, sem prazo, 24 horas. Atrasos são sempre em horas corridas.
+- **SLA**: prazo do GLPI ou, sem prazo, 24 horas. Atrasos são sempre em horas corridas. Por equipe e
+  técnico há dois percentuais: `dentro_do_sla`, sobre todos os chamados, e `sla_dos_solucionados`, só
+  sobre os solucionados (a mesma conta da Visão geral).
+- **Top 10 categorias**: a parte do total considera todos os filtros, menos o de categoria.
 - Backlog, carga, evolução mensal, últimos 7 dias e Top 20 (abertos e solucionados) não dependem do
   período; os demais filtros valem.
 
@@ -243,6 +251,8 @@ Consultas SQL e URLs JSON podem usar `{inicio}`, `{fim}`, `{equipe}`, `{tecnico}
 WHERE t.date BETWEEN {inicio} AND {fim}
   AND ({equipe} IS NULL OR g.name = {equipe})
 ```
+
+Com meses alternados, `{inicio}` e `{fim}` vão do primeiro ao último mês escolhido, incluindo os do meio.
 
 Os valores vão como parâmetros do driver (não são colados no texto da consulta), o que impede injeção de SQL.
 

@@ -16,13 +16,15 @@ export interface GlpiApiSettings {
 export interface SyncState {
   lastRunAt: string | null;
   lastFullAt?: string | null;
+  /** Última tentativa de carga completa, com ou sem sucesso. */
+  lastFullAttemptAt?: string | null;
   lastStatus: "ok" | "error" | null;
   lastMessage: string | null;
 }
 export type Actor = { id: string | null; label: string | null };
 
 export const API_SETTING = "glpi_api";
-const API_STATE = "glpi_api_state";
+export const API_STATE = "glpi_api_state";
 const PAGE = 500;
 
 export const readApiSettings = () => readSetting<GlpiApiSettings>(API_SETTING);
@@ -213,6 +215,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
     writeSetting(API_STATE, {
       lastRunAt: startedAt.toISOString(),
       lastFullAt: incremental ? (state.lastFullAt ?? null) : startedAt.toISOString(),
+      lastFullAttemptAt: incremental ? (state.lastFullAttemptAt ?? null) : startedAt.toISOString(),
       lastStatus: "ok",
       lastMessage: `${fetched.length} chamado(s) lidos; ${tickets.length} no conjunto.`,
     } satisfies SyncState);
@@ -224,6 +227,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
   } catch (e: any) {
     writeSetting(API_STATE, {
       ...state,
+      ...(incremental ? {} : { lastFullAttemptAt: startedAt.toISOString() }),
       lastRunAt: startedAt.toISOString(),
       lastStatus: "error",
       lastMessage: String(e?.message ?? e).slice(0, 300),

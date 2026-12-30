@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "./server/auth.server";
-import { audit, deleteDoc, getDb, readDoc, writeDoc } from "./server/db.server";
+import { audit, deleteDoc, getDb, readDoc, readDocText, writeDoc } from "./server/db.server";
 import { panelsForViewer } from "./server/widgets.server";
 
 export const DOCUMENT_KEYS = [
@@ -39,12 +39,11 @@ export const getDocumentFn = createServerFn({ method: "GET" })
   .validator(z.object({ key: keySchema }))
   .handler(async ({ data }) => {
     const me = requireUser(ADMIN_ONLY_DOCS.includes(data.key) ? "admin" : "viewer");
-    const doc = readDoc<unknown>(data.key);
-    if (doc && data.key === "panels" && me.role !== "admin") doc.data = panelsForViewer(doc.data);
-    // conteúdo livre vai como texto JSON (o navegador converte)
-    return doc
-      ? { json: JSON.stringify(doc.data), updatedAt: doc.updatedAt, updatedBy: doc.updatedBy }
-      : null;
+    // conteúdo livre vai como texto JSON, já como está gravado (o navegador converte)
+    const doc = readDocText(data.key);
+    if (doc && data.key === "panels" && me.role !== "admin")
+      doc.json = JSON.stringify(panelsForViewer(JSON.parse(doc.json)));
+    return doc;
   });
 
 export const saveDocumentFn = createServerFn({ method: "POST" })

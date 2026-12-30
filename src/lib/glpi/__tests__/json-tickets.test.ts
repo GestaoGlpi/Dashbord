@@ -56,6 +56,23 @@ describe("chamados a partir de uma fonte JSON", () => {
       reopened: null,
     });
   });
+  it("com histórico, guarda a espera corrida e sem fim de semana", () => {
+    const wait = {
+      ...row,
+      abertura: "2026-11-06 10:00:00",
+      solucao: "2026-11-10 10:00:00",
+      historico_status: "2|261106100000,4|261106160000,2|261109100000,5|261110100000",
+    };
+    expect(ticketsFromTable(table([wait])).tickets[0]).toMatchObject({
+      pendingHours: 66,
+      pendingWeekdayHours: 18,
+    });
+    // sem histórico continua desconhecido
+    expect(ticketsFromTable(table([row])).tickets[0]).toMatchObject({
+      pendingHours: null,
+      pendingWeekdayHours: null,
+    });
+  });
   it("fonte agregada é recusada com orientação", () => {
     expect(() => ticketsFromTable(table([{ equipe: "A", chamados: "42x15" }]))).toThrow(
       /uma linha por chamado/,

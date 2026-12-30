@@ -2,7 +2,7 @@ import { ticketStatusLabel } from "./charges";
 import { isLate, isSolved, SLA_HOURS } from "./metrics";
 import { priorityRank } from "./ticket-fields";
 import { elapsedHours, type TimeMode } from "./ticket-history";
-import type { Ticket } from "./types";
+import type { HistoryTicket, Ticket } from "./types";
 
 /**
  * Tabela "chamados" da cópia local, usada na Central de consultas. Nomes em português e
@@ -14,7 +14,7 @@ export interface LocalColumn {
   name: string;
   type: "TEXT" | "INTEGER" | "REAL";
   description: string;
-  get: (t: Ticket, referenceDate: string, mode: TimeMode) => LocalCell;
+  get: (t: HistoryTicket, referenceDate: string, mode: TimeMode) => LocalCell;
 }
 
 const BRT = -3 * 3_600_000;
@@ -42,6 +42,12 @@ const delay = (t: Ticket, ref: string) => {
 };
 const minus = (a: number | null, b: number | null | undefined) =>
   a == null || b == null ? null : Math.max(0, Math.round((a - b) * 1000) / 1000);
+/**
+ * Espera a descontar do atendimento. Sem fins de semana no atendimento, a espera também vai sem
+ * eles; chamados guardados sem esse dado usam as horas corridas até a próxima carga.
+ */
+const waiting = (t: HistoryTicket, mode: TimeMode) =>
+  mode === "uteis" ? (t.pendingWeekdayHours ?? t.pendingHours) : t.pendingHours;
 const hopCount = (t: Ticket, kind: "Equipe" | "Técnico") =>
   t.hops ? t.hops.filter((h) => h.kind === kind).length : null;
 const DAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
@@ -162,7 +168,7 @@ export const LOCAL_COLUMNS: LocalColumn[] = [
     name: "horas_nossa_mao",
     type: "REAL",
     description: "Atendimento menos o tempo em Pendente",
-    get: (t, _ref, mode) => minus(attendance(t, mode), t.pendingHours),
+    get: (t, _ref, mode) => minus(attendance(t, mode), waiting(t, mode)),
   },
   {
     name: "horas_atraso",

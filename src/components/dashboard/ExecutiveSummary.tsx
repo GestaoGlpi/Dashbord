@@ -132,7 +132,11 @@ const EXPANDED_KEY = "pontestur.kpis-expandidos";
  * @param variant "main": quatro principais, com opção de ver todos;
  * "sources": só os que têm fonte JSON (usado quando não há chamados carregados).
  */
-export function ExecutiveSummary({ variant = "main" }: { variant?: "main" | "sources" }) {
+export const ExecutiveSummary = React.memo(function ExecutiveSummary({
+  variant = "main",
+}: {
+  variant?: "main" | "sources";
+}) {
   const { params } = useDashboard();
   const qc = useQueryClient();
   const getSources = useServerFn(getKpiSourceValuesFn);
@@ -150,7 +154,7 @@ export function ExecutiveSummary({ variant = "main" }: { variant?: "main" | "sou
       <ExecutiveSummaryCards variant={variant} />
     </SourceCtx.Provider>
   );
-}
+});
 
 function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
   const { tickets, allTickets, scopedTickets, filters, referenceDate, tvMode, priority } =
@@ -166,10 +170,12 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
   const shows = (sk: SummaryKpiKey) =>
     variant === "sources" ? !!sources[sk] : expanded || MAIN.includes(sk);
   const open = useTicketDetails();
-  const k = computeKpis(tickets, referenceDate);
-  const prevF = previousPeriodFilters(filters);
-  const prev = prevF ? computeKpis(filterTickets(allTickets, prevF), referenceDate) : null;
-  const solved = tickets.filter(isSolved);
+  const k = React.useMemo(() => computeKpis(tickets, referenceDate), [tickets, referenceDate]);
+  const prev = React.useMemo(() => {
+    const prevF = previousPeriodFilters(filters);
+    return prevF ? computeKpis(filterTickets(allTickets, prevF), referenceDate) : null;
+  }, [allTickets, filters, referenceDate]);
+  const solved = React.useMemo(() => tickets.filter(isSolved), [tickets]);
 
   // Tendência mensal (últimos 12 meses, mesmos filtros, sem o período)
   const series = React.useMemo(() => {

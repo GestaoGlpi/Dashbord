@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { DashboardParams } from "../../glpi/sql-params";
 
 const dir = mkdtempSync(path.join(tmpdir(), "painel-prontos-"));
 process.env.DATA_DIR = dir;
@@ -97,7 +98,7 @@ const load = (list: Record<string, unknown>[]) =>
     },
     null,
   );
-const run = (id: string, params = NOV as Record<string, string>) =>
+const run = (id: string, params: Partial<DashboardParams> = NOV) =>
   runLocalQuery(readyQuery(`pronto:${id}`)!.sql, params);
 
 beforeAll(() => load(rows));
@@ -169,6 +170,55 @@ describe("painéis prontos", () => {
         total_em_pendente: "0d 0h 0m x 0d 3h 0m",
         media_em_pendente: "0d 0h 0m x 0d 1h 30m",
       }),
+    ]);
+  });
+
+  it("SLA: percentual sobre todos e só sobre os solucionados", async () => {
+    const r = await run("sla-equipe-tecnico");
+    expect(r.columns).toEqual([
+      "equipe",
+      "tecnico",
+      "chamados",
+      "fora_do_prazo",
+      "dentro_do_sla",
+      "sla_dos_solucionados",
+    ]);
+    // nº 2 fora e nº 3 no prazo; o nº 4, em aberto e vencido, só pesa na primeira conta
+    expect(r.rows).toEqual([
+      expect.objectContaining({ tecnico: "Bruno Reis", dentro_do_sla: "0%" }),
+      expect.objectContaining({
+        tecnico: "Ana Souza",
+        dentro_do_sla: "100% x 50%",
+        sla_dos_solucionados: "100% x 50%",
+      }),
+    ]);
+    expect(r.rows[0].sla_dos_solucionados).toBeNull();
+    // Ana passa a ter um chamado em aberto e vencido
+    const ana = { tecnico: "Ana Souza", equipe: "Sistemas" };
+    load(rows.map((x) => (x.numero === 4 ? { ...x, ...ana } : x)));
+    try {
+      expect((await run("sla-equipe-tecnico")).rows[0]).toMatchObject({
+        dentro_do_sla: "100% x 33.3%",
+        sla_dos_solucionados: "100% x 50%",
+      });
+    } finally {
+      await new Promise((done) => setTimeout(done, 5));
+      load(rows);
+    }
+  });
+
+  it("parte do total não vira 100% com uma categoria no filtro", async () => {
+    const part = async (params: Partial<DashboardParams>) =>
+      (await run("top-categorias", params)).rows.map((x) => [x.categoria, x.parte_do_total]);
+    // novembro: 2 Cadastro e 1 Rede; outubro: 1 Cadastro
+    expect(await part(NOV)).toEqual([
+      ["Cadastro", "100% x 66.7%"],
+      ["Rede", "33.3%"],
+    ]);
+    expect(await part({ ...NOV, categoria: "Rede" })).toEqual([["Rede", "33.3%"]]);
+    // os demais filtros continuam valendo no total: em Sistemas, 1 Cadastro e 1 Rede
+    expect(await part({ ...NOV, categoria: "Rede", equipe: "Sistemas" })).toEqual([
+      ["Rede", "50%"],
     ]);
   });
 
