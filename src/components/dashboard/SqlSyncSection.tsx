@@ -110,9 +110,7 @@ export function SqlSyncSection() {
               >
                 <Select
                   value={String(cfg.autoMinutes)}
-                  onChange={(v) =>
-                    setCfg({ ...cfg, autoMinutes: Number(v) as AutoMinutesValue })
-                  }
+                  onChange={(v) => setCfg({ ...cfg, autoMinutes: Number(v) as AutoMinutesValue })}
                   options={AUTO_MINUTES_OPTIONS}
                 />
               </Field>
