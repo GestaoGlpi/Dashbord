@@ -163,8 +163,32 @@ describe("API do GLPI pelo servidor", () => {
     expect(calls.filter((c) => c.includes("initSession"))).toHaveLength(1);
     expect(await sync.autoSyncIfDue()).toMatch(/intervalo/);
     expect(await sync.autoSyncIfDue(new Date(Date.now() + 16 * 60_000))).toMatch(/incremental/);
+    // a cada minuto: relê só os chamados, sem baixar de novo a lista de usuários
+    settings({ autoMinutes: 1 });
+    calls = [];
+    expect(await sync.autoSyncIfDue(new Date(Date.now() + 10_000))).toMatch(/intervalo/);
+    expect(await sync.autoSyncIfDue(new Date(Date.now() + 60_000))).toMatch(/incremental/);
+    expect(calls.some((c) => c.includes("/search/"))).toBe(true);
+    expect(calls.some((c) => c.includes("/User"))).toBe(false);
     // uma vez por dia, carga completa
     expect(await sync.autoSyncIfDue(new Date(Date.now() + 25 * 3_600_000))).toMatch(/full/);
+  });
+});
+
+describe("registro de auditoria das cargas", () => {
+  it("automáticas entram no máximo a cada 5 minutos; as manuais, sempre", () => {
+    const count = () =>
+      (
+        db.getDb().prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'x'").get() as {
+          n: number;
+        }
+      ).n;
+    db.auditSync(null, "auto", "x", null, {});
+    db.auditSync(null, "auto", "x", null, {});
+    expect(count()).toBe(1);
+    db.auditSync("u1", "Ana", "x", null, {});
+    db.auditSync("u1", "Ana", "x", null, {});
+    expect(count()).toBe(3);
   });
 });
 

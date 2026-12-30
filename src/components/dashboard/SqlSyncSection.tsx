@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/label";
 import { Notice, Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { AUTO_MINUTES_OPTIONS, type AutoMinutesValue } from "@/lib/glpi/auto-minutes";
 import { fmtDateTime, fmtNumber } from "@/lib/glpi/metrics";
 import { getSqlSyncConfigFn, runSqlSyncFn, saveSqlSyncConfigFn } from "@/lib/glpi/sync.functions";
 import { useDashboard } from "./shared";
@@ -31,7 +32,7 @@ export function SqlSyncSection() {
     months: number;
     useGlpiSla: boolean;
     tzOffset: string;
-    autoMinutes: 0 | 5 | 15 | 30 | 60;
+    autoMinutes: AutoMinutesValue;
   } | null>(null);
   const [busy, setBusy] = React.useState<null | "save" | "full" | "incremental">(null);
   React.useEffect(() => {
@@ -110,15 +111,9 @@ export function SqlSyncSection() {
                 <Select
                   value={String(cfg.autoMinutes)}
                   onChange={(v) =>
-                    setCfg({ ...cfg, autoMinutes: Number(v) as 0 | 5 | 15 | 30 | 60 })
+                    setCfg({ ...cfg, autoMinutes: Number(v) as AutoMinutesValue })
                   }
-                  options={[
-                    { value: "0", label: "Desligada" },
-                    { value: "5", label: "A cada 5 minutos" },
-                    { value: "15", label: "A cada 15 minutos" },
-                    { value: "30", label: "A cada 30 minutos" },
-                    { value: "60", label: "A cada 60 minutos" },
-                  ]}
+                  options={AUTO_MINUTES_OPTIONS}
                 />
               </Field>
               <Field label="Fuso do banco do GLPI" hint="Brasília: -03:00">

@@ -9,7 +9,7 @@ import { plural } from "@/lib/utils";
 
 export interface RefreshConfig {
   /** Intervalo padrão em minutos para quem ainda não escolheu no cabeçalho (0 = usa 5 min). */
-  intervalMin: 0 | 15 | 30 | 60;
+  intervalMin: 0 | 1 | 15 | 30 | 60;
   /** URL base do GLPI para abrir chamados. */
   glpiBaseUrl: string;
 }

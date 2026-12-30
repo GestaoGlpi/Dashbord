@@ -48,14 +48,14 @@ services:
       - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
-  # A cada 5 minutos: sincronização automática com o GLPI, relatórios agendados e alertas
+  # A cada minuto: sincronização automática com o GLPI, relatórios agendados e alertas
   cron:
     image: curlimages/curl:8.11.1
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         while true; do
-          sleep 300
+          sleep 60
           curl -s -X POST -H "Authorization: Bearer ${CRON_SECRET:-segredo-de-teste-local}" http://app:3000/api/public/jobs/run; echo
         done
     depends_on:

@@ -43,6 +43,7 @@ export function RefreshSettings() {
               }
               options={[
                 { value: "0", label: "A cada 5 minutos (padrão)" },
+                { value: "1", label: "A cada minuto" },
                 { value: "15", label: "A cada 15 minutos" },
                 { value: "30", label: "A cada 30 minutos" },
                 { value: "60", label: "A cada 60 minutos" },

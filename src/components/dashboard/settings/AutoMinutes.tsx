@@ -1,9 +1,10 @@
 import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { AUTO_MINUTES_OPTIONS, type AutoMinutesValue } from "@/lib/glpi/auto-minutes";
 import { fmtDateTime } from "@/lib/glpi/metrics";
 
-export type AutoMinutesValue = 0 | 5 | 15 | 30 | 60;
+export type { AutoMinutesValue };
 
 /** Intervalo da atualização feita pelo servidor. */
 export function AutoMinutes({
@@ -18,13 +19,7 @@ export function AutoMinutes({
       <Select
         value={String(value)}
         onChange={(v) => onChange(Number(v) as AutoMinutesValue)}
-        options={[
-          { value: "0", label: "Desligada" },
-          { value: "5", label: "A cada 5 minutos" },
-          { value: "15", label: "A cada 15 minutos" },
-          { value: "30", label: "A cada 30 minutos" },
-          { value: "60", label: "A cada 60 minutos" },
-        ]}
+        options={AUTO_MINUTES_OPTIONS}
       />
     </Field>
   );

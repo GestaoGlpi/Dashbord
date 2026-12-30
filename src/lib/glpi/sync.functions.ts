@@ -8,6 +8,7 @@ import {
   SYNC_CONFIG_KEY,
   type SqlSyncConfig,
 } from "../server/glpi-sync.server";
+import { AUTO_MINUTES } from "./auto-minutes";
 import { syncDataset } from "../server/dataset-sync.server";
 
 export const getSqlSyncConfigFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -21,13 +22,7 @@ export const saveSqlSyncConfigFn = createServerFn({ method: "POST" })
       months: z.number().int().min(0).max(240),
       useGlpiSla: z.boolean(),
       tzOffset: z.string().regex(/^[+-]\d{2}:\d{2}$/, "Fuso no formato -03:00"),
-      autoMinutes: z.union([
-        z.literal(0),
-        z.literal(5),
-        z.literal(15),
-        z.literal(30),
-        z.literal(60),
-      ]),
+      autoMinutes: z.literal(AUTO_MINUTES),
     }),
   )
   .handler(async ({ data }) => {

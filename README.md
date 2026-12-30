@@ -18,7 +18,7 @@ Requer Docker com Compose. Sobem estes serviços:
 | ---------------------- | --------------------------------------------------------------------------- | --------------------- |
 | `app`                  | O painel (banco da aplicação no volume `app-data`)                          | http://localhost:3080 |
 | `mailpit`              | Caixa de e-mail de teste: confirmação de conta, senha, relatórios e alertas | http://localhost:8025 |
-| `cron`                 | A cada 5 min: sincronização automática, relatórios agendados e alertas      | —                     |
+| `cron`                 | A cada minuto: sincronização automática, relatórios agendados e alertas     | —                     |
 | `adminer` _(opcional)_ | Tela web para consultar bancos MySQL/MariaDB                                | http://localhost:8081 |
 
 ```bash
@@ -138,7 +138,7 @@ geral e das Cobranças, com prazo próprio (4 horas corridas, ajustável).
   com 5 clientes ou menos nada é marcado, porque todos os chamados virariam urgentes.
 - **Aviso**: na tela, quando a atualização traz o chamado, e por Teams, Slack ou e-mail com o alerta
   "Cliente prioritário abriu chamado". O atraso é o da
-  atualização automática (de 5 a 60 minutos, em Dados) mais até 5 minutos.
+  atualização automática (de 1 a 60 minutos, em Dados) mais até 1 minuto.
 - Não muda o SLA, os indicadores nem a prioridade no GLPI. Pendente aparece em amarelo.
 - Regra em `src/lib/glpi/priority-clients.ts`; configuração no documento `priority_clients`.
 

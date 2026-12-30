@@ -193,6 +193,28 @@ export function audit(
     );
 }
 
+const AUTO_AUDIT_MS = 5 * 60_000;
+
+/** Registra uma carga de chamados. As automáticas entram no máximo a cada 5 minutos. */
+export function auditSync(
+  actorId: string | null,
+  actorLabel: string | null,
+  action: string,
+  target: string | null,
+  details: Record<string, unknown>,
+) {
+  if (!actorId) {
+    const since = new Date(Date.now() - AUTO_AUDIT_MS).toISOString();
+    const recent = getDb()
+      .prepare(
+        "SELECT 1 FROM audit_logs WHERE created_at > ? AND action = ? AND actor_id IS NULL LIMIT 1",
+      )
+      .get(since, action);
+    if (recent) return;
+  }
+  audit(actorId, actorLabel, action, target, details);
+}
+
 export function deleteSetting(key: string) {
   getDb().prepare("DELETE FROM settings WHERE key = ?").run(key);
 }

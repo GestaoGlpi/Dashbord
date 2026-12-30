@@ -1,6 +1,7 @@
+import type { AutoMinutesValue } from "../glpi/auto-minutes";
 import { GLPI_TICKETS_SQL, mapSqlRow, type GlpiSqlRow } from "../glpi/glpi-mapping";
 import type { Dataset, Ticket } from "../glpi/types";
-import { audit, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
+import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
 import { connectGlpi, loadGlpiDbConfig, runReadOnly } from "./glpi-sql.server";
 
 /** Configuração da sincronização das métricas a partir do banco do GLPI. */
@@ -12,7 +13,7 @@ export interface SqlSyncConfig {
   /** Fuso do banco do GLPI. */
   tzOffset: string;
   /** Sincronização automática no servidor, em minutos (0 = desligada). */
-  autoMinutes: 0 | 5 | 15 | 30 | 60;
+  autoMinutes: AutoMinutesValue;
 }
 
 export interface SqlSyncState {
@@ -118,7 +119,7 @@ export async function syncFromGlpiDb(
       lastStatus: "ok",
       lastMessage: `${fetched.length} chamado(s) lidos; ${tickets.length} no conjunto.`,
     } satisfies SqlSyncState);
-    audit(actor.id, actor.label, "glpi_sql_sync", dataset.label ?? null, {
+    auditSync(actor.id, actor.label, "glpi_sql_sync", dataset.label ?? null, {
       mode: incremental ? "incremental" : "full",
       fetched: fetched.length,
     });

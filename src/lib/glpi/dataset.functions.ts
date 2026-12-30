@@ -1,6 +1,7 @@
 import { readTimeMode, TIME_MODE_SETTING } from "../server/local-db.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { AUTO_MINUTES } from "./auto-minutes";
 import { requireUser } from "../server/auth.server";
 import { audit, deleteSetting, writeSetting } from "../server/db.server";
 import {
@@ -20,7 +21,7 @@ import {
   type JsonDatasetConfig,
 } from "../server/dataset-sync.server";
 
-const auto = z.union([z.literal(0), z.literal(5), z.literal(15), z.literal(30), z.literal(60)]);
+const auto = z.literal(AUTO_MINUTES);
 const apiInput = z.object({
   url: z
     .string()

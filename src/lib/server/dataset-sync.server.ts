@@ -1,7 +1,8 @@
+import type { AutoMinutesValue } from "../glpi/auto-minutes";
 import { ticketsFromTable, type ClientField } from "../glpi/json-tickets";
 import type { JsonSourceEntry } from "../glpi/json-source";
 import type { Dataset } from "../glpi/types";
-import { audit, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
+import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
 import {
   readApiSettings,
   readApiState,
@@ -15,7 +16,7 @@ import { fetchJsonTable } from "./json-fetch.server";
 /** Lista de chamados a partir de uma fonte da biblioteca (ex.: PowerDash). */
 export interface JsonDatasetConfig {
   sourceId: string | null;
-  autoMinutes: 0 | 5 | 15 | 30 | 60;
+  autoMinutes: AutoMinutesValue;
   /** Campo do GLPI tratado como cliente. */
   clientField?: ClientField;
 }
@@ -65,7 +66,7 @@ async function syncFromJson(actor: Actor) {
       lastStatus: "ok",
       lastMessage: `${tickets.length} chamado(s)${skipped ? `; ${skipped} linha(s) sem número ou data ignoradas` : ""}.`,
     } satisfies SyncState);
-    audit(actor.id, actor.label, "json_tickets_sync", source.name, { fetched: tickets.length });
+    auditSync(actor.id, actor.label, "json_tickets_sync", source.name, { fetched: tickets.length });
     return { fetched: tickets.length, total: tickets.length, skipped, extras };
   } catch (e: any) {
     writeSetting(JSON_DATASET_STATE, {
@@ -148,7 +149,8 @@ export async function autoSyncIfDue(now = new Date()): Promise<string> {
   const o = syncable ? enabled.find((x) => x.source === current) : enabled[0];
   if (!o) return "atualização automática desligada";
   const { lastRunAt, lastFullAt } = o.state;
-  if (lastRunAt && now.getTime() - new Date(lastRunAt).getTime() < (o.minutes - 1) * 60_000)
+  // folga de 30 s: o agendador não chama no segundo exato
+  if (lastRunAt && now.getTime() - new Date(lastRunAt).getTime() < o.minutes * 60_000 - 30_000)
     return "ainda no intervalo";
   // API: carga completa uma vez por dia, para retirar chamados excluídos no GLPI
   const daily =

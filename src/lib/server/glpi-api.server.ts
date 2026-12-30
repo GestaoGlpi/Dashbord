@@ -1,6 +1,7 @@
+import type { AutoMinutesValue } from "../glpi/auto-minutes";
 import { F, mapGlpiRow } from "../glpi/glpi-mapping";
 import type { Dataset, Ticket } from "../glpi/types";
-import { audit, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
+import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
 
 /** API REST do GLPI (apirest.php). As chaves ficam só no servidor e nunca voltam ao navegador. */
 export interface GlpiApiSettings {
@@ -10,7 +11,7 @@ export interface GlpiApiSettings {
   /** Meses de histórico na carga completa (0 = tudo). */
   months: number;
   useGlpiSla: boolean;
-  autoMinutes: 0 | 5 | 15 | 30 | 60;
+  autoMinutes: AutoMinutesValue;
 }
 export interface SyncState {
   lastRunAt: string | null;
@@ -122,6 +123,22 @@ async function loadUserNames(get: (path: string) => Promise<any>): Promise<Map<n
   return names;
 }
 
+/**
+ * Nomes da última leitura, para a atualização a cada minuto não reler todos os usuários.
+ * Vale menos que a margem de 10 minutos da busca: um usuário novo se corrige sozinho.
+ */
+let namesCache: { key: string; at: number; names: Map<number, string> } | null = null;
+const NAMES_MS = 5 * 60_000;
+
+async function userNames(c: Credentials, get: (path: string) => Promise<any>, reuse: boolean) {
+  const key = `${c.url}|${c.userToken}`;
+  if (reuse && namesCache?.key === key && Date.now() - namesCache.at < NAMES_MS)
+    return namesCache.names;
+  const names = await loadUserNames(get);
+  namesCache = names.size ? { key, at: Date.now(), names } : null;
+  return names;
+}
+
 export async function testApi(c: Credentials) {
   return withSession(c, async (get) => {
     const r = await get("/search/Ticket?range=0-0&forcedisplay[0]=2");
@@ -145,7 +162,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
   apiProgress = { loaded: 0, total: 0 };
   try {
     const fetched = await withSession(cfg, async (get) => {
-      const names = await loadUserNames(get);
+      const names = await userNames(cfg, get, incremental);
       const qs = new URLSearchParams({ sort: String(F.id), order: "ASC" });
       Object.values(F).forEach((f, i) => qs.set(`forcedisplay[${i}]`, String(f)));
       const since = (field: number, value: string) => {
@@ -199,7 +216,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
       lastStatus: "ok",
       lastMessage: `${fetched.length} chamado(s) lidos; ${tickets.length} no conjunto.`,
     } satisfies SyncState);
-    audit(actor.id, actor.label, "glpi_api_sync", new URL(cfg.url).host, {
+    auditSync(actor.id, actor.label, "glpi_api_sync", new URL(cfg.url).host, {
       mode: incremental ? "incremental" : "full",
       fetched: fetched.length,
     });

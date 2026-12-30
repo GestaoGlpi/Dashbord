@@ -32,7 +32,7 @@ const STATUS: Record<
   skipped: { label: "Sem destino", variant: "muted" },
 };
 
-/** Alertas automáticos (Teams/Slack/e-mail), avaliados pelo servidor a cada 5 minutos. */
+/** Alertas automáticos (Teams/Slack/e-mail), avaliados pelo servidor a cada minuto. */
 export function AlertsSection({ draft }: { draft?: AlertRule | null }) {
   const { options } = useDashboard();
   const doc = useWorkspaceDoc<{ items: AlertRule[] }>("alert_rules");
@@ -104,7 +104,7 @@ export function AlertsSection({ draft }: { draft?: AlertRule | null }) {
           <BellRing className="h-4 w-4 text-brand" /> Alertas automáticos
         </CardTitle>
         <CardDescription>
-          O servidor verifica os chamados a cada 5 minutos e avisa no Teams, Slack ou e-mail. Cada
+          O servidor verifica os chamados a cada minuto e avisa no Teams, Slack ou e-mail. Cada
           chamado é avisado uma única vez por regra. Mantenha a atualização automática ligada para
           os alertas usarem dados recentes.
         </CardDescription>
