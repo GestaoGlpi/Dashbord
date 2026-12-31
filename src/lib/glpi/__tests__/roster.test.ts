@@ -34,6 +34,24 @@ describe("técnicos e equipes", () => {
     });
   });
 
+  it("equipe fora da lista não conta como transferência", () => {
+    const at = (h: number) => Date.parse("2026-11-03T13:00:00Z") + h * 3_600_000;
+    const h = {
+      ...emptyHistory(null),
+      teams: [
+        { value: "+Suporte", at: at(0) },
+        { value: "+INFRAESTRUTURA", at: at(1) },
+        { value: "+Suporte", at: at(2) },
+        { value: "+Sistemas", at: at(4) },
+      ],
+    };
+    const t = mapGlpiRow(row(1), { names, teams })!;
+    expect(
+      withHistory(t, h, undefined, at(9), teams).hops!.map((x) => [x.from, x.to, x.hours]),
+    ).toEqual([["INFRAESTRUTURA", "Sistemas", 3]]);
+    expect(withHistory(t, h, undefined, at(9)).hops).toHaveLength(3);
+  });
+
   it("quem está fora da lista não aparece nas transferências", () => {
     const at = (h: number) => Date.parse("2026-11-03T13:00:00Z") + h * 3_600_000;
     const h = {

@@ -93,7 +93,7 @@ export function withHistory(
   h: ApiHistory | undefined,
   extra: ApiExtra | undefined,
   now: number,
-  /** Técnicos do painel: passar por alguém de fora da lista não é transferência. */
+  /** Técnicos do painel: passar por alguém ou por uma equipe de fora da lista não é transferência. */
   teams: Map<string, string> | null = null,
 ): HistoryTicket {
   if (!h) return t;
@@ -102,7 +102,10 @@ export function withHistory(
   const end = t.solutionHours != null ? opened + t.solutionHours * 3_600_000 : now;
   const due = t.dueAt ? new Date(t.dueAt).getTime() : opened + SLA_HOURS * 3_600_000;
   const pending = pendingHours(h.status, end, due);
-  const people = teams ? h.people.filter((e) => teams.has(personKey(e.value.slice(1)))) : h.people;
+  const only = (events: HistoryEvent[], keys: Set<string>) =>
+    events.filter((e) => keys.has(personKey(e.value.slice(1))));
+  const people = teams ? only(h.people, new Set(teams.keys())) : h.people;
+  const groups = teams ? only(h.teams, new Set([...teams.values()].map(personKey))) : h.teams;
   const first = h.replies.find(([, author]) => extra?.technicians.includes(author));
   return {
     ...t,
@@ -112,7 +115,7 @@ export function withHistory(
     pendingWeekdayHours: pending.weekdays,
     firstReplyAt: first ? new Date(first[0]).toISOString() : null,
     replies: h.replies.length,
-    hops: [...parseHops("Equipe", h.teams, end), ...parseHops("Técnico", people, end)],
+    hops: [...parseHops("Equipe", groups, end), ...parseHops("Técnico", people, end)],
     linked: h.linked,
   };
 }
