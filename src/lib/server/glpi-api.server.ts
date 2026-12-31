@@ -1,6 +1,6 @@
 import type { AutoMinutesValue } from "../glpi/auto-minutes";
 import { withHistory, type ApiExtra, type ApiHistory } from "../glpi/api-history";
-import { F, mapGlpiRow, rowExtra, UNASSIGNED } from "../glpi/glpi-mapping";
+import { F, mapGlpiRow, rowExtra, UNASSIGNED, type ApiClientField } from "../glpi/glpi-mapping";
 import type { Dataset, Ticket } from "../glpi/types";
 import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
 import { BULK_FROM, loadHistory, type Reply } from "./glpi-history.server";
@@ -14,6 +14,8 @@ export interface GlpiApiSettings {
   months: number;
   useGlpiSla: boolean;
   autoMinutes: AutoMinutesValue;
+  /** O que o painel trata como cliente (padrão: a entidade). */
+  clientField?: ApiClientField;
 }
 export interface SyncState {
   lastRunAt: string | null;
@@ -136,20 +138,52 @@ async function loadUserNames(get: (path: string) => Promise<any>): Promise<Map<n
   return names;
 }
 
+/** E-mail principal de cada usuário. */
+async function loadUserEmails(get: (path: string) => Promise<any>): Promise<Map<number, string>> {
+  const emails = new Map<number, string>();
+  try {
+    for (let start = 0; start < 100_000; start += 1000) {
+      const rows = await get(`/UserEmail?range=${start}-${start + 999}&sort=id&order=ASC`);
+      if (!Array.isArray(rows)) break;
+      for (const r of rows) {
+        const id = Number(r.users_id);
+        if (r.email && (!emails.has(id) || Number(r.is_default))) emails.set(id, String(r.email));
+      }
+      if (rows.length < 1000) break;
+    }
+  } catch {
+    /* sem permissão ou fim da lista: segue com o que houver */
+  }
+  return emails;
+}
+
+interface People {
+  names: Map<number, string>;
+  emails: Map<number, string>;
+}
+
 /**
  * Nomes da última leitura, para a atualização a cada minuto não reler todos os usuários.
  * Vale menos que a margem de 10 minutos da busca: um usuário novo se corrige sozinho.
  */
-let namesCache: { key: string; at: number; names: Map<number, string> } | null = null;
+let peopleCache: { key: string; at: number; people: People } | null = null;
 const NAMES_MS = 5 * 60_000;
 
-async function userNames(c: Credentials, get: (path: string) => Promise<any>, reuse: boolean) {
-  const key = `${c.url}|${c.userToken}`;
-  if (reuse && namesCache?.key === key && Date.now() - namesCache.at < NAMES_MS)
-    return namesCache.names;
-  const names = await loadUserNames(get);
-  namesCache = names.size ? { key, at: Date.now(), names } : null;
-  return names;
+async function readPeople(
+  c: GlpiApiSettings,
+  get: (path: string) => Promise<any>,
+  reuse: boolean,
+): Promise<People> {
+  const byCompany = c.clientField === "company";
+  const key = `${c.url}|${c.userToken}|${byCompany}`;
+  if (reuse && peopleCache?.key === key && Date.now() - peopleCache.at < NAMES_MS)
+    return peopleCache.people;
+  const people: People = {
+    names: await loadUserNames(get),
+    emails: byCompany ? await loadUserEmails(get) : new Map(),
+  };
+  peopleCache = people.names.size ? { key, at: Date.now(), people } : null;
+  return people;
 }
 
 export async function testApi(c: Credentials) {
@@ -168,6 +202,8 @@ const HISTORY_DOC = "glpi_history";
 interface HistoryStore {
   /** GLPI de onde veio: outro endereço recomeça do zero. */
   source: string;
+  /** O que era tratado como cliente: ao mudar, a carga precisa ser completa. */
+  clientField?: ApiClientField;
   /** Última falha ao ler o histórico completo, para não repetir a cada minuto. */
   failedAt: string | null;
   tickets: Record<string, { extra: ApiExtra; history: ApiHistory | null }>;
@@ -184,13 +220,18 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
   const source = new URL(cfg.url).origin;
   const saved = readDoc<HistoryStore>(HISTORY_DOC)?.data ?? null;
   const known = saved?.source === source ? saved : null;
-  // sem o histórico guardado (primeira vez ou outro GLPI), a carga precisa ser completa
+  const clientField = cfg.clientField ?? "client";
+  // primeira vez, outro GLPI ou outro campo de cliente: a carga precisa ser completa
   const incremental =
-    mode === "incremental" && current?.source === "glpi-api" && !!current.syncedAt && !!known;
+    mode === "incremental" &&
+    current?.source === "glpi-api" &&
+    !!current.syncedAt &&
+    !!known &&
+    (known.clientField ?? "client") === clientField;
   apiProgress = { loaded: 0, total: 0 };
   try {
     return await withSession(cfg, async (get, page) => {
-      const names = await userNames(cfg, get, incremental);
+      const { names, emails } = await readPeople(cfg, get, incremental);
       const qs = new URLSearchParams({ sort: String(F.id), order: "ASC" });
       Object.values(F).forEach((f, i) => qs.set(`forcedisplay[${i}]`, String(f)));
       const since = (field: number, value: string) => {
@@ -205,7 +246,12 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         const from = new Date(startedAt.getFullYear(), startedAt.getMonth() - cfg.months, 1);
         since(F.openedAt, `${brt(from).slice(0, 10)} 00:00:00`);
       }
-      const store: HistoryStore = { source, failedAt: known?.failedAt ?? null, tickets: {} };
+      const store: HistoryStore = {
+        source,
+        clientField,
+        failedAt: known?.failedAt ?? null,
+        tickets: {},
+      };
       const map = new Map<number, Ticket>();
       if (incremental)
         for (const t of current!.tickets) {
@@ -219,7 +265,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         const r = await get(`/search/Ticket?${qs}`);
         const rows: Record<string, unknown>[] = Array.isArray(r?.data) ? r.data : [];
         for (const row of rows) {
-          const t = mapGlpiRow(row, { names, useGlpiSla: cfg.useGlpiSla });
+          const t = mapGlpiRow(row, { names, emails, useGlpiSla: cfg.useGlpiSla, clientField });
           if (!t) continue;
           fetched++;
           // sem técnico: em geral vai para a lixeira. Entra no painel quando alguém for atribuído

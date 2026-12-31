@@ -23,6 +23,7 @@ export const F = {
   solvedAt: 17,
   dueAt: 18,
   modifiedAt: 19,
+  requesterEmail: 34,
   entity: 80,
   location: 83,
   solutionStatus: 38,
@@ -56,6 +57,20 @@ function personName(v: unknown, names: Map<number, string> | undefined): string 
   return s === "0" ? "" : names?.get(Number(s)) || `Usuário ${s}`;
 }
 
+/** O que o painel trata como cliente na carga pela API. */
+export type ApiClientField = "client" | "requester" | "company";
+
+/** Provedores usados por qualquer pessoa: não identificam a empresa. */
+const PUBLIC_MAIL =
+  /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|me|uol|bol|terra|ig)\.com(\.br)?$/;
+
+/** Empresa pelo final do e-mail ("ana@acme.com.br" → "acme.com.br"). */
+export function companyOf(email: string): string {
+  const e = email.trim().toLowerCase();
+  const domain = e.split("@")[1] ?? "";
+  return PUBLIC_MAIL.test(domain) ? e : domain;
+}
+
 /** Técnicos atribuídos (números) e se alguma solução foi recusada (status 4). */
 export function rowExtra(row: Record<string, unknown>): ApiExtra {
   const numbers = (v: unknown) =>
@@ -71,7 +86,13 @@ export function rowExtra(row: Record<string, unknown>): ApiExtra {
 
 export function mapGlpiRow(
   row: Record<string, unknown>,
-  opts: { names?: Map<number, string>; useGlpiSla?: boolean } = {},
+  opts: {
+    names?: Map<number, string>;
+    /** E-mail de cada usuário, para achar a empresa. */
+    emails?: Map<number, string>;
+    useGlpiSla?: boolean;
+    clientField?: ApiClientField;
+  } = {},
 ): Ticket | null {
   const opened = glpiDate(row[F.openedAt]);
   const id = Number(first(row[F.id]));
@@ -81,6 +102,14 @@ export function mapGlpiRow(
   const solved = (statusCode === 5 || statusCode === 6) && !!solvedAt;
   const delaySec = Number(first(row[F.takeIntoAccountDelay]));
   const entity = first(row[F.entity]);
+  // quem abre por e-mail pode não ter conta no GLPI: vale o endereço
+  const mail = first(row[F.requesterEmail]);
+  const requester = personName(row[F.requester], opts.names) || mail || null;
+  const client = {
+    client: lastSegment(entity),
+    requester,
+    company: companyOf(opts.emails?.get(Number(first(row[F.requester]))) || mail),
+  }[opts.clientField ?? "client"];
   return {
     id,
     title: first(row[F.name]) || "Chamado",
@@ -95,8 +124,8 @@ export function mapGlpiRow(
     team: lastSegment(first(row[F.group])) || "Sem equipe",
     technician: personName(row[F.technician], opts.names) || UNASSIGNED,
     category: lastSegment(first(row[F.category])) || "Sem categoria",
-    client: lastSegment(entity) || "Sem cliente",
-    requester: personName(row[F.requester], opts.names) || null,
+    client: client || "Sem cliente",
+    requester,
     priority: priorityLabel(first(row[F.priority])),
     type: typeLabel(first(row[F.type])),
     location: lastSegment(first(row[F.location])) || null,

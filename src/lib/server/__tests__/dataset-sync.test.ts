@@ -78,6 +78,11 @@ beforeAll(async () => {
             ],
       );
     }
+    if (url.pathname.endsWith("/UserEmail"))
+      return send(200, [
+        { users_id: 9, email: "carla@antiga.com", is_default: 0 },
+        { users_id: 9, email: "Carla@Acme.com.br", is_default: 1 },
+      ]);
     const [a, b] = url.searchParams.get("range")!.split("-").map(Number);
     const list = url.pathname.match(/\/(Log|ITILFollowup|Ticket_Ticket)$/)?.[1];
     if (list) {
@@ -349,6 +354,33 @@ describe("histórico pela API do GLPI", () => {
     rowsOverride = [];
     await sync.syncDataset("glpi-api", "incremental", actor);
     expect(historyCalls()).toEqual([]);
+  });
+
+  it("cliente: entidade, solicitante ou empresa; a mudança refaz a carga", async () => {
+    const clients = () => ds().tickets.map((t) => t.client);
+    rowsOverride = [
+      row(1),
+      { ...row(2), 4: null, 34: "joao@beta.com" },
+      { ...row(3), 4: null, 34: "maria@gmail.com" },
+    ];
+    settings();
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(clients()).toEqual(["Matriz", "Matriz", "Matriz"]);
+    // aberto por e-mail, sem conta no GLPI
+    expect(ds().tickets[1].requester).toBe("joao@beta.com");
+    settings({ clientField: "requester" });
+    calls = [];
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(clients()).toEqual(["carla", "joao@beta.com", "maria@gmail.com"]);
+    // completa nos chamados, sem reler o histórico
+    expect(decodeURIComponent(calls.find((c) => c.includes("/search/"))!)).toContain(
+      "criteria[0][field]=15",
+    );
+    expect(historyCalls()).toEqual([]);
+    settings({ clientField: "company" });
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(clients()).toEqual(["acme.com.br", "beta.com", "maria@gmail.com"]);
+    settings();
   });
 
   it("sem técnico fica fora e entra quando alguém é atribuído", async () => {

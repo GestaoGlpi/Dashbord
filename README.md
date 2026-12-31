@@ -108,7 +108,8 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
   7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas. Sem sábados e domingos,
   o "na nossa mão" também desconta a espera em Pendente sem os fins de semana. Chamados guardados por
   uma versão anterior passam a seguir essa conta na próxima carga pelo PowerDash.
-- **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash.
+- **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash; entidade,
+  solicitante ou empresa do solicitante (final do e-mail), na carga pela API do GLPI.
 - **Primeiro contato**: solucionado com até uma resposta pública, sem reabertura nem troca de equipe.
 - **Triagem e Outros**: passar por essas equipes é só encaminhamento e não conta como transferência
   (`ROUTING_TEAMS`, em `src/lib/glpi/ticket-history.ts`).

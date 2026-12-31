@@ -19,6 +19,7 @@ import {
   syncDatasetFn,
   testGlpiApiFn,
 } from "@/lib/glpi/dataset.functions";
+import type { ApiClientField } from "@/lib/glpi/glpi-mapping";
 import { fmtNumber } from "@/lib/glpi/metrics";
 import { useDashboard } from "../shared";
 import { AutoMinutes, LastRun, type AutoMinutesValue } from "./AutoMinutes";
@@ -30,6 +31,7 @@ const EMPTY = {
   months: 24,
   useGlpiSla: true,
   autoMinutes: 15 as AutoMinutesValue,
+  clientField: "client" as ApiClientField,
 };
 
 /** API REST do GLPI: chaves guardadas no servidor, que também faz a atualização automática. */
@@ -56,8 +58,8 @@ export function GlpiApiSection() {
     if (loaded.current || !q.data) return;
     loaded.current = true;
     if (q.data.config) {
-      const { url, months, useGlpiSla, autoMinutes } = q.data.config;
-      setCfg({ ...EMPTY, url, months, useGlpiSla, autoMinutes });
+      const { url, months, useGlpiSla, autoMinutes, clientField } = q.data.config;
+      setCfg({ ...EMPTY, url, months, useGlpiSla, autoMinutes, clientField });
     }
   }, [q.data]);
 
@@ -142,6 +144,17 @@ export function GlpiApiSection() {
             value={cfg.autoMinutes}
             onChange={(autoMinutes) => setCfg({ ...cfg, autoMinutes })}
           />
+          <Field label="O cliente no GLPI é" hint="Ao mudar, clique em Carregar chamados.">
+            <Select
+              value={cfg.clientField}
+              onChange={(v) => setCfg({ ...cfg, clientField: v as ApiClientField })}
+              options={[
+                { value: "client", label: "A entidade" },
+                { value: "requester", label: "O solicitante" },
+                { value: "company", label: "A empresa do solicitante (pelo e-mail)" },
+              ]}
+            />
+          </Field>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <Switch
