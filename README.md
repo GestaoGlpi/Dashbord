@@ -99,7 +99,11 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
 
 - **Histórico**: tempo em Pendente, "na nossa mão", respostas e transferências dependem da query
   completa do botão **Copiar query** (`glpi_logs`, validada no GLPI 11). Sem ela, o gráfico avisa
-  "Faltam dados na origem". A API do GLPI ainda não traz esse histórico.
+  "Faltam dados na origem".
+- **Histórico pela API do GLPI**: vem na carga completa. A primeira leva alguns minutos; depois, só os
+  chamados alterados são relidos. O usuário da API precisa poder ler os registros (Logs) e as
+  respostas. Os textos das respostas não são guardados.
+- **Chamados sem técnico** (API do GLPI): ficam fora do painel e entram quando alguém é atribuído.
 - **Regra de tempo** (Configurações → Dados): igual às queries do PowerDash (padrão; desconta cerca de
   7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas. Sem sábados e domingos,
   o "na nossa mão" também desconta a espera em Pendente sem os fins de semana. Chamados guardados por

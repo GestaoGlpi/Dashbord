@@ -16,7 +16,8 @@ export interface Hop {
   hours: number;
 }
 
-interface Event {
+/** Mudança registrada: status, ou responsável com + (atribuído) ou - (retirado). */
+export interface HistoryEvent {
   value: string;
   at: number;
 }
@@ -27,8 +28,8 @@ const parseStamp = (s: string, offset: string) => {
 };
 
 /** Eventos em ordem de tempo. O valor pode conter vírgulas. */
-export function parseEvents(text: unknown, offset = "-03:00"): Event[] {
-  const out: Event[] = [];
+export function parseEvents(text: unknown, offset = "-03:00"): HistoryEvent[] {
+  const out: HistoryEvent[] = [];
   for (const m of String(text ?? "").matchAll(
     /(?:^|,)((?:(?!\|\d{12}(?:,|$)).)*)\|(\d{12})(?=,|$)/gs,
   )) {
@@ -39,7 +40,7 @@ export function parseEvents(text: unknown, offset = "-03:00"): Event[] {
 }
 
 /** Voltou de Solucionado/Fechado para um status em aberto. */
-export const wasReopened = (status: Event[]): boolean =>
+export const wasReopened = (status: HistoryEvent[]): boolean =>
   status.some((e, i) => i > 0 && /^[56]$/.test(status[i - 1].value) && /^[1-4]$/.test(e.value));
 
 const round = (ms: number) => Math.round((ms / HOUR) * 1000) / 1000;
@@ -49,7 +50,7 @@ const round = (ms: number) => Math.round((ms / HOUR) * 1000) / 1000;
  * parte fora de sábados e domingos. O status vale até a mudança seguinte.
  */
 export function pendingHours(
-  events: Event[],
+  events: HistoryEvent[],
   end: number,
   due: number | null,
 ): { total: number; late: number; weekdays: number } {
@@ -72,7 +73,7 @@ const SAME_MOMENT = 2_000;
 const label = (v: string) => v.replace(/\s*\(\d+\)\s*$/, "").trim();
 
 /** Trocas de responsável: conta quando alguém novo assume, com o tempo do anterior. */
-export function parseHops(kind: Hop["kind"], events: Event[], end: number): Hop[] {
+export function parseHops(kind: Hop["kind"], events: HistoryEvent[], end: number): Hop[] {
   const hops: Hop[] = [];
   const active: string[] = [];
   let holder: { name: string; since: number } | null = null;

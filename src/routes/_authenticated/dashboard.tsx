@@ -84,6 +84,7 @@ import {
 } from "@/lib/glpi/metrics";
 import { priorityRank } from "@/lib/glpi/ticket-fields";
 import { EXPORT_HEADER, exportRows } from "@/lib/glpi/operations";
+import { UNASSIGNED } from "@/lib/glpi/glpi-mapping";
 import { ALL, EMPTY_FILTERS, type DashboardFilters } from "@/lib/glpi/types";
 import { GROUP_BY_LABELS, groupKey } from "@/lib/glpi/widgets";
 import { paramsFromFilters } from "@/lib/glpi/sql-params";
@@ -297,9 +298,6 @@ function useSessionState<T extends string>(key: string, initial: T | null) {
   );
   return [value, set] as const;
 }
-
-/** Nome usado quando o chamado não tem técnico. */
-const UNASSIGNED = "Não atribuído";
 
 const EMPTY_VALUES: FilterValues = { teams: [], people: [], categories: [], clients: [] };
 

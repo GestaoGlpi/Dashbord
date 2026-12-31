@@ -1,8 +1,12 @@
 import { priorityLabel, typeLabel } from "./ticket-fields";
 import { DEFAULT_FIRST_RESPONSE_MIN } from "./csv";
+import type { ApiExtra } from "./api-history";
 import type { Ticket } from "./types";
 
 /** Conversão de chamados do GLPI (API REST e banco) para o modelo comum. */
+
+/** Nome usado quando o chamado não tem técnico. */
+export const UNASSIGNED = "Não atribuído";
 
 // Campos da busca de Ticket no GLPI
 export const F = {
@@ -21,6 +25,7 @@ export const F = {
   modifiedAt: 19,
   entity: 80,
   location: 83,
+  solutionStatus: 38,
   takeIntoAccountDelay: 150,
 } as const;
 
@@ -51,6 +56,19 @@ function personName(v: unknown, names: Map<number, string> | undefined): string 
   return s === "0" ? "" : names?.get(Number(s)) || `Usuário ${s}`;
 }
 
+/** Técnicos atribuídos (números) e se alguma solução foi recusada (status 4). */
+export function rowExtra(row: Record<string, unknown>): ApiExtra {
+  const numbers = (v: unknown) =>
+    (Array.isArray(v) ? v : [v])
+      .flatMap((x) => String(x ?? "").split("$#$"))
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0);
+  return {
+    technicians: numbers(row[F.technician]),
+    refused: numbers(row[F.solutionStatus]).includes(4),
+  };
+}
+
 export function mapGlpiRow(
   row: Record<string, unknown>,
   opts: { names?: Map<number, string>; useGlpiSla?: boolean } = {},
@@ -75,7 +93,7 @@ export function mapGlpiRow(
       : null,
     status: solved ? "Solucionado" : "Em aberto",
     team: lastSegment(first(row[F.group])) || "Sem equipe",
-    technician: personName(row[F.technician], opts.names) || "Não atribuído",
+    technician: personName(row[F.technician], opts.names) || UNASSIGNED,
     category: lastSegment(first(row[F.category])) || "Sem categoria",
     client: lastSegment(entity) || "Sem cliente",
     requester: personName(row[F.requester], opts.names) || null,
@@ -83,7 +101,7 @@ export function mapGlpiRow(
     type: typeLabel(first(row[F.type])),
     location: lastSegment(first(row[F.location])) || null,
     dueAt: opts.useGlpiSla === false ? null : (glpiDate(row[F.dueAt])?.toISOString() ?? null),
-    // O mapeamento atual da API não carrega o histórico de reabertura.
+    // preenchido depois, com o histórico do chamado
     reopened: null,
     updatedAt: glpiDate(row[F.modifiedAt])?.toISOString() ?? null,
     glpiStatus: Number.isFinite(statusCode) ? statusCode : null,

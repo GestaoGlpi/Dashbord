@@ -1,7 +1,9 @@
 import type { AutoMinutesValue } from "../glpi/auto-minutes";
-import { F, mapGlpiRow } from "../glpi/glpi-mapping";
+import { withHistory, type ApiExtra, type ApiHistory } from "../glpi/api-history";
+import { F, mapGlpiRow, rowExtra, UNASSIGNED } from "../glpi/glpi-mapping";
 import type { Dataset, Ticket } from "../glpi/types";
 import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
+import { BULK_FROM, loadHistory, type Reply } from "./glpi-history.server";
 
 /** API REST do GLPI (apirest.php). As chaves ficam só no servidor e nunca voltam ao navegador. */
 export interface GlpiApiSettings {
@@ -32,7 +34,7 @@ export const readApiState = (): SyncState =>
   readSetting<SyncState>(API_STATE) ?? { lastRunAt: null, lastStatus: null, lastMessage: null };
 
 /** Andamento da carga em curso, para a tela acompanhar. */
-export let apiProgress: { loaded: number; total: number } | null = null;
+export let apiProgress: { loaded: number; total: number; history?: boolean } | null = null;
 
 type Credentials = Pick<GlpiApiSettings, "url" | "appToken" | "userToken">;
 
@@ -45,8 +47,9 @@ const HELP: Record<string, string> = {
   ERROR_RIGHT_MISSING: "O usuário da API não tem permissão para ler os chamados.",
 };
 
-async function call(url: string, headers: Record<string, string>): Promise<any> {
+async function request(url: string, headers: Record<string, string>): Promise<Reply> {
   let res: Response;
+  let body: string;
   try {
     res = await fetch(url, {
       headers: { "Content-Type": "application/json", ...headers },
@@ -54,6 +57,8 @@ async function call(url: string, headers: Record<string, string>): Promise<any> 
       redirect: "manual",
       signal: AbortSignal.timeout(60_000),
     });
+    // a conexão também pode cair no meio da resposta
+    body = await res.text();
   } catch (e: any) {
     throw new Error(
       e?.name === "TimeoutError"
@@ -66,7 +71,6 @@ async function call(url: string, headers: Record<string, string>): Promise<any> 
     throw new Error(
       `O endereço redireciona para ${res.headers.get("location")?.split("?")[0] ?? "outro"}. Use o endereço final da API.`,
     );
-  const body = await res.text();
   let json: any = null;
   try {
     json = body ? JSON.parse(body) : null;
@@ -79,12 +83,16 @@ async function call(url: string, headers: Record<string, string>): Promise<any> 
     const detail = Array.isArray(json) ? json.join(" — ") : res.statusText;
     throw new Error(HELP[code] ?? `GLPI respondeu ${res.status}: ${String(detail).slice(0, 200)}`);
   }
-  return json;
+  // "0-999/75920": o total só vem neste cabeçalho
+  const total = Number(res.headers.get("content-range")?.split("/")[1]);
+  return { json, total: total || (Array.isArray(json) ? json.length : 0) };
 }
+const call = async (url: string, headers: Record<string, string>): Promise<any> =>
+  (await request(url, headers)).json;
 
 async function withSession<T>(
   c: Credentials,
-  fn: (get: (path: string) => Promise<any>) => Promise<T>,
+  fn: (get: (path: string) => Promise<any>, page: (path: string) => Promise<Reply>) => Promise<T>,
 ): Promise<T> {
   const base = c.url.replace(/\/+$/, "");
   const app: Record<string, string> = c.appToken ? { "App-Token": c.appToken } : {};
@@ -95,7 +103,10 @@ async function withSession<T>(
   if (!init?.session_token) throw new Error("O GLPI não retornou uma sessão.");
   const headers = { ...app, "Session-Token": String(init.session_token) };
   try {
-    return await fn((path) => call(`${base}${path}`, headers));
+    return await fn(
+      (path) => call(`${base}${path}`, headers),
+      (path) => request(`${base}${path}`, headers),
+    );
   } finally {
     await call(`${base}/killSession`, headers).catch(() => undefined);
   }
@@ -152,6 +163,17 @@ export async function testApi(c: Credentials) {
 const brt = (d: Date) =>
   new Date(d.getTime() - 3 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
 
+/** Histórico guardado à parte do conjunto de chamados: não vai para o navegador. */
+const HISTORY_DOC = "glpi_history";
+interface HistoryStore {
+  /** GLPI de onde veio: outro endereço recomeça do zero. */
+  source: string;
+  /** Última falha ao ler o histórico completo, para não repetir a cada minuto. */
+  failedAt: string | null;
+  tickets: Record<string, { extra: ApiExtra; history: ApiHistory | null }>;
+}
+const HISTORY_RETRY_MS = 3_600_000;
+
 /** Carga completa (substitui) ou só os chamados alterados desde a última (mescla pelo número). */
 export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
   const cfg = readApiSettings();
@@ -159,11 +181,15 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
   const current = readDoc<Dataset>("dataset")?.data ?? null;
   const state = readApiState();
   const startedAt = new Date();
+  const source = new URL(cfg.url).origin;
+  const saved = readDoc<HistoryStore>(HISTORY_DOC)?.data ?? null;
+  const known = saved?.source === source ? saved : null;
+  // sem o histórico guardado (primeira vez ou outro GLPI), a carga precisa ser completa
   const incremental =
-    mode === "incremental" && current?.source === "glpi-api" && !!current.syncedAt;
+    mode === "incremental" && current?.source === "glpi-api" && !!current.syncedAt && !!known;
   apiProgress = { loaded: 0, total: 0 };
   try {
-    const fetched = await withSession(cfg, async (get) => {
+    return await withSession(cfg, async (get, page) => {
       const names = await userNames(cfg, get, incremental);
       const qs = new URLSearchParams({ sort: String(F.id), order: "ASC" });
       Object.values(F).forEach((f, i) => qs.set(`forcedisplay[${i}]`, String(f)));
@@ -179,51 +205,111 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         const from = new Date(startedAt.getFullYear(), startedAt.getMonth() - cfg.months, 1);
         since(F.openedAt, `${brt(from).slice(0, 10)} 00:00:00`);
       }
-      const out: Ticket[] = [];
+      const store: HistoryStore = { source, failedAt: known?.failedAt ?? null, tickets: {} };
+      const map = new Map<number, Ticket>();
+      if (incremental)
+        for (const t of current!.tickets) {
+          map.set(t.id, t);
+          if (known!.tickets[t.id]) store.tickets[t.id] = known!.tickets[t.id];
+        }
+      let fetched = 0;
+      let unassigned = 0;
       for (let start = 0; ; start += PAGE) {
         qs.set("range", `${start}-${start + PAGE - 1}`);
         const r = await get(`/search/Ticket?${qs}`);
         const rows: Record<string, unknown>[] = Array.isArray(r?.data) ? r.data : [];
         for (const row of rows) {
           const t = mapGlpiRow(row, { names, useGlpiSla: cfg.useGlpiSla });
-          if (t) out.push(t);
+          if (!t) continue;
+          fetched++;
+          // sem técnico: em geral vai para a lixeira. Entra no painel quando alguém for atribuído
+          if (t.technician === UNASSIGNED) {
+            unassigned++;
+            map.delete(t.id);
+            delete store.tickets[t.id];
+            continue;
+          }
+          map.set(t.id, t);
+          store.tickets[t.id] = {
+            extra: rowExtra(row),
+            history: known?.tickets[t.id]?.history ?? null,
+          };
         }
         const total = Number(r?.totalcount ?? 0);
         apiProgress = { loaded: Math.min(start + rows.length, total), total };
-        if (!rows.length || start + PAGE >= total) return out;
+        if (!rows.length || start + PAGE >= total) break;
       }
+      if (!incremental && !fetched)
+        throw new Error(
+          "Nenhum chamado visível para o usuário da API. Confira o perfil dele no GLPI.",
+        );
+
+      const save = () => {
+        const now = Date.now();
+        const tickets = Array.from(map.values(), (t) => {
+          const h = store.tickets[t.id];
+          return withHistory(t, h?.history ?? undefined, h?.extra, now);
+        }).sort((x, y) => x.openedAt.localeCompare(y.openedAt));
+        writeDoc(
+          "dataset",
+          {
+            source: "glpi-api",
+            label: new URL(cfg.url).host,
+            referenceDate: startedAt.toISOString(),
+            coverageStart: tickets[0]?.openedAt ?? null,
+            syncedAt: startedAt.toISOString(),
+            tickets,
+          } satisfies Dataset,
+          actor.id,
+        );
+      };
+
+      // histórico: só dos chamados que mudaram desde a última leitura
+      const wanted = new Map<number, string | null>();
+      for (const t of map.values()) {
+        const h = store.tickets[t.id]?.history;
+        if (!h || h.version !== (t.updatedAt ?? null)) wanted.set(t.id, t.updatedAt ?? null);
+      }
+      const bulk = wanted.size >= BULK_FROM;
+      const wait =
+        incremental &&
+        bulk &&
+        !!store.failedAt &&
+        startedAt.getTime() - new Date(store.failedAt).getTime() < HISTORY_RETRY_MS;
+      let problem = wait ? " Histórico não lido: nova tentativa em até 1 hora." : "";
+      if (wanted.size && !wait) {
+        // a leitura completa leva alguns minutos: os chamados já aparecem antes dela
+        if (bulk) save();
+        try {
+          const loaded = await loadHistory(page, wanted, names, (loadedPages, total) => {
+            apiProgress = { loaded: loadedPages, total, history: true };
+          });
+          for (const [id, history] of loaded) store.tickets[id].history = history;
+          if (bulk) store.failedAt = null;
+        } catch (e: any) {
+          // sem o histórico, os chamados continuam valendo
+          if (bulk) store.failedAt = startedAt.toISOString();
+          problem = ` Histórico não lido: ${String(e?.message ?? e).slice(0, 150)}`;
+        }
+      }
+      save();
+      if (fetched || !incremental) writeDoc(HISTORY_DOC, store, actor.id);
+
+      writeSetting(API_STATE, {
+        lastRunAt: startedAt.toISOString(),
+        lastFullAt: incremental ? (state.lastFullAt ?? null) : startedAt.toISOString(),
+        lastFullAttemptAt: incremental
+          ? (state.lastFullAttemptAt ?? null)
+          : startedAt.toISOString(),
+        lastStatus: "ok",
+        lastMessage: `${fetched} chamado(s) lidos${unassigned ? ` (${unassigned} sem técnico, fora do painel)` : ""}; ${map.size} no conjunto.${problem}`,
+      } satisfies SyncState);
+      auditSync(actor.id, actor.label, "glpi_api_sync", new URL(cfg.url).host, {
+        mode: incremental ? "incremental" : "full",
+        fetched,
+      });
+      return { fetched, total: map.size };
     });
-    if (!incremental && !fetched.length)
-      throw new Error(
-        "Nenhum chamado visível para o usuário da API. Confira o perfil dele no GLPI.",
-      );
-    const map = new Map<number, Ticket>(incremental ? current!.tickets.map((t) => [t.id, t]) : []);
-    for (const t of fetched) map.set(t.id, t);
-    const tickets = Array.from(map.values()).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
-    writeDoc(
-      "dataset",
-      {
-        source: "glpi-api",
-        label: new URL(cfg.url).host,
-        referenceDate: startedAt.toISOString(),
-        coverageStart: tickets[0]?.openedAt ?? null,
-        syncedAt: startedAt.toISOString(),
-        tickets,
-      } satisfies Dataset,
-      actor.id,
-    );
-    writeSetting(API_STATE, {
-      lastRunAt: startedAt.toISOString(),
-      lastFullAt: incremental ? (state.lastFullAt ?? null) : startedAt.toISOString(),
-      lastFullAttemptAt: incremental ? (state.lastFullAttemptAt ?? null) : startedAt.toISOString(),
-      lastStatus: "ok",
-      lastMessage: `${fetched.length} chamado(s) lidos; ${tickets.length} no conjunto.`,
-    } satisfies SyncState);
-    auditSync(actor.id, actor.label, "glpi_api_sync", new URL(cfg.url).host, {
-      mode: incremental ? "incremental" : "full",
-      fetched: fetched.length,
-    });
-    return { fetched: fetched.length, total: tickets.length };
   } catch (e: any) {
     writeSetting(API_STATE, {
       ...state,

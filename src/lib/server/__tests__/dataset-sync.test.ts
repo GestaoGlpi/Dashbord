@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { Dataset } from "../../glpi/types";
+import type { Dataset, HistoryTicket } from "../../glpi/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "painel-sync-"));
 process.env.DATA_DIR = dir;
@@ -21,6 +21,13 @@ let sessions = 0;
 let usersAllowed = true;
 let rowsOverride: Record<string, unknown>[] | null = null;
 let jsonPayload: unknown = { data: [] };
+/** Registros de alterações, respostas e vínculos, na ordem do GLPI. */
+let logs: Record<string, unknown>[] = [];
+let replies: Record<string, unknown>[] = [];
+let links: Record<string, unknown>[] = [];
+let historyAllowed = true;
+/** Quantas leituras do histórico a conexão ainda derruba. */
+let drops = 0;
 const row = (id: number) => ({
   1: `Chamado ${id}`,
   2: id,
@@ -72,6 +79,19 @@ beforeAll(async () => {
       );
     }
     const [a, b] = url.searchParams.get("range")!.split("-").map(Number);
+    const list = url.pathname.match(/\/(Log|ITILFollowup|Ticket_Ticket)$/)?.[1];
+    if (list) {
+      if (drops > 0) return (drops--, req.socket.destroy());
+      if (!historyAllowed) return send(403, ["ERROR_RIGHT_MISSING", "x"]);
+      const ticket = Number(url.pathname.match(/\/Ticket\/(\d+)\//)?.[1] ?? 0);
+      const field = url.searchParams.get("searchText[id_search_option]")?.replace(/\D/g, "");
+      const found = (list === "Log" ? logs : list === "Ticket_Ticket" ? links : replies).filter(
+        (r) =>
+          (!ticket || r.items_id === ticket) && (!field || String(r.id_search_option) === field),
+      );
+      res.setHeader("content-range", `${a}-${b}/${found.length}`);
+      return send(206, found.slice(a, b + 1));
+    }
     const all = rowsOverride ?? Array.from({ length: TOTAL }, (_, i) => row(i + 1));
     send(206, { totalcount: all.length, data: all.slice(a, b + 1) });
   });
@@ -98,6 +118,10 @@ beforeEach(() => {
   calls = [];
   usersAllowed = true;
   rowsOverride = null;
+  historyAllowed = true;
+  logs = [];
+  replies = [];
+  links = [];
 });
 
 describe("API do GLPI pelo servidor", () => {
@@ -194,6 +218,150 @@ describe("API do GLPI pelo servidor", () => {
     rowsOverride = null;
     expect(await sync.autoSyncIfDue(after(61))).toMatch(/full/);
     expect(api.readApiState().lastFullAt! > old).toBe(true);
+  });
+});
+
+describe("histórico pela API do GLPI", () => {
+  let logId = 0;
+  const log = (ticket: number, option: number, time: string, value: string, removed = false) => ({
+    id: ++logId,
+    items_id: ticket,
+    id_search_option: option,
+    linked_action: removed ? 16 : option === 12 ? 0 : 15,
+    date_mod: `2026-11-03 ${time}`,
+    old_value: removed ? value : "",
+    new_value: removed ? "" : value,
+  });
+  const reply = (ticket: number, time: string, author: number, isPrivate = 0) => ({
+    items_id: ticket,
+    date: `2026-11-03 ${time}`,
+    users_id: author,
+    is_private: isPrivate,
+    content: "texto sigiloso",
+  });
+  const find = (id: number) => ds().tickets.find((t) => t.id === id)! as HistoryTicket;
+  const historyCalls = () => calls.filter((c) => /\/(Log|ITILFollowup)\?/.test(c));
+  const sample = () => {
+    logs = [
+      log(1, 8, "10:00:00", "Triagem (19)"),
+      log(1, 5, "10:00:00", "Souza Ana (7)"),
+      log(1, 12, "10:30:00", "4"),
+      log(1, 8, "11:00:00", "Triagem (19)", true),
+      log(1, 8, "11:00:00", "TI > Sistemas (24)"),
+      log(1, 12, "11:30:00", "2"),
+      log(1, 12, "12:00:00", "5"),
+      log(1, 12, "12:10:00", "2"),
+      log(1, 12, "13:00:00", "5"),
+      log(2, 12, "13:00:00", "5"),
+    ];
+    replies = [
+      reply(1, "10:05:00", 9),
+      reply(1, "10:10:00", 7, 1),
+      reply(1, "10:20:00", 7),
+      reply(2, "10:20:00", 9),
+    ];
+    links = [{ id: 1, tickets_id_1: 2, tickets_id_2: 1 }];
+  };
+  const checkSample = () => {
+    expect(find(1)).toMatchObject({
+      reopened: true,
+      pendingHours: 1,
+      replies: 2,
+      linked: false,
+      // a primeira do técnico: nem a do solicitante, nem a privada
+      firstReplyAt: "2026-11-03T13:20:00.000Z",
+    });
+    expect(find(1).hops).toEqual([
+      {
+        kind: "Equipe",
+        from: "Triagem",
+        to: "Sistemas",
+        at: "2026-11-03T14:00:00.000Z",
+        hours: 1,
+      },
+    ]);
+    expect(find(2)).toMatchObject({
+      reopened: false,
+      pendingHours: 0,
+      replies: 1,
+      firstReplyAt: null,
+      linked: true,
+      hops: [],
+    });
+  };
+
+  it("carga grande lê as listas inteiras; a seguinte não relê o que não mudou", async () => {
+    settings();
+    db.deleteDoc("glpi_history");
+    sample();
+    await sync.syncDataset("glpi-api", "full", actor);
+    checkSample();
+    expect(calls.some((c) => c.includes("/Ticket/1/Log"))).toBe(false);
+    // os textos das respostas não ficam guardados
+    expect(db.readDocText("glpi_history")!.json).not.toContain("sigiloso");
+    calls = [];
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(historyCalls()).toEqual([]);
+    checkSample();
+  });
+
+  it("conexão derrubada no meio: tenta de novo e completa", async () => {
+    db.deleteDoc("glpi_history");
+    sample();
+    drops = 2;
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(drops).toBe(0);
+    expect(api.readApiState().lastMessage).not.toContain("Histórico não lido");
+    checkSample();
+  });
+
+  it("incremental relê só o chamado alterado", async () => {
+    sample();
+    logs.push(log(3, 12, "10:00:00", "4"), log(3, 12, "12:00:00", "5"));
+    rowsOverride = [row(1), { ...row(3), 19: "2026-11-03 14:00:00" }];
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(historyCalls().every((c) => c.includes("/Ticket/3/"))).toBe(true);
+    expect(historyCalls()).toHaveLength(2);
+    expect(find(3).pendingHours).toBe(2);
+    checkSample();
+  });
+
+  it("poucos chamados: lê um a um, com o mesmo resultado", async () => {
+    db.deleteDoc("glpi_history");
+    sample();
+    rowsOverride = [row(1), row(2), { ...row(3), 38: ["4", "2"] }];
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(calls.some((c) => c.includes("/Ticket/1/Log"))).toBe(true);
+    checkSample();
+    // solução recusada também conta como reabertura
+    expect(find(3).reopened).toBe(true);
+  });
+
+  it("sem permissão para o histórico, os chamados continuam e a leitura não se repete", async () => {
+    db.deleteDoc("glpi_history");
+    historyAllowed = false;
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(ds().tickets).toHaveLength(TOTAL);
+    expect(find(1).pendingHours).toBeUndefined();
+    expect(api.readApiState()).toMatchObject({ lastStatus: "ok" });
+    expect(api.readApiState().lastMessage).toContain("Histórico não lido");
+    calls = [];
+    rowsOverride = [];
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(historyCalls()).toEqual([]);
+  });
+
+  it("sem técnico fica fora e entra quando alguém é atribuído", async () => {
+    rowsOverride = [row(1), { ...row(2), 5: null }];
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(ds().tickets.map((t) => t.id)).toEqual([1]);
+    expect(api.readApiState().lastMessage).toContain("1 sem técnico");
+    rowsOverride = [
+      { ...row(1), 5: null },
+      { ...row(2), 5: "7" },
+    ];
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(ds().tickets.map((t) => t.id)).toEqual([2]);
   });
 });
 

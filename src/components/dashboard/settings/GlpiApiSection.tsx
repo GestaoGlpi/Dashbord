@@ -207,6 +207,7 @@ export function GlpiApiSection() {
               />
             </div>
             <p className="num text-xs text-muted-foreground">
+              {progress.history && "Histórico: "}
               {fmtNumber(progress.loaded)} de {progress.total ? fmtNumber(progress.total) : "…"}
             </p>
           </div>

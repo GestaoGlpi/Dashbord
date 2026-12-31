@@ -71,7 +71,7 @@ function MissingDataNote() {
       className="mb-1.5"
       label="Faltam dados na origem"
       hint="Parte das colunas fica vazia até a origem trazer o histórico dos chamados."
-      details="Pelo PowerDash: em Configurações → Dados, copie a query de novo, troque a do gráfico no PowerDash e carregue os chamados. A API do GLPI ainda não traz esse histórico."
+      details="Pela API do GLPI: em Configurações → Dados, clique em Carregar chamados e espere o histórico terminar. Pelo PowerDash: copie a query de novo, troque a do gráfico no PowerDash e carregue os chamados."
     />
   );
 }
