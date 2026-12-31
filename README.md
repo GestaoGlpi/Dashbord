@@ -88,6 +88,10 @@ A aba **Consultas** (administradores) roda SQL de leitura sobre uma cópia local
   período anterior é a mesma quantidade de meses antes do primeiro (julho e agosto).
 - Período em andamento: o anterior vai só até o mesmo dia. Em 12/01, janeiro é comparado com 01 a 12/12.
 - `chamados_sem_periodo`: filtros do topo, menos o período. `chamados`: todos.
+- `clientes_filtrados`, `clientes_anterior` e `clientes_sem_periodo`: as mesmas, para análises de clientes.
+  Pela API do GLPI, somam os chamados sem técnico da lista e tiram a própria empresa
+  (`ALLOWED_EMAIL_DOMAINS`). Sem técnico, só contam os de clientes que já foram atendidos: os outros
+  remetentes são avisos automáticos e propaganda.
 - `transferencias`: trocas de equipe e técnico. `cobrancas`: cobranças registradas.
 - Colunas extras da query do PowerDash também aparecem.
 - `comparar`, `comparar_tempo`, `comparar_pct` e `tendencia` recebem `(antes, agora)`; `duracao(segundos)`
@@ -106,13 +110,16 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
 - **Histórico pela API do GLPI**: vem na carga completa. A primeira leva alguns minutos; depois, só os
   chamados alterados são relidos. O usuário da API precisa poder ler os registros (Logs) e as
   respostas. Os textos das respostas não são guardados.
-- **Chamados sem técnico** (API do GLPI): ficam fora do painel e entram quando alguém é atribuído.
+- **Chamados sem técnico** (API do GLPI): ficam fora do painel e entram quando alguém é atribuído. A
+  exceção é o painel Clientes, que conta também esses.
+- **Top 20 clientes**: os 20 com mais chamados no período do topo. É a mesma lista nos três quadros.
 - **Regra de tempo** (Configurações → Dados): igual às queries do PowerDash (padrão; desconta cerca de
   7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas. Sem sábados e domingos,
   o "na nossa mão" também desconta a espera em Pendente sem os fins de semana. Chamados guardados por
   uma versão anterior passam a seguir essa conta na próxima carga pelo PowerDash.
 - **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash; entidade,
-  solicitante ou empresa do solicitante (final do e-mail), na carga pela API do GLPI.
+  solicitante ou empresa do solicitante, na carga pela API do GLPI. O nome da empresa sai do final do
+  e-mail (`hotelsol.com.br` vira Hotelsol) e pode ser corrigido em Configurações → Dados.
 - **Técnicos e equipes** (API do GLPI): lista opcional em Configurações → Dados. Só quem está nela
   aparece no painel, sempre na equipe definida; os demais chamados e trocas ficam de fora.
 - **Primeiro contato**: solucionado com até uma resposta pública, sem reabertura nem troca de equipe.

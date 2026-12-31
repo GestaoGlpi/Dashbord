@@ -53,6 +53,10 @@ const TABLES = [
   { name: "chamados_sem_periodo", text: "filtros do topo, menos o período" },
   { name: "chamados", text: "todos os chamados, sem filtro" },
   {
+    name: "clientes_filtrados",
+    text: "como chamados_filtrados, com os sem técnico e sem a própria empresa (também clientes_anterior e clientes_sem_periodo)",
+  },
+  {
     name: "transferencias",
     text: "trocas de equipe e técnico: chamado, tipo, de, para, data, horas",
   },

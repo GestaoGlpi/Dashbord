@@ -25,9 +25,12 @@ import {
   type ParamName,
 } from "../glpi/sql-params";
 import type { TimeMode } from "../glpi/ticket-history";
-import { EMPTY_FILTERS, type Dataset } from "../glpi/types";
+import { EMPTY_FILTERS, type Dataset, type Ticket } from "../glpi/types";
 import { serverConfig } from "./config.server";
+import { companyName, companyNames } from "../glpi/companies";
+import { personKey } from "../glpi/glpi-mapping";
 import { getDb, readDoc, readSetting } from "./db.server";
+import { OUTSIDE_DOC, readApiSettings, type OutsideStore } from "./glpi-api.server";
 
 /**
  * Cópia local dos chamados para a Central de consultas (DATA_DIR/consulta.db).
@@ -53,6 +56,31 @@ export interface LocalInfo {
 /** Regras de cálculo escolhidas em Configurações → Dados. */
 export const TIME_MODE_SETTING = "time_mode";
 export const readTimeMode = (): TimeMode => readSetting<TimeMode>(TIME_MODE_SETTING) ?? "powerdash";
+
+/**
+ * Análises de clientes: somam os chamados sem técnico da lista e deixam de fora a própria empresa.
+ * Dos que não têm técnico, só valem os de clientes já atendidos: os demais remetentes são avisos
+ * automáticos e propaganda.
+ */
+function clientScope(dataset: Dataset | null): { extra: Ticket[]; hidden: string[] } {
+  const cfg = dataset?.source === "glpi-api" ? readApiSettings() : null;
+  const hidden = new Set(["Sem cliente"]);
+  if (!cfg) return { extra: [], hidden: [...hidden] };
+  const own = new Set<string>();
+  if (cfg.clientField === "company") {
+    const names = companyNames(cfg.companies);
+    for (const d of serverConfig.allowedDomains) own.add(personKey(companyName(d, names)));
+  }
+  const attended = new Set<string>();
+  for (const t of dataset!.tickets)
+    if (own.has(personKey(t.client))) hidden.add(t.client);
+    else attended.add(t.client);
+  const saved = readDoc<OutsideStore>(OUTSIDE_DOC)?.data;
+  return {
+    extra: (saved?.tickets ?? []).filter((t) => attended.has(t.client) && !hidden.has(t.client)),
+    hidden: [...hidden],
+  };
+}
 
 let built: { stamp: string; info: LocalInfo } | null = null;
 
@@ -85,9 +113,13 @@ export function ensureLocalDb(): LocalInfo {
       ...extras.map(q),
     ];
     db.exec(`CREATE TABLE chamados (${cols.join(", ")});
+      CREATE TABLE chamados_sem_atendente (${cols.join(", ")});
+      CREATE TABLE clientes_ocultos (cliente TEXT);
       CREATE TABLE cobrancas (chamado INTEGER, data TEXT, por TEXT, canal TEXT, tecnico TEXT, equipe TEXT);
       CREATE TABLE transferencias (chamado INTEGER, tipo TEXT, de TEXT, para TEXT, data TEXT, horas REAL);`);
-    const insert = db.prepare(`INSERT INTO chamados VALUES (${cols.map(() => "?").join(", ")})`);
+    const insertInto = (table: string) =>
+      db.prepare(`INSERT INTO ${table} VALUES (${cols.map(() => "?").join(", ")})`);
+    const insert = insertInto("chamados");
     const ref = dataset?.referenceDate ?? new Date().toISOString();
     const cell = (v: unknown): LocalCell =>
       v == null || typeof v === "number" || typeof v === "string"
@@ -103,6 +135,12 @@ export function ensureLocalDb(): LocalInfo {
       );
       for (const h of t.hops ?? []) hop.run(t.id, h.kind, h.from, h.to, localTime(h.at), h.hours);
     }
+    const clients = clientScope(dataset);
+    const extra = insertInto("chamados_sem_atendente");
+    for (const t of clients.extra)
+      extra.run(...LOCAL_COLUMNS.map((c) => c.get(t, ref, mode)), ...extras.map(() => null));
+    const hide = db.prepare("INSERT INTO clientes_ocultos VALUES (?)");
+    for (const c of clients.hidden) hide.run(c);
     const charge = db.prepare("INSERT INTO cobrancas VALUES (?, ?, ?, ?, ?, ?)");
     for (const c of getDb()
       .prepare(
@@ -179,6 +217,9 @@ try {
   db.prepare("INSERT INTO _filtro VALUES (" + Array(5 + f.length).fill("?").join(", ") + ")")
     .run(w.range[0], w.range[1], w.range[2], w.range[3], w.months, ...w.filters.map(([, v]) => v));
   const cond = (cols) => cols.map((c) => " AND (f." + c + " IS NULL OR c." + c + " = f." + c + ")").join("");
+  // análises de clientes: com os chamados sem técnico, sem a própria empresa e os não identificados
+  const todos = "(SELECT * FROM main.chamados UNION ALL SELECT * FROM main.chamados_sem_atendente)";
+  const viewClientes = (name, where) => db.exec("CREATE TEMP VIEW " + name + " AS SELECT c.* FROM " + todos + " c, temp._filtro f WHERE " + where + " AND c.cliente NOT IN (SELECT cliente FROM main.clientes_ocultos)");
   const view = (name, where) => db.exec("CREATE TEMP VIEW " + name + " AS SELECT c.* FROM main.chamados c, temp._filtro f WHERE " + where);
   // meses alternados deixam buracos só no período atual; o anterior é sempre contínuo
   const atual = "c.abertura BETWEEN f.ini AND f.fim AND (f.meses IS NULL OR instr(f.meses, c.mes) > 0)";
@@ -186,6 +227,9 @@ try {
   view("chamados_filtrados", atual + cond(f));
   view("chamados_anterior", anterior + cond(f));
   view("chamados_sem_periodo", "1 = 1" + cond(f));
+  viewClientes("clientes_filtrados", atual + cond(f));
+  viewClientes("clientes_anterior", anterior + cond(f));
+  viewClientes("clientes_sem_periodo", "1 = 1" + cond(f));
   // base da parte de cada categoria no total: todos os filtros, menos a categoria
   const semCategoria = cond(f.filter((c) => c !== "categoria"));
   view("chamados_filtrados_sem_categoria", atual + semCategoria);

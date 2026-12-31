@@ -12,6 +12,7 @@ import { Field } from "@/components/ui/label";
 import { Notice, Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { formatCompanies, parseCompanies } from "@/lib/glpi/companies";
 import {
   getGlpiApiFn,
   removeGlpiApiFn,
@@ -45,6 +46,7 @@ export function GlpiApiSection() {
   const remove = useServerFn(removeGlpiApiFn);
   const [cfg, setCfg] = React.useState(EMPTY);
   const [roster, setRoster] = React.useState("");
+  const [companies, setCompanies] = React.useState("");
   const [busy, setBusy] = React.useState<null | "test" | "save" | "sync">(null);
   const [confirm, setConfirm] = React.useState(false);
   const q = useQuery({
@@ -62,6 +64,7 @@ export function GlpiApiSection() {
       const { url, months, useGlpiSla, autoMinutes, clientField } = q.data.config;
       setCfg({ ...EMPTY, url, months, useGlpiSla, autoMinutes, clientField });
       setRoster(formatRoster(q.data.config.roster));
+      setCompanies(formatCompanies(q.data.config.companies));
     }
   }, [q.data]);
 
@@ -77,7 +80,9 @@ export function GlpiApiSection() {
     }
   };
   const persist = async () => {
-    await save({ data: { ...cfg, roster: parseRoster(roster) } });
+    await save({
+      data: { ...cfg, roster: parseRoster(roster), companies: parseCompanies(companies) },
+    });
     // as chaves não ficam na tela depois de guardadas
     setCfg((c) => ({ ...c, appToken: "", userToken: "" }));
   };
@@ -158,6 +163,19 @@ export function GlpiApiSection() {
             />
           </Field>
         </div>
+        {cfg.clientField === "company" && (
+          <Field
+            label="Nomes das empresas"
+            hint="Só para corrigir um nome, um por linha: final do e-mail = Nome. Depois, clique em Carregar chamados."
+          >
+            <Textarea
+              rows={3}
+              value={companies}
+              placeholder={"acmeturismo.com.br = Acme Turismo"}
+              onChange={(e) => setCompanies(e.target.value)}
+            />
+          </Field>
+        )}
         <Field
           label="Técnicos e equipes"
           hint="Um por linha: Nome completo = Equipe. Quem não estiver na lista fica fora do painel. Vazio = todos."

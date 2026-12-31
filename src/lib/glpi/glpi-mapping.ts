@@ -1,3 +1,4 @@
+import { companyName, companyOf } from "./companies";
 import { priorityLabel, typeLabel } from "./ticket-fields";
 import { DEFAULT_FIRST_RESPONSE_MIN } from "./csv";
 import type { ApiExtra } from "./api-history";
@@ -95,17 +96,6 @@ export const formatRoster = (roster: RosterEntry[]) =>
 /** O que o painel trata como cliente na carga pela API. */
 export type ApiClientField = "client" | "requester" | "company";
 
-/** Provedores usados por qualquer pessoa: não identificam a empresa. */
-const PUBLIC_MAIL =
-  /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|me|uol|bol|terra|ig)\.com(\.br)?$/;
-
-/** Empresa pelo final do e-mail ("ana@acme.com.br" → "acme.com.br"). */
-export function companyOf(email: string): string {
-  const e = email.trim().toLowerCase();
-  const domain = e.split("@")[1] ?? "";
-  return PUBLIC_MAIL.test(domain) ? e : domain;
-}
-
 const numbers = (v: unknown) =>
   (Array.isArray(v) ? v : [v])
     .flatMap((x) => String(x ?? "").split("$#$"))
@@ -128,6 +118,8 @@ export function mapGlpiRow(
     emails?: Map<number, string>;
     useGlpiSla?: boolean;
     clientField?: ApiClientField;
+    /** Nomes escolhidos para as empresas (companyNames). */
+    companies?: Map<string, string>;
     /** Equipe de cada técnico (rosterTeams). */
     teams?: Map<string, string> | null;
   } = {},
@@ -146,7 +138,10 @@ export function mapGlpiRow(
   const client = {
     client: lastSegment(entity),
     requester,
-    company: companyOf(opts.emails?.get(Number(first(row[F.requester]))) || mail),
+    company: companyName(
+      companyOf(opts.emails?.get(Number(first(row[F.requester]))) || mail),
+      opts.companies,
+    ),
   }[opts.clientField ?? "client"];
   // com mais de um técnico, vale o primeiro que está na lista
   const assigned = personName(row[F.technician], opts.names);

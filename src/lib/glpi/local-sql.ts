@@ -58,7 +58,7 @@ export function explainLocalError(message: string, sql: string): string {
     tips.push(
       /^glpi_/i.test(table)
         ? "Aqui a tabela é “chamados” (ou “chamados_filtrados”), não as tabelas do GLPI."
-        : "Tabelas disponíveis: chamados, chamados_filtrados, chamados_anterior, chamados_sem_periodo, transferencias e cobrancas.",
+        : "Tabelas disponíveis: chamados, chamados_filtrados, chamados_anterior, chamados_sem_periodo, clientes_filtrados, clientes_anterior, clientes_sem_periodo, transferencias e cobrancas.",
     );
   if (/\binterval\b/i.test(text))
     tips.push(
@@ -177,11 +177,14 @@ export function timeNote(sql: string, mode: TimeMode): string | null {
 
 /** A consulta compara o período escolhido com o anterior. */
 export const comparesPeriods = (sql: string) =>
-  /\b(comparar(_tempo|_pct)?|tendencia)\s*\(|\bchamados_anterior(_sem_categoria)?\b/i.test(sql);
+  /\b(comparar(_tempo|_pct)?|tendencia)\s*\(|\b(chamados|clientes)_anterior(_sem_categoria)?\b/i.test(
+    sql,
+  );
 
 /** Quais filtros do topo a consulta acompanha. */
 export type QueryScope = "all" | "no-period" | "none";
 export function queryScope(sql: string): QueryScope {
-  if (/\bchamados_(filtrados|anterior)(_sem_categoria)?\b|\{\w+\}/i.test(sql)) return "all";
-  return /\bchamados_sem_periodo\b/i.test(sql) ? "no-period" : "none";
+  if (/\b(chamados|clientes)_(filtrados|anterior)(_sem_categoria)?\b|\{\w+\}/i.test(sql))
+    return "all";
+  return /\b(chamados|clientes)_sem_periodo\b/i.test(sql) ? "no-period" : "none";
 }

@@ -11,6 +11,7 @@ import {
   type RosterEntry,
 } from "../glpi/glpi-mapping";
 import type { Dataset, Ticket } from "../glpi/types";
+import { companyNames, type CompanyEntry } from "../glpi/companies";
 import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
 import { BULK_FROM, loadHistory, retrying, type Reply } from "./glpi-history.server";
 
@@ -27,6 +28,8 @@ export interface GlpiApiSettings {
   clientField?: ApiClientField;
   /** Só estes técnicos aparecem, cada um na sua equipe. Vazio = todos, pelo grupo do chamado. */
   roster?: RosterEntry[];
+  /** Nomes corrigidos das empresas, quando o cliente é a empresa. */
+  companies?: CompanyEntry[];
 }
 export interface SyncState {
   lastRunAt: string | null;
@@ -229,9 +232,20 @@ interface HistoryStore {
   clientField?: ApiClientField;
   /** Lista de técnicos usada na carga: ao mudar, também precisa ser completa. */
   roster?: string;
+  /** Nomes das empresas usados na carga: ao mudar, também precisa ser completa. */
+  companies?: string;
   /** Última falha ao ler o histórico completo, para não repetir a cada minuto. */
   failedAt: string | null;
   tickets: Record<string, { extra: ApiExtra; history: ApiHistory | null }>;
+}
+/**
+ * Chamados sem técnico da lista: fora do painel, contados só nas análises de clientes.
+ * Também ficam no servidor.
+ */
+export const OUTSIDE_DOC = "glpi_outside";
+export interface OutsideStore {
+  source: string;
+  tickets: Ticket[];
 }
 const HISTORY_RETRY_MS = 3_600_000;
 /** A carga completa automática não troca os chamados por um conjunto menor que esta parte deles. */
@@ -250,12 +264,17 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
   const clientField = cfg.clientField ?? "client";
   const teams = rosterTeams(cfg.roster);
   const roster = JSON.stringify(teams ? [...teams] : []);
-  // primeira vez, outro GLPI, outro campo de cliente ou outra lista de técnicos: carga completa
+  const companies = clientField === "company" ? JSON.stringify(cfg.companies ?? []) : "";
+  const companyMap = companyNames(cfg.companies);
+  const savedOutside = readDoc<OutsideStore>(OUTSIDE_DOC)?.data ?? null;
+  // primeira vez ou outra configuração do que é cliente, técnico ou empresa: carga completa
   const incremental =
     mode === "incremental" &&
     current?.source === "glpi-api" &&
     !!current.syncedAt &&
     !!known &&
+    savedOutside?.source === source &&
+    (known.companies ?? "") === companies &&
     (known.clientField ?? "client") === clientField &&
     (known.roster ?? "[]") === roster;
   apiProgress = { loaded: 0, total: 0 };
@@ -283,10 +302,14 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         source,
         clientField,
         roster,
+        companies,
         failedAt: known?.failedAt ?? null,
         tickets: {},
       };
       const map = new Map<number, Ticket>();
+      const outsideMap = new Map<number, Ticket>(
+        incremental ? savedOutside!.tickets.map((t) => [t.id, t]) : [],
+      );
       if (incremental)
         for (const t of current!.tickets) {
           map.set(t.id, t);
@@ -311,6 +334,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
             emails,
             useGlpiSla: cfg.useGlpiSla,
             clientField,
+            companies: companyMap,
             teams,
           });
           if (!t) continue;
@@ -320,10 +344,12 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
           if (nobody || (teams && !teams.has(personKey(t.technician)))) {
             if (nobody) unassigned++;
             else outside++;
+            outsideMap.set(t.id, t);
             map.delete(t.id);
             delete store.tickets[t.id];
             continue;
           }
+          outsideMap.delete(t.id);
           map.set(t.id, t);
           store.tickets[t.id] = {
             extra: rowExtra(row),
@@ -363,6 +389,12 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
           const h = store.tickets[t.id];
           return withHistory(t, h?.history ?? undefined, h?.extra, now, teams);
         }).sort((x, y) => x.openedAt.localeCompare(y.openedAt));
+        // antes dos chamados: a cópia das consultas é refeita quando eles mudam
+        writeDoc(
+          OUTSIDE_DOC,
+          { source, tickets: Array.from(outsideMap.values()) } satisfies OutsideStore,
+          actor.id,
+        );
         writeDoc(
           "dataset",
           {

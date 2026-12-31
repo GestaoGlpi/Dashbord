@@ -7,7 +7,7 @@ import type { DashboardParams } from "../../glpi/sql-params";
 
 const dir = mkdtempSync(path.join(tmpdir(), "painel-prontos-"));
 process.env.DATA_DIR = dir;
-const { writeDoc } = await import("../db.server");
+const { deleteSetting, readDoc, writeDoc, writeSetting } = await import("../db.server");
 const { ensureLocalDb, runLocalQuery } = await import("../local-db.server");
 const { ticketsFromTable } = await import("../../glpi/json-tickets");
 const { READY_PANELS, READY_QUERIES, readyQuery } = await import("../../glpi/ready-panels");
@@ -262,6 +262,64 @@ describe("painéis prontos", () => {
     }
     // no restante do painel continuam contando
     expect((await run("backlog", {})).rows[0]).toMatchObject({ em_aberto: 3 });
+    load(rows);
+  });
+
+  it("clientes: mesmo Top 20 nos quadros, com os sem técnico e sem a própria empresa", async () => {
+    const day = (ago: number) =>
+      new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10) + " 10:00:00";
+    const mk = (numero: number, cliente: string, open = true) => ({
+      ...base,
+      numero,
+      cliente,
+      abertura: day(8),
+      ...(open ? {} : { solucao: day(1), status: 5 }),
+    });
+    const main = [
+      mk(1, "Acme", false),
+      mk(2, "Acme", false),
+      mk(3, "Beta"),
+      mk(4, "PontesTur"),
+      mk(5, "PontesTur"),
+      mk(6, "PontesTur"),
+      mk(7, "Sem cliente"),
+    ];
+    // sem técnico: 2 da Beta, 1 interno e propaganda de quem nunca foi atendido
+    const outside = [mk(8, "Beta"), mk(9, "Beta"), mk(10, "PontesTur"), mk(11, "Propaganda")];
+    load(outside);
+    const extra = readDoc<any>("dataset")!.data.tickets;
+    load(main);
+    const dataset = readDoc<any>("dataset")!.data;
+    writeSetting("glpi_api", { url: "https://glpi.exemplo.com", clientField: "company" });
+    writeDoc("glpi_outside", { source: "x", tickets: extra }, null);
+    const referenceDate = new Date().toISOString();
+    writeDoc("dataset", { ...dataset, source: "glpi-api", referenceDate }, null);
+    const list = async (id: string, col: string, params = {}) =>
+      (await run(id, params)).rows.map((x) => [x.posicao, x.cliente, x[col]]);
+    expect(await list("top-clientes-abertos", "em_aberto")).toEqual([
+      [1, "Beta", 3],
+      [2, "Acme", 0],
+    ]);
+    expect(await list("top-clientes-abertos", "mais_de_5_dias")).toEqual([
+      [1, "Beta", 3],
+      [2, "Acme", 0],
+    ]);
+    expect(await list("top-clientes-categorias", "chamados")).toEqual([
+      [1, "Beta", 3],
+      [2, "Acme", 2],
+    ]);
+    expect(await list("top-clientes-solucionados", "solucionados")).toEqual([
+      [1, "Beta", 0],
+      [2, "Acme", 2],
+    ]);
+    const total = await run("cliente-categoria", {});
+    expect(total.rows.map((x) => [x.cliente, x.total_do_cliente])).toEqual([
+      ["Beta", 3],
+      ["Acme", 2],
+    ]);
+    // fora de Clientes nada muda: só os 5 em aberto que têm técnico
+    expect((await run("backlog", {})).rows[0]).toMatchObject({ em_aberto: 5 });
+    deleteSetting("glpi_api");
     load(rows);
   });
 

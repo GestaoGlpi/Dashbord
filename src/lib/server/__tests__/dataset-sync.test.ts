@@ -458,7 +458,11 @@ describe("histórico pela API do GLPI", () => {
     expect(historyCalls()).toEqual([]);
     settings({ clientField: "company" });
     await sync.syncDataset("glpi-api", "incremental", actor);
-    expect(clients()).toEqual(["acme.com.br", "beta.com", "maria@gmail.com"]);
+    expect(clients()).toEqual(["Acme", "Beta", "maria@gmail.com"]);
+    // nome corrigido pelo administrador: refaz a carga sozinho
+    settings({ clientField: "company", companies: [{ domain: "beta.com", name: "Beta Hotéis" }] });
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(clients()).toEqual(["Acme", "Beta Hotéis", "maria@gmail.com"]);
     settings();
   });
 
@@ -486,12 +490,16 @@ describe("histórico pela API do GLPI", () => {
     await sync.syncDataset("glpi-api", "full", actor);
     expect(ds().tickets.map((t) => t.id)).toEqual([1]);
     expect(api.readApiState().lastMessage).toContain("1 sem técnico");
+    // guardado à parte, só para as análises de clientes
+    const outside = () => db.readDoc<any>("glpi_outside")!.data.tickets.map((t: any) => t.id);
+    expect(outside()).toEqual([2]);
     rowsOverride = [
       { ...row(1), 5: null },
       { ...row(2), 5: "7" },
     ];
     await sync.syncDataset("glpi-api", "incremental", actor);
     expect(ds().tickets.map((t) => t.id)).toEqual([2]);
+    expect(outside()).toEqual([1]);
   });
 });
 

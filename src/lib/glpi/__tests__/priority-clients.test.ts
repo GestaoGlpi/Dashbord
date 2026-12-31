@@ -44,6 +44,11 @@ describe("clientes prioritários", () => {
     expect(assessTicket(mk("Hotel A"), undefined, NOW, rule).urgent).toBeNull();
   });
 
+  it("final de e-mail guardado antes vale para o nome da empresa", () => {
+    const names = [...many("Acme", 30), ...seven];
+    const ranking = clientRanking(names, NOW, ["acme.com.br", "acme.ccom.br"]);
+    expect(ranking[0].name).toBe("Hotel A");
+  });
   it("poucos clientes: não marca todos os chamados como urgentes", () => {
     const few = [...many("PontesTur", 30), ...many("Hotel A", 2)];
     expect(clientRanking(few, NOW)).toHaveLength(2);

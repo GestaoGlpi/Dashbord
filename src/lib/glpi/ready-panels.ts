@@ -44,6 +44,8 @@ const pct = (name: string, part: string, whole = "COUNT(*)"): Metric => ({
 
 /** Período atual x anterior por grupo, incluindo quem só aparece em um dos dois. */
 function compare(o: {
+  /** "clientes": inclui os chamados sem técnico e tira a própria empresa. */
+  from?: "chamados" | "clientes";
   by: string[];
   metrics: Metric[];
   where?: string;
@@ -53,6 +55,7 @@ function compare(o: {
   limit?: number;
 }): string {
   const by = o.by.join(", ");
+  const from = o.from ?? "chamados";
   const where = o.where ? `\n   WHERE ${o.where}` : "";
   const value = (alias: string, m: Metric, i: number) =>
     m.totalBy ? `SUM(${alias}.m${i + 1}) OVER (PARTITION BY g.${m.totalBy})` : `${alias}.m${i + 1}`;
@@ -63,13 +66,13 @@ function compare(o: {
   const extra = (o.current ?? []).map(([e], i) => `,\n         ${e} AS x${i + 1}`).join("");
   return `WITH atual AS (
   SELECT ${by},
-${cols("chamados_filtrados")}${extra}
-    FROM chamados_filtrados${where}
+${cols(`${from}_filtrados`)}${extra}
+    FROM ${from}_filtrados${where}
    GROUP BY ${by}
 ), anterior AS (
   SELECT ${by},
-${cols("chamados_anterior")}
-    FROM chamados_anterior${where}
+${cols(`${from}_anterior`)}
+    FROM ${from}_anterior${where}
    GROUP BY ${by}
 ), grupos AS (
   SELECT ${by} FROM atual UNION SELECT ${by} FROM anterior
@@ -93,8 +96,15 @@ const SHORT = { chart: "table", width: "full", height: 260 } as const;
 const HALF = { chart: "table", width: "md", height: 420 } as const;
 /** Mesmo recorte das queries de técnicos em uso: solucionados, sem os vinculados (duplicados). */
 const ATTENDED = "situacao = 'Solucionado' AND vinculado = 0";
-/** Rankings de clientes: chamados sem cliente identificado não ocupam uma posição. */
-const KNOWN_CLIENT = "cliente <> 'Sem cliente'";
+/** Os 20 clientes com mais chamados no período: a mesma lista, na mesma ordem, em todos os quadros. */
+const TOP_CLIENTS = `topo AS (
+  SELECT cliente, COUNT(*) AS chamados,
+         ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, cliente) AS posicao
+    FROM clientes_filtrados
+   GROUP BY cliente
+   ORDER BY posicao
+   LIMIT 20
+)`;
 
 export const READY_QUERIES: ReadyQuery[] = [
   // ----- Equipes e técnicos
@@ -378,6 +388,7 @@ export const READY_QUERIES: ReadyQuery[] = [
     description: "Total de cada cliente e a divisão por categoria, contra o período anterior.",
     view: TABLE,
     sql: compare({
+      from: "clientes",
       by: ["cliente", "categoria"],
       metrics: [{ ...count("total_do_cliente"), totalBy: "cliente" }, count()],
       order: "SUM(a.m1) OVER (PARTITION BY g.cliente) DESC, g.cliente, a.m2 DESC",
@@ -387,67 +398,59 @@ export const READY_QUERIES: ReadyQuery[] = [
   {
     id: "pronto:top-clientes-abertos",
     name: "Top 20 clientes: chamados abertos",
-    description: "Situação agora, por tempo em aberto. Só clientes identificados.",
+    description: "Os 20 com mais chamados no período e o que cada um tem em aberto agora.",
     view: TABLE,
-    sql: `SELECT ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, cliente) AS posicao,
-       cliente,
-       COUNT(*) AS em_aberto,
-       SUM(dias_em_aberto <= 5) AS ate_5_dias,
-       SUM(dias_em_aberto > 5 AND dias_em_aberto <= 10) AS mais_de_5_dias,
-       SUM(dias_em_aberto > 10 AND dias_em_aberto <= 15) AS mais_de_10_dias,
-       SUM(dias_em_aberto > 15) AS mais_de_15_dias
-  FROM chamados_sem_periodo
- WHERE situacao = 'Em aberto' AND ${KNOWN_CLIENT}
- GROUP BY cliente
- ORDER BY posicao
- LIMIT 20`,
+    sql: `WITH ${TOP_CLIENTS}
+SELECT t.posicao, t.cliente,
+       t.chamados AS total_no_periodo,
+       COUNT(c.id) AS em_aberto,
+       COUNT(CASE WHEN c.dias_em_aberto <= 5 THEN 1 END) AS ate_5_dias,
+       COUNT(CASE WHEN c.dias_em_aberto > 5 AND c.dias_em_aberto <= 10 THEN 1 END) AS mais_de_5_dias,
+       COUNT(CASE WHEN c.dias_em_aberto > 10 AND c.dias_em_aberto <= 15 THEN 1 END) AS mais_de_10_dias,
+       COUNT(CASE WHEN c.dias_em_aberto > 15 THEN 1 END) AS mais_de_15_dias
+  FROM topo t
+  LEFT JOIN clientes_sem_periodo c ON c.cliente = t.cliente AND c.situacao = 'Em aberto'
+ GROUP BY t.posicao, t.cliente, t.chamados
+ ORDER BY t.posicao`,
   },
   {
     id: "pronto:top-clientes-categorias",
     name: "Top 3 categorias dos Top 20 clientes",
-    description:
-      "Os clientes com mais chamados no período e as categorias que mais pesam. Só clientes identificados.",
+    description: "Os 20 com mais chamados no período e as categorias que mais pesam em cada um.",
     view: TABLE,
-    sql: `WITH clientes AS (
-  SELECT cliente, COUNT(*) AS chamados,
-         ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, cliente) AS posicao
-    FROM chamados_filtrados
-   WHERE ${KNOWN_CLIENT}
-   GROUP BY cliente
-), categorias AS (
+    sql: `WITH ${TOP_CLIENTS}, categorias AS (
   SELECT cliente, categoria || ' (' || COUNT(*) || ')' AS texto,
          ROW_NUMBER() OVER (PARTITION BY cliente ORDER BY COUNT(*) DESC, categoria) AS n
-    FROM chamados_filtrados
+    FROM clientes_filtrados
    GROUP BY cliente, categoria
 )
-SELECT c.posicao, c.cliente, c.chamados,
+SELECT t.posicao, t.cliente, t.chamados,
        MAX(CASE WHEN k.n = 1 THEN k.texto END) AS primeira_categoria,
        MAX(CASE WHEN k.n = 2 THEN k.texto END) AS segunda_categoria,
        MAX(CASE WHEN k.n = 3 THEN k.texto END) AS terceira_categoria
-  FROM clientes c
-  JOIN categorias k ON k.cliente = c.cliente AND k.n <= 3
- WHERE c.posicao <= 20
- GROUP BY c.posicao, c.cliente, c.chamados
- ORDER BY c.posicao`,
+  FROM topo t
+  JOIN categorias k ON k.cliente = t.cliente AND k.n <= 3
+ GROUP BY t.posicao, t.cliente, t.chamados
+ ORDER BY t.posicao`,
   },
   {
     id: "pronto:top-clientes-solucionados",
     name: "Chamados solucionados dos Top 20 clientes (últimos 30 dias)",
     description:
-      "Sempre os últimos 30 dias, por tempo de resolução em dias corridos. Só clientes identificados.",
+      "Os 20 com mais chamados no período. Soluções sempre dos últimos 30 dias, por dias corridos.",
     view: TABLE,
-    sql: `SELECT ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, cliente) AS posicao,
-       cliente,
-       COUNT(*) AS solucionados,
-       SUM(horas_solucao <= 5 * 24) AS ate_5_dias,
-       SUM(horas_solucao > 5 * 24 AND horas_solucao <= 10 * 24) AS de_6_a_10_dias,
-       SUM(horas_solucao > 10 * 24 AND horas_solucao <= 15 * 24) AS de_11_a_15_dias,
-       SUM(horas_solucao > 15 * 24) AS mais_de_15_dias
-  FROM chamados_sem_periodo
- WHERE dia_solucao > date(curdate(), '-30 days') AND ${KNOWN_CLIENT}
- GROUP BY cliente
- ORDER BY posicao
- LIMIT 20`,
+    sql: `WITH ${TOP_CLIENTS}
+SELECT t.posicao, t.cliente,
+       COUNT(c.id) AS solucionados,
+       COUNT(CASE WHEN c.horas_solucao <= 5 * 24 THEN 1 END) AS ate_5_dias,
+       COUNT(CASE WHEN c.horas_solucao > 5 * 24 AND c.horas_solucao <= 10 * 24 THEN 1 END) AS de_6_a_10_dias,
+       COUNT(CASE WHEN c.horas_solucao > 10 * 24 AND c.horas_solucao <= 15 * 24 THEN 1 END) AS de_11_a_15_dias,
+       COUNT(CASE WHEN c.horas_solucao > 15 * 24 THEN 1 END) AS mais_de_15_dias
+  FROM topo t
+  LEFT JOIN clientes_sem_periodo c
+    ON c.cliente = t.cliente AND c.dia_solucao > date(curdate(), '-30 days')
+ GROUP BY t.posicao, t.cliente
+ ORDER BY t.posicao`,
   },
   // ----- Evolução e backlog
   {

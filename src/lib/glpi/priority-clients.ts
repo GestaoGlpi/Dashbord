@@ -1,3 +1,4 @@
+import { companyName } from "./companies";
 import type { Ticket } from "./types";
 
 /**
@@ -49,6 +50,9 @@ const norm = (s: string) =>
     .trim()
     .toLowerCase();
 
+/** Escolhas guardadas como final de e-mail ("acme.com.br") valem para o nome exibido ("Acme"). */
+const aliases = (c: string) => [norm(c), norm(companyName(c))];
+
 /** Rótulos que não são um cliente de verdade (vazio e a entidade raiz do GLPI). */
 const NOT_A_CLIENT = new Set(["", "sem cliente", "root entity", "entidade raiz"]);
 
@@ -58,7 +62,7 @@ export function clientRanking(
   now: number = Date.now(),
   ignore: string[] = [],
 ): ClientVolume[] {
-  const out = new Set(ignore.map(norm));
+  const out = new Set(ignore.flatMap(aliases));
   const since = now - RANKING_DAYS * DAY;
   const m = new Map<string, ClientVolume>();
   for (const t of tickets) {
@@ -100,5 +104,5 @@ export function priorityRule(
 export const sameClient = (a: string, b: string) => norm(a) === norm(b);
 
 export function isPriorityClient(t: Ticket, rule: PriorityRule | null | undefined): boolean {
-  return !!rule && rule.clients.some((c) => sameClient(c, t.client ?? ""));
+  return !!rule && rule.clients.some((c) => aliases(c).includes(norm(t.client ?? "")));
 }
