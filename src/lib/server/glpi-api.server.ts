@@ -12,7 +12,7 @@ import {
 } from "../glpi/glpi-mapping";
 import type { Dataset, Ticket } from "../glpi/types";
 import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
-import { BULK_FROM, loadHistory, type Reply } from "./glpi-history.server";
+import { BULK_FROM, loadHistory, retrying, type Reply } from "./glpi-history.server";
 
 /** API REST do GLPI (apirest.php). As chaves ficam só no servidor e nunca voltam ao navegador. */
 export interface GlpiApiSettings {
@@ -33,6 +33,8 @@ export interface SyncState {
   lastFullAt?: string | null;
   /** Última tentativa de carga completa, com ou sem sucesso. */
   lastFullAttemptAt?: string | null;
+  /** Por que a última carga completa foi recusada; some quando uma dá certo. */
+  fullError?: string | null;
   lastStatus: "ok" | "error" | null;
   lastMessage: string | null;
 }
@@ -94,7 +96,10 @@ async function request(url: string, headers: Record<string, string>): Promise<Re
   if (!res.ok) {
     const code = Array.isArray(json) ? String(json[0]) : "";
     const detail = Array.isArray(json) ? json.join(" — ") : res.statusText;
-    throw new Error(HELP[code] ?? `GLPI respondeu ${res.status}: ${String(detail).slice(0, 200)}`);
+    throw Object.assign(
+      new Error(HELP[code] ?? `GLPI respondeu ${res.status}: ${String(detail).slice(0, 200)}`),
+      { code },
+    );
   }
   // "0-999/75920": o total só vem neste cabeçalho
   const total = Number(res.headers.get("content-range")?.split("/")[1]);
@@ -125,46 +130,56 @@ async function withSession<T>(
   }
 }
 
+type GetPage = (path: string) => Promise<Reply>;
+
+/**
+ * Todas as páginas de uma lista de apoio. Uma falha interrompe a carga, para nunca gravar chamados
+ * com nomes pela metade. Só a falta de permissão é aceita, e quando a lista não é indispensável.
+ */
+async function readList(
+  page: GetPage,
+  path: string,
+  what: string,
+  required: boolean,
+): Promise<Record<string, any>[]> {
+  const out: Record<string, any>[] = [];
+  try {
+    for (let start = 0; ; start += 1000) {
+      const r = await page(`${path}&range=${start}-${start + 999}`);
+      if (Array.isArray(r.json)) out.push(...r.json);
+      if (start + 1000 >= r.total) return out;
+    }
+  } catch (e: any) {
+    const denied = e?.code === "ERROR_RIGHT_MISSING";
+    if (denied && !required) return [];
+    const why = denied ? "o usuário da API não tem permissão" : String(e?.message ?? e);
+    throw new Error(`Não foi possível ler ${what} no GLPI: ${why}`, { cause: e });
+  }
+}
+
 /** Nomes dos usuários: a busca de chamados devolve o número do técnico e do requerente. */
-async function loadUserNames(get: (path: string) => Promise<any>): Promise<Map<number, string>> {
+async function loadUserNames(page: GetPage, required = false): Promise<Map<number, string>> {
   const names = new Map<number, string>();
   // usuários na lixeira ainda aparecem em chamados antigos
   for (const deleted of [0, 1]) {
-    try {
-      for (let start = 0; start < 100_000; start += 1000) {
-        const rows = await get(
-          `/User?range=${start}-${start + 999}&is_deleted=${deleted}&get_hateoas=false`,
-        );
-        if (!Array.isArray(rows)) break;
-        for (const u of rows) {
-          const full = [u.firstname, u.realname].filter(Boolean).join(" ").trim();
-          names.set(Number(u.id), full || String(u.name ?? ""));
-        }
-        if (rows.length < 1000) break;
-      }
-    } catch {
-      /* sem permissão para ler usuários ou fim da lista: segue com o que houver */
+    const path = `/User?is_deleted=${deleted}&get_hateoas=false`;
+    for (const u of await readList(page, path, "os usuários", required)) {
+      const full = [u.firstname, u.realname].filter(Boolean).join(" ").trim();
+      names.set(Number(u.id), full || String(u.name ?? ""));
     }
   }
+  if (required && !names.size) throw new Error("O GLPI não devolveu nenhum usuário.");
   return names;
 }
 
 /** E-mail principal de cada usuário. */
-async function loadUserEmails(get: (path: string) => Promise<any>): Promise<Map<number, string>> {
+async function loadUserEmails(page: GetPage): Promise<Map<number, string>> {
   const emails = new Map<number, string>();
-  try {
-    for (let start = 0; start < 100_000; start += 1000) {
-      const rows = await get(`/UserEmail?range=${start}-${start + 999}&sort=id&order=ASC`);
-      if (!Array.isArray(rows)) break;
-      for (const r of rows) {
-        const id = Number(r.users_id);
-        if (r.email && (!emails.has(id) || Number(r.is_default))) emails.set(id, String(r.email));
-      }
-      if (rows.length < 1000) break;
-    }
-  } catch {
-    /* sem permissão ou fim da lista: segue com o que houver */
+  for (const r of await readList(page, "/UserEmail?sort=id&order=ASC", "os e-mails", true)) {
+    const id = Number(r.users_id);
+    if (r.email && (!emails.has(id) || Number(r.is_default))) emails.set(id, String(r.email));
   }
+  if (!emails.size) throw new Error("O GLPI não devolveu nenhum e-mail de usuário.");
   return emails;
 }
 
@@ -180,27 +195,24 @@ interface People {
 let peopleCache: { key: string; at: number; people: People } | null = null;
 const NAMES_MS = 5 * 60_000;
 
-async function readPeople(
-  c: GlpiApiSettings,
-  get: (path: string) => Promise<any>,
-  reuse: boolean,
-): Promise<People> {
+async function readPeople(c: GlpiApiSettings, page: GetPage, reuse: boolean): Promise<People> {
   const byCompany = c.clientField === "company";
   const key = `${c.url}|${c.userToken}|${byCompany}`;
   if (reuse && peopleCache?.key === key && Date.now() - peopleCache.at < NAMES_MS)
     return peopleCache.people;
   const people: People = {
-    names: await loadUserNames(get),
-    emails: byCompany ? await loadUserEmails(get) : new Map(),
+    // com a lista de técnicos, sem os nomes todos os chamados ficariam de fora
+    names: await loadUserNames(page, !!c.roster?.length),
+    emails: byCompany ? await loadUserEmails(page) : new Map(),
   };
   peopleCache = people.names.size ? { key, at: Date.now(), people } : null;
   return people;
 }
 
 export async function testApi(c: Credentials) {
-  return withSession(c, async (get) => {
+  return withSession(c, async (get, page) => {
     const r = await get("/search/Ticket?range=0-0&forcedisplay[0]=2");
-    const names = await loadUserNames(get);
+    const names = await loadUserNames(page);
     return { tickets: Number(r?.totalcount ?? 0), users: names.size };
   });
 }
@@ -222,6 +234,8 @@ interface HistoryStore {
   tickets: Record<string, { extra: ApiExtra; history: ApiHistory | null }>;
 }
 const HISTORY_RETRY_MS = 3_600_000;
+/** A carga completa automática não troca os chamados por um conjunto menor que esta parte deles. */
+const MIN_KEPT = 0.8;
 
 /** Carga completa (substitui) ou só os chamados alterados desde a última (mescla pelo número). */
 export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
@@ -246,8 +260,9 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
     (known.roster ?? "[]") === roster;
   apiProgress = { loaded: 0, total: 0 };
   try {
-    return await withSession(cfg, async (get, page) => {
-      const { names, emails } = await readPeople(cfg, get, incremental);
+    return await withSession(cfg, async (_get, rawPage) => {
+      const page = retrying(rawPage);
+      const { names, emails } = await readPeople(cfg, page, incremental);
       const qs = new URLSearchParams({ sort: String(F.id), order: "ASC" });
       Object.values(F).forEach((f, i) => qs.set(`forcedisplay[${i}]`, String(f)));
       const since = (field: number, value: string) => {
@@ -255,12 +270,14 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         qs.set("criteria[0][searchtype]", "morethan");
         qs.set("criteria[0][value]", value);
       };
+      let from = "";
       if (incremental)
         // margem de 10 minutos para não perder alterações concorrentes
         since(F.modifiedAt, brt(new Date(new Date(current!.syncedAt!).getTime() - 600_000)));
       else if (cfg.months) {
-        const from = new Date(startedAt.getFullYear(), startedAt.getMonth() - cfg.months, 1);
-        since(F.openedAt, `${brt(from).slice(0, 10)} 00:00:00`);
+        const first = new Date(startedAt.getFullYear(), startedAt.getMonth() - cfg.months, 1);
+        from = brt(first).slice(0, 10);
+        since(F.openedAt, `${from} 00:00:00`);
       }
       const store: HistoryStore = {
         source,
@@ -280,8 +297,14 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
       let outside = 0;
       for (let start = 0; ; start += PAGE) {
         qs.set("range", `${start}-${start + PAGE - 1}`);
-        const r = await get(`/search/Ticket?${qs}`);
+        const { json: r } = await page(`/search/Ticket?${qs}`);
         const rows: Record<string, unknown>[] = Array.isArray(r?.data) ? r.data : [];
+        const total = Number(r?.totalcount ?? NaN);
+        // página vazia ou pela metade: gravar assim apagaria chamados que existem
+        if (!Number.isFinite(total) || rows.length < Math.min(PAGE, total - start))
+          throw new Error(
+            `O GLPI devolveu uma lista incompleta: ${start + rows.length} de ${Number.isFinite(total) ? total : "?"} chamados.`,
+          );
         for (const row of rows) {
           const t = mapGlpiRow(row, {
             names,
@@ -307,14 +330,32 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
             history: known?.tickets[t.id]?.history ?? null,
           };
         }
-        const total = Number(r?.totalcount ?? 0);
         apiProgress = { loaded: Math.min(start + rows.length, total), total };
-        if (!rows.length || start + PAGE >= total) break;
+        if (start + PAGE >= total) break;
       }
       if (!incremental && !fetched)
         throw new Error(
           "Nenhum chamado visível para o usuário da API. Confira o perfil dele no GLPI.",
         );
+      if (!incremental && !map.size)
+        throw new Error(
+          `${fetched} chamados lidos, mas nenhum é de um técnico da lista. Confira "Técnicos e equipes".`,
+        );
+      // queda brusca com a mesma configuração: só entra se um administrador mandar carregar tudo
+      const sameSetup =
+        current?.source === "glpi-api" &&
+        !!known &&
+        (known.clientField ?? "client") === clientField &&
+        (known.roster ?? "[]") === roster;
+      if (!incremental && sameSetup && !(mode === "full" && actor.id)) {
+        const before = current.tickets.filter((t) => t.openedAt >= from).length;
+        if (map.size < before * MIN_KEPT)
+          throw new Error(
+            `A carga completa trouxe só ${map.size} chamados, contra ${before} de antes. Se a queda for esperada, use "Carregar chamados".`,
+          );
+      }
+      const found = new Set(Array.from(names.values(), personKey));
+      const missing = (cfg.roster ?? []).filter((r) => !found.has(personKey(r.name)));
 
       const save = () => {
         const now = Date.now();
@@ -377,8 +418,9 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         lastFullAttemptAt: incremental
           ? (state.lastFullAttemptAt ?? null)
           : startedAt.toISOString(),
+        fullError: incremental ? (state.fullError ?? null) : null,
         lastStatus: "ok",
-        lastMessage: `${fetched} chamado(s) lidos${left.length ? ` (fora do painel: ${left.join(" e ")})` : ""}; ${map.size} no conjunto.${problem}`,
+        lastMessage: `${fetched} chamado(s) lidos${left.length ? ` (fora do painel: ${left.join(" e ")})` : ""}; ${map.size} no conjunto.${missing.length ? ` Não achei no GLPI: ${missing.map((r) => r.name).join(", ")}.` : ""}${problem}`,
       } satisfies SyncState);
       auditSync(actor.id, actor.label, "glpi_api_sync", new URL(cfg.url).host, {
         mode: incremental ? "incremental" : "full",
@@ -387,12 +429,13 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
       return { fetched, total: map.size };
     });
   } catch (e: any) {
+    const message = String(e?.message ?? e).slice(0, 300);
     writeSetting(API_STATE, {
       ...state,
-      ...(incremental ? {} : { lastFullAttemptAt: startedAt.toISOString() }),
+      ...(incremental ? {} : { lastFullAttemptAt: startedAt.toISOString(), fullError: message }),
       lastRunAt: startedAt.toISOString(),
       lastStatus: "error",
-      lastMessage: String(e?.message ?? e).slice(0, 300),
+      lastMessage: `${message}${current?.tickets.length ? " Os chamados anteriores foram mantidos." : ""}`,
     } satisfies SyncState);
     throw e;
   } finally {

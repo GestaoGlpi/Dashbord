@@ -39,7 +39,7 @@ async function pool<A, B>(items: A[], fn: (item: A) => Promise<B>): Promise<B[]>
 }
 
 /** O GLPI derruba uma conexão de vez em quando: tenta de novo antes de desistir da leitura. */
-const retrying =
+export const retrying =
   (page: GetPage): GetPage =>
   async (path) => {
     for (let attempt = 1; ; attempt++) {

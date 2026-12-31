@@ -30,16 +30,25 @@ export function LastRun({
   state,
 }: {
   state:
-    | { lastRunAt: string | null; lastStatus: "ok" | "error" | null; lastMessage: string | null }
+    | {
+        lastRunAt: string | null;
+        lastStatus: "ok" | "error" | null;
+        lastMessage: string | null;
+        fullError?: string | null;
+      }
     | undefined;
 }) {
   if (!state?.lastRunAt) return null;
+  const ok = state.lastStatus === "ok";
+  // só as alterações estão entrando: a última carga completa foi recusada
+  const partial = ok && !!state.fullError;
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <Badge variant={state.lastStatus === "ok" ? "success" : "danger"}>
-        {state.lastStatus === "ok" ? "OK" : "Erro"}
+      <Badge variant={partial ? "warning" : ok ? "success" : "danger"}>
+        {partial ? "Atenção" : ok ? "OK" : "Erro"}
       </Badge>
       Última carga: {fmtDateTime(state.lastRunAt)}. {state.lastMessage}
+      {partial && <span>Última carga completa recusada: {state.fullError}</span>}
     </div>
   );
 }

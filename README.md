@@ -69,7 +69,9 @@ Em **Configurações → Dados**. Todas alimentam a Visão geral, as Cobranças,
 | CSV                     | arquivo exportado do GLPI                                     | não                    |
 
 - Vale a última origem carregada; a atualização automática mantém essa origem.
-- Se uma carga falhar ou vier vazia, os chamados anteriores continuam na tela.
+- Se uma carga falhar, vier vazia ou incompleta, os chamados anteriores continuam na tela e o motivo
+  aparece em Configurações. Na API, a carga completa automática também é recusada se trouxer mais de
+  20% de chamados a menos; se a queda for esperada, use **Carregar chamados**.
 - As chaves da API ficam só no servidor e não voltam para o navegador. Na API, o servidor busca o que
   mudou e faz uma carga completa por dia.
 - O link do PowerDash funciona como uma senha: quem o tiver vê os chamados.

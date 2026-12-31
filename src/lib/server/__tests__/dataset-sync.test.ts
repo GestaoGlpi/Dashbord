@@ -19,6 +19,10 @@ let base = "";
 let calls: string[] = [];
 let sessions = 0;
 let usersAllowed = true;
+let trashAllowed = true;
+let emailsAllowed = true;
+/** Página de chamados (início) que volta vazia, com o total certo. */
+let emptyFrom: number | null = null;
 let rowsOverride: Record<string, unknown>[] | null = null;
 let jsonPayload: unknown = { data: [] };
 /** Registros de alterações, respostas e vínculos, na ordem do GLPI. */
@@ -68,6 +72,8 @@ beforeAll(async () => {
     if (url.pathname.endsWith("/killSession")) return (sessions--, send(200, true));
     if (url.pathname.endsWith("/User")) {
       if (!usersAllowed) return send(403, ["ERROR_RIGHT_MISSING", "x"]);
+      if (!trashAllowed && url.searchParams.get("is_deleted") === "1")
+        return send(500, ["ERROR", "x"]);
       return send(
         200,
         url.searchParams.get("is_deleted") === "1"
@@ -78,6 +84,7 @@ beforeAll(async () => {
             ],
       );
     }
+    if (url.pathname.endsWith("/UserEmail") && !emailsAllowed) return send(500, ["ERROR", "x"]);
     if (url.pathname.endsWith("/UserEmail"))
       return send(200, [
         { users_id: 9, email: "carla@antiga.com", is_default: 0 },
@@ -98,7 +105,7 @@ beforeAll(async () => {
       return send(206, found.slice(a, b + 1));
     }
     const all = rowsOverride ?? Array.from({ length: TOTAL }, (_, i) => row(i + 1));
-    send(206, { totalcount: all.length, data: all.slice(a, b + 1) });
+    send(206, { totalcount: all.length, data: a === emptyFrom ? [] : all.slice(a, b + 1) });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -118,10 +125,14 @@ const settings = (patch = {}) =>
     ...patch,
   });
 const ds = () => db.readDoc<Dataset>("dataset")!.data;
-const actor = { id: null, label: "teste" };
+const actor = { id: "u1", label: "teste" };
+const auto = { id: null, label: "automática" };
 beforeEach(() => {
   calls = [];
   usersAllowed = true;
+  trashAllowed = true;
+  emailsAllowed = true;
+  emptyFrom = null;
   rowsOverride = null;
   historyAllowed = true;
   logs = [];
@@ -223,6 +234,74 @@ describe("API do GLPI pelo servidor", () => {
     rowsOverride = null;
     expect(await sync.autoSyncIfDue(after(61))).toMatch(/full/);
     expect(api.readApiState().lastFullAt! > old).toBe(true);
+  });
+});
+
+describe("carga incompleta não substitui os chamados", () => {
+  const roster = [
+    { name: "Ana Souza", team: "Sistemas" },
+    { name: "Bruno Reis", team: "Infraestrutura" },
+  ];
+  /** A carga é recusada pelo motivo dado, e o conjunto continua igual. */
+  const refused = async (reason: RegExp, mode: "full" | "incremental" = "full", who = actor) => {
+    const before = db.readDocText("dataset")!.json;
+    await expect(sync.syncDataset("glpi-api", mode, who as typeof actor)).rejects.toThrow(reason);
+    expect(db.readDocText("dataset")!.json).toBe(before);
+    expect(api.readApiState().lastStatus).toBe("error");
+    expect(api.readApiState().lastMessage).toContain("anteriores foram mantidos");
+    expect(sessions).toBe(0);
+  };
+
+  it("sem os usuários ou os e-mails de que a configuração depende", async () => {
+    settings({ roster, clientField: "company" });
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(ds().tickets).toHaveLength(TOTAL);
+    usersAllowed = false;
+    await refused(/ler os usuários no GLPI: o usuário da API não tem permissão/);
+    usersAllowed = true;
+    trashAllowed = false;
+    await refused(/ler os usuários/);
+    trashAllowed = true;
+    emailsAllowed = false;
+    await refused(/ler os e-mails/);
+  });
+
+  it("página vazia no meio, na completa e na incremental", async () => {
+    settings();
+    await sync.syncDataset("glpi-api", "full", actor);
+    emptyFrom = 500;
+    await refused(/incompleta: 500 de 1203/);
+    await refused(/incompleta: 500 de 1203/, "incremental");
+  });
+
+  it("lista de técnicos que não casa com ninguém", async () => {
+    settings();
+    await sync.syncDataset("glpi-api", "full", actor);
+    settings({ roster: [{ name: "Fulano", team: "Sistemas" }] });
+    await refused(/nenhum é de um técnico da lista/);
+    // um nome certo e um errado: carrega e avisa
+    settings({ roster: [...roster, { name: "Fulano", team: "Sistemas" }] });
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(api.readApiState().lastMessage).toContain("Não achei no GLPI: Fulano.");
+  });
+
+  it("queda brusca: a automática recusa e avisa; o administrador pode aceitar", async () => {
+    settings();
+    await sync.syncDataset("glpi-api", "full", actor);
+    rowsOverride = Array.from({ length: 900 }, (_, i) => row(i + 1));
+    await refused(/só 900 chamados, contra 1203/, "full", auto as never);
+    // a incremental segue funcionando sem esconder o motivo
+    rowsOverride = [row(1)];
+    await sync.syncDataset("glpi-api", "incremental", auto);
+    expect(api.readApiState()).toMatchObject({ lastStatus: "ok" });
+    expect(api.readApiState().fullError).toMatch(/só 900/);
+    // queda pequena é normal
+    rowsOverride = Array.from({ length: 1100 }, (_, i) => row(i + 1));
+    await sync.syncDataset("glpi-api", "full", auto);
+    expect(api.readApiState().fullError).toBeNull();
+    rowsOverride = [row(1)];
+    await sync.syncDataset("glpi-api", "full", actor);
+    expect(ds().tickets).toHaveLength(1);
   });
 });
 
