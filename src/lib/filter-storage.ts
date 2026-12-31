@@ -1,4 +1,5 @@
-import { ALL, EMPTY_FILTERS, type DashboardFilters } from "./glpi/types";
+import { companyName } from "./glpi/companies";
+import { ALL, EMPTY_FILTERS, type DashboardFilters, type Ticket } from "./glpi/types";
 
 /**
  * Filtros guardados neste navegador, por usuário. Atalhos ("3 meses") são guardados como
@@ -106,6 +107,26 @@ export function decodeFilters(raw: string | null, calendar: string[]): Dashboard
   } catch {
     return null;
   }
+}
+
+/**
+ * Escolhas guardadas com o nome antigo: a categoria era só a última parte do caminho e o cliente,
+ * o final do e-mail. Sem isso, o painel abriria vazio. Devolve o mesmo objeto quando nada muda.
+ */
+export function renameFilters(f: DashboardFilters, tickets: Ticket[]): DashboardFilters {
+  let { category, client } = f;
+  if (category !== ALL) {
+    const all = new Set(tickets.map((t) => t.category));
+    const found = all.has(category) ? [] : [...all].filter((c) => c.endsWith(` > ${category}`));
+    // o nome antigo valia para mais de uma: não há como saber qual
+    if (found.length) category = found.length === 1 ? found[0] : ALL;
+  }
+  if (client !== ALL) {
+    const name = companyName(client);
+    if (name !== client && !tickets.some((t) => t.client === client))
+      if (tickets.some((t) => t.client === name)) client = name;
+  }
+  return category === f.category && client === f.client ? f : { ...f, category, client };
 }
 
 export const filtersKey = (userId: string) => `pontestur.filters:${userId}`;

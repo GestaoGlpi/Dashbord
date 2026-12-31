@@ -153,7 +153,7 @@ describe("API do GLPI pelo servidor", () => {
       type: "Incidente",
       location: "2º andar",
       team: "Sistemas",
-      category: "Rede",
+      category: "TI > Rede",
       dueAt: "2026-11-03T15:00:00.000Z",
       solutionHours: 3,
       firstResponseMin: 10,

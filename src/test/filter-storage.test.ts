@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeFilters, encodeFilters, followCalendar } from "@/lib/filter-storage";
-import { EMPTY_FILTERS } from "@/lib/glpi/types";
+import { decodeFilters, encodeFilters, followCalendar, renameFilters } from "@/lib/filter-storage";
+import { ALL, EMPTY_FILTERS, type Ticket } from "@/lib/glpi/types";
 
 const DEC = ["2026-09", "2026-10", "2026-11", "2026-12"];
 const JAN = [...DEC, "2027-01"];
@@ -59,5 +59,28 @@ describe("virada do mês com a tela aberta", () => {
     const f = { ...EMPTY_FILTERS, months: DEC.slice(-3) };
     expect(followCalendar(f, DEC, ["2026-08", ...DEC])).toBe(f);
     expect(followCalendar(f, DEC, [])).toBe(f);
+  });
+});
+
+describe("nomes antigos nos filtros guardados", () => {
+  const t = (category: string, client: string) => ({ category, client }) as Ticket;
+  const tickets = [
+    t("Sistemas > Cadastro > Usuário", "Hotelsol"),
+    t("Sistemas > Relatórios > Criação", "Hotelsol"),
+    t("Sistemas > Ambientes > Criação", "Acme"),
+  ];
+  it("troca pelo nome completo, ou limpa quando valia para mais de uma", () => {
+    const f = { ...EMPTY_FILTERS, category: "Usuário", client: "hotelsol.com.br" };
+    expect(renameFilters(f, tickets)).toMatchObject({
+      category: "Sistemas > Cadastro > Usuário",
+      client: "Hotelsol",
+    });
+    expect(renameFilters({ ...EMPTY_FILTERS, category: "Criação" }, tickets).category).toBe(ALL);
+  });
+  it("não mexe no que está certo ou é desconhecido", () => {
+    for (const p of [{ client: "Acme" }, { category: "Outra", client: "Outro" }, {}]) {
+      const f = { ...EMPTY_FILTERS, ...p };
+      expect(renameFilters(f, tickets)).toBe(f);
+    }
   });
 });

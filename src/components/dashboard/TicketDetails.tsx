@@ -182,7 +182,7 @@ function TicketDetailsDrawer({
                         <div className="truncate font-medium" title={t.title}>
                           {t.title}
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {t.category}
                           {t.requester ? ` · ${t.requester}` : ""}
                           {t.client ? ` · ${t.client}` : ""}

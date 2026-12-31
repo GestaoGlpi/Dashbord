@@ -117,6 +117,8 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
   7 horas de todo chamado), sem sábados e domingos exatos, ou horas corridas. Sem sábados e domingos,
   o "na nossa mão" também desconta a espera em Pendente sem os fins de semana. Chamados guardados por
   uma versão anterior passam a seguir essa conta na próxima carga pelo PowerDash.
+- **Categoria**: nome completo, como no GLPI (`Sistemas > Cadastro > Usuário`). Só a última parte
+  juntaria categorias diferentes.
 - **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash; entidade,
   solicitante ou empresa do solicitante, na carga pela API do GLPI. O nome da empresa sai do final do
   e-mail (`hotelsol.com.br` vira Hotelsol) e pode ser corrigido em Configurações → Dados.

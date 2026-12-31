@@ -234,6 +234,8 @@ interface HistoryStore {
   roster?: string;
   /** Nomes das empresas usados na carga: ao mudar, também precisa ser completa. */
   companies?: string;
+  /** Versão da leitura dos campos: ao mudar, a carga precisa ser completa. */
+  fields?: number;
   /** Última falha ao ler o histórico completo, para não repetir a cada minuto. */
   failedAt: string | null;
   tickets: Record<string, { extra: ApiExtra; history: ApiHistory | null }>;
@@ -247,6 +249,8 @@ export interface OutsideStore {
   source: string;
   tickets: Ticket[];
 }
+/** 2: categoria com o caminho completo. */
+const FIELDS_VERSION = 2;
 const HISTORY_RETRY_MS = 3_600_000;
 /** A carga completa automática não troca os chamados por um conjunto menor que esta parte deles. */
 const MIN_KEPT = 0.8;
@@ -274,6 +278,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
     !!current.syncedAt &&
     !!known &&
     savedOutside?.source === source &&
+    known.fields === FIELDS_VERSION &&
     (known.companies ?? "") === companies &&
     (known.clientField ?? "client") === clientField &&
     (known.roster ?? "[]") === roster;
@@ -303,6 +308,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         clientField,
         roster,
         companies,
+        fields: FIELDS_VERSION,
         failedAt: known?.failedAt ?? null,
         tickets: {},
       };

@@ -256,7 +256,7 @@ function OptionPicker({
       <Popover.Trigger asChild>
         <button
           title={active ? `${label}: ${value}` : allLabel}
-          className={cn(filterSegmentClass, active && "font-medium [&_svg]:text-brand")}
+          className={cn(filterSegmentClass, active && "max-w-lg font-medium [&_svg]:text-brand")}
         >
           {icon}
           <span className="truncate">{active ? value : label}</span>
@@ -295,11 +295,11 @@ function OptionPicker({
               >
                 <Check
                   className={cn(
-                    "h-3.5 w-3.5 text-brand",
+                    "h-3.5 w-3.5 shrink-0 text-brand",
                     value === o ? "opacity-100" : "opacity-0",
                   )}
                 />
-                <span className="truncate">{o === ALL ? allLabel : o}</span>
+                <span>{o === ALL ? allLabel : o}</span>
               </button>
             ))}
             {!shown.length && (

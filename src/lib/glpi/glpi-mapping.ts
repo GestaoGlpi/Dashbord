@@ -165,7 +165,8 @@ export function mapGlpiRow(
     team:
       opts.teams?.get(personKey(technician)) || lastSegment(first(row[F.group])) || "Sem equipe",
     technician: technician || UNASSIGNED,
-    category: lastSegment(first(row[F.category])) || "Sem categoria",
+    // caminho completo: só a última parte junta categorias diferentes ("Criação" existe em duas)
+    category: first(row[F.category]) || "Sem categoria",
     client: client || "Sem cliente",
     requester,
     priority: priorityLabel(first(row[F.priority])),
@@ -224,7 +225,7 @@ SELECT t.id, t.name, t.date, t.solvedate, t.date_mod, t.status,
        (SELECT TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.realname, ''))) FROM glpi_tickets_users tu
           JOIN glpi_users u ON u.id = tu.users_id
          WHERE tu.tickets_id = t.id AND tu.type = 2 ORDER BY tu.id LIMIT 1) AS technician,
-       c.name AS category,
+       c.completename AS category,
        e.name AS client,
        (SELECT TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.realname, ''))) FROM glpi_tickets_users tu
           JOIN glpi_users u ON u.id = tu.users_id

@@ -34,6 +34,7 @@ import {
   followCalendar,
   loadFilters,
   saveFilters,
+  renameFilters,
 } from "@/lib/filter-storage";
 import type { SavedView, ViewTab } from "@/lib/views";
 import { SavedViews } from "@/components/dashboard/layout/SavedViews";
@@ -442,6 +443,9 @@ function Dashboard({ userId }: { userId: string }) {
     setFilters((f) => followCalendar(f, calendar, periodMonths));
   }
   // chamados críticos para cobrar (selo no menu)
+  React.useEffect(() => {
+    if (allTickets.length) setFilters((f) => renameFilters(f, allTickets));
+  }, [allTickets]);
   const priority = usePriorityRule(allTickets);
   const criticalCharges = useChargeCandidates(allTickets, priority).filter(
     (c) => c.assessment.level === "critical",
@@ -827,7 +831,7 @@ function Dashboard({ userId }: { userId: string }) {
   const applyView = (v: SavedView) => {
     const f = decodeFilters(v.filters, periodMonths);
     if (!f) return void toast.error("Esta visão não pôde ser aberta. Salve-a de novo.");
-    changeFilters(f);
+    changeFilters(renameFilters(f, allTickets));
     setCrossFilters([]);
     if (v.tab === "panels") setPanelId(v.panelId);
     setTab(v.tab);

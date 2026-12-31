@@ -53,7 +53,7 @@ const ticketsSql = (history: boolean) => `SELECT
     COALESCE(MIN(eq.name), MIN(ga.name)) AS equipe,
     MIN(COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.realname, ''))), ''), u.name)) AS tecnico,
     MIN(COALESCE(NULLIF(TRIM(CONCAT(COALESCE(r.firstname, ''), ' ', COALESCE(r.realname, ''))), ''), r.name)) AS requerente,
-    c.name AS categoria,
+    c.completename AS categoria,
     e.name AS cliente,
     l.name AS localizacao,
     COUNT(DISTINCT s.id) AS reaberturas${history ? HISTORY_COLUMNS : ""}
@@ -73,7 +73,7 @@ LEFT JOIN glpi_itilsolutions s ON s.items_id = t.id AND s.itemtype = 'Ticket' AN
 ${history ? HISTORY_JOINS : ""}WHERE t.is_deleted = 0
   AND t.date >= DATE_SUB(CURDATE(), INTERVAL 24 MONTH)
 GROUP BY t.id, t.name, t.date, t.solvedate, t.date_mod, t.time_to_resolve, t.status,
-         t.priority, t.type, t.takeintoaccount_delay_stat, c.name, e.name, l.name
+         t.priority, t.type, t.takeintoaccount_delay_stat, c.completename, e.name, l.name
 ORDER BY t.id`;
 
 export const POWERDASH_TICKETS_SQL = ticketsSql(true);

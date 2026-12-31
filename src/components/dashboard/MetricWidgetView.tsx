@@ -415,7 +415,12 @@ export function MetricWidgetView({
             {gradients}
             <CartesianGrid strokeDasharray="3 6" stroke="var(--border)" horizontal={false} />
             <XAxis type="number" {...axisProps} tickFormatter={(v) => fmt(v)} />
-            <YAxis type="category" dataKey="label" {...axisProps} width={120} />
+            <YAxis
+              type="category"
+              dataKey="label"
+              {...axisProps}
+              width={data.some((d) => d.label.length > 24) ? 190 : 120}
+            />
             {tooltip}
             <Bar
               dataKey="value"
