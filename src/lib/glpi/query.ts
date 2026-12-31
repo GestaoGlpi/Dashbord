@@ -143,6 +143,37 @@ const norm = (s: string | null | undefined) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+const HAYSTACKS = new WeakMap<Ticket, string>();
+/** Tudo o que a busca por texto olha em um chamado, já sem acentos. */
+function haystack(t: Ticket): string {
+  let h = HAYSTACKS.get(t);
+  if (h == null) {
+    h = norm([t.id, t.title, t.client, t.category, t.technician, t.team, t.requester].join(" "));
+    HAYSTACKS.set(t, h);
+  }
+  return h;
+}
+/** "#39168" vale o mesmo que "39168". */
+const plainNumber = (s: string) => s.replace(/^#(?=\d+$)/, "");
+
+/** Número do chamado, quando o texto é só isso ("39168" ou "#39168"). */
+export function ticketNumber(text: string): number | null {
+  const m = text.trim().match(/^#?\s*(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Busca simples: todas as palavras, em qualquer ordem, com ou sem acento. */
+export function textMatcher(text: string): (t: Ticket) => boolean {
+  const words = norm(text.trim().replace(/^#\s+(?=\d+$)/, "#"))
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(plainNumber);
+  return (t) => {
+    const hay = haystack(t);
+    return words.every((w) => hay.includes(w));
+  };
+}
+
 function compareNum(actual: number | null, op: Op, raw: string): boolean {
   if (actual == null) return false;
   const v = Number(raw.replace(",", "."));
@@ -220,17 +251,13 @@ function matchTerm(t: Ticket, term: Term, ref: string): boolean {
     case "resposta":
       return compareNum(t.firstResponseMin, term.op, term.value);
     case "id":
-      return compareNum(t.id, term.op, term.value);
+      return compareNum(t.id, term.op, plainNumber(term.value));
     case "data":
       return compareStr(dayKey(t.openedAt), term.op, normalizeDateValue(term.value));
     case "mes":
       return compareStr(monthKey(t.openedAt), term.op, normalizeDateValue(term.value));
-    case "text": {
-      const hay = norm(
-        [t.id, t.title, t.client, t.category, t.technician, t.team, t.requester].join(" "),
-      );
-      return hay.includes(v);
-    }
+    case "text":
+      return haystack(t).includes(plainNumber(v));
   }
 }
 

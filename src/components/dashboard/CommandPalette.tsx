@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { CornerDownLeft, Search } from "lucide-react";
+import { ticketNumber } from "@/lib/glpi/query";
 import { cn } from "@/lib/utils";
 
 export interface Command {
@@ -24,10 +25,13 @@ export function CommandPalette({
   open,
   onOpenChange,
   commands,
+  onSearchTickets,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   commands: Command[];
+  /** Leva o texto digitado para a Pesquisa de chamados. */
+  onSearchTickets: (text: string) => void;
 }) {
   const [q, setQ] = React.useState("");
   const [index, setIndex] = React.useState(0);
@@ -42,10 +46,21 @@ export function CommandPalette({
   const filtered = React.useMemo(() => {
     const nq = norm(q.trim());
     if (!nq) return commands;
-    return commands.filter((c) =>
+    const found = commands.filter((c) =>
       nq.split(/\s+/).every((w) => norm(`${c.label} ${c.group} ${c.keywords ?? ""}`).includes(w)),
     );
-  }, [q, commands]);
+    const text = q.trim();
+    const tickets: Command = {
+      id: "search-tickets",
+      label:
+        ticketNumber(text) != null ? `Abrir na Pesquisa: ${text}` : `Procurar chamados: ${text}`,
+      group: "Chamados",
+      icon: <Search />,
+      run: () => onSearchTickets(text),
+    };
+    // um número é quase sempre um chamado: vem primeiro
+    return ticketNumber(text) != null ? [tickets, ...found] : [...found, tickets];
+  }, [q, commands, onSearchTickets]);
   React.useEffect(() => setIndex(0), [q]);
   React.useEffect(() => {
     listRef.current?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
@@ -90,7 +105,7 @@ export function CommandPalette({
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar ações, abas e painéis…"
+              placeholder="Buscar chamados, telas, técnicos e ações…"
               className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
             <kbd className="rounded-md border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">

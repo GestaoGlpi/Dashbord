@@ -4,9 +4,9 @@ import * as React from "react";
  * Tela do painel carregada só quando necessária. `preload` busca o código com antecedência:
  * se ele já chegou, a tela abre na hora, sem o estado de carregamento.
  */
-export function lazyTab(load: () => Promise<React.ComponentType>) {
-  let ready: React.ComponentType | null = null;
-  let pending: Promise<React.ComponentType> | null = null;
+export function lazyTab<P extends object = object>(load: () => Promise<React.ComponentType<P>>) {
+  let ready: React.ComponentType<P> | null = null;
+  let pending: Promise<React.ComponentType<P>> | null = null;
   const get = () => {
     pending ??= load().then(
       (c) => (ready = c),
@@ -18,12 +18,14 @@ export function lazyTab(load: () => Promise<React.ComponentType>) {
     return pending;
   };
   const Lazy = React.lazy(async () => ({ default: await get() }));
-  function Tab() {
+  function Tab(props: P) {
     // escolhido ao abrir a tela, para não trocar de componente com ela em uso
-    const [View] = React.useState<React.ComponentType>(() => ready ?? Lazy);
-    return <View />;
+    const [View] = React.useState<React.ComponentType<P>>(
+      () => ready ?? (Lazy as unknown as React.ComponentType<P>),
+    );
+    return <View {...props} />;
   }
-  // sem propriedades: só redesenha quando os dados que a própria tela usa mudam
+  // só redesenha quando os dados que a própria tela usa mudam
   return Object.assign(React.memo(Tab), { preload: () => void get().catch(() => undefined) });
 }
 

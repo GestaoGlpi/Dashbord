@@ -131,6 +131,9 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
 
 - **Visão geral** (tela inicial): quatro indicadores principais, chamados que precisam de ação e
   carga por técnico/equipe. Depende dos chamados carregados; sem eles, o painel abre em Meus Painéis.
+- **Pesquisa**: aceita várias palavras em qualquer ordem, com ou sem acento, e o número com ou sem `#`.
+  O número exato aparece mesmo fora dos filtros do topo; nas outras buscas, a tela diz quantos ficaram
+  de fora e oferece mostrar todos. O "Buscar…" do topo (Ctrl K) também procura chamados.
 - **Filtros**: a mesma barra (período, equipe, técnico, categoria e cliente) vale em todas as abas de
   análise e fica guardada neste navegador, por usuário. Em Cobranças e Comparar o período não se
   aplica. Fontes JSON são recortadas quando têm a coluna; consultas SQL, quando usam as variáveis

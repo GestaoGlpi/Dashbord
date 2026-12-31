@@ -22,15 +22,23 @@ import { useSaveDoc, useWorkspaceDoc } from "@/hooks/use-workspace";
 import { downloadCsv } from "@/lib/glpi/csv";
 import {
   computeKpis,
+  dayKey,
   fmtDateTime,
   fmtHours,
   fmtNumber,
   fmtPct,
+  formatDay,
   isLate,
   isSolved,
 } from "@/lib/glpi/metrics";
 import { EXPORT_HEADER, exportRows, glpiTicketUrl } from "@/lib/glpi/operations";
-import { applyQuery, looksLikeSql, QUERY_EXAMPLES } from "@/lib/glpi/query";
+import {
+  applyQuery,
+  looksLikeSql,
+  QUERY_EXAMPLES,
+  textMatcher,
+  ticketNumber,
+} from "@/lib/glpi/query";
 import { newId } from "@/lib/glpi/widgets";
 import { recordActivity } from "@/lib/workspace";
 import { TechnicianLink } from "./technician/TechnicianLink";
@@ -75,10 +83,13 @@ const SUGGESTIONS = [
   { label: "Sistemas ou Inovação", query: "equipe:Sistemas OR equipe:Inovação" },
 ];
 
-export function QueryTab() {
-  const { tickets, referenceDate, isAdmin, glpiBaseUrl } = useDashboard();
+/** @param initialText busca trazida do "Buscar…" do topo. */
+export function QueryTab({ initialText = "" }: { initialText?: string }) {
+  const { tickets, allTickets, dataset, referenceDate, isAdmin, glpiBaseUrl } = useDashboard();
   const [mode, setMode] = React.useState<"visual" | "advanced">("visual");
-  const [text, setText] = React.useState("");
+  const [text, setText] = React.useState(initialText);
+  // ignora o período e os demais filtros do topo
+  const [everywhere, setEverywhere] = React.useState(false);
   const [status, setStatus] = React.useState("all");
   const [sla, setSla] = React.useState("all");
   const [query, setQuery] = React.useState("");
@@ -93,40 +104,59 @@ export function QueryTab() {
     return () => clearTimeout(t);
   }, [query]);
 
+  const searching =
+    mode === "visual" ? !!text.trim() || status !== "all" || sla !== "all" : !!appliedQuery.trim();
+  const number = mode === "visual" ? ticketNumber(text) : null;
   const result = React.useMemo(() => {
-    try {
-      let list = tickets;
+    // o que casa com a busca em todo o conjunto; os filtros do topo recortam depois
+    const search = (all: Ticket[]): Ticket[] => {
       if (mode === "visual") {
-        const q = text.trim().toLowerCase();
-        list = list.filter((t) => {
+        const matches = textMatcher(text);
+        return all.filter((t) => {
           if (status === "open" && isSolved(t)) return false;
           if (status === "solved" && !isSolved(t)) return false;
           if (sla !== "all" && isLate(t, referenceDate) !== (sla === "out")) return false;
-          if (q) {
-            const hay = [t.id, t.title, t.client, t.category, t.technician, t.team, t.requester]
-              .join(" ")
-              .toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
+          return matches(t);
         });
-      } else {
-        if (looksLikeSql(appliedQuery)) {
-          return {
-            ok: false as const,
-            error:
-              "Instruções SELECT … FROM … devem ser usadas no editor de Consulta SQL Direta de um gráfico, não nesta pesquisa.",
-          };
-        }
-        list = applyQuery(list, appliedQuery, referenceDate);
       }
-      return { ok: true as const, list };
+      if (looksLikeSql(appliedQuery))
+        throw new Error(
+          "Instruções SELECT … FROM … devem ser usadas no editor de Consulta SQL Direta de um gráfico, não nesta pesquisa.",
+        );
+      return applyQuery(all, appliedQuery, referenceDate);
+    };
+    try {
+      if (!searching)
+        return { ok: true as const, list: everywhere ? allTickets : tickets, outside: 0 };
+      const all = search(allTickets);
+      const inFilters = new Set(tickets);
+      const list = everywhere ? all : all.filter((t) => inFilters.has(t));
+      // número exato: aparece mesmo fora dos filtros
+      const exact = number == null ? undefined : allTickets.find((t) => t.id === number);
+      const forced = exact && !list.includes(exact) ? exact : undefined;
+      if (forced) list.push(forced);
+      const shown = new Set(list);
+      const outside = all.filter((t) => !shown.has(t)).length;
+      return { ok: true as const, list, outside, forced };
     } catch (e: any) {
       return { ok: false as const, error: e?.message ?? "Consulta inválida." };
     }
-  }, [tickets, mode, text, status, sla, appliedQuery, referenceDate]);
+  }, [
+    tickets,
+    allTickets,
+    everywhere,
+    searching,
+    number,
+    mode,
+    text,
+    status,
+    sla,
+    appliedQuery,
+    referenceDate,
+  ]);
 
   const list = result.ok ? result.list : [];
+  const outside = result.ok ? result.outside : 0;
   const [chosenSort, setSort] = React.useState<SortState | null>(null);
   const sort = chosenSort ?? NEWEST_FIRST;
   const col = COLUMNS.find((c) => c.id === sort.column);
@@ -147,7 +177,9 @@ export function QueryTab() {
         clear: () => setSla("all"),
       });
   }
+  if (everywhere) chips.push({ label: "Em todos os chamados", clear: () => setEverywhere(false) });
   const clearAll = () => {
+    setEverywhere(false);
     setText("");
     setStatus("all");
     setSla("all");
@@ -371,15 +403,63 @@ export function QueryTab() {
                         : MAX_ROWS
                     } de ${fmtNumber(list.length)} chamados (a exportação inclui todos).`
                   : `${plural(list.length, "chamado")}.`}
+                {result.forced && ` O nº ${result.forced.id} está fora dos filtros escolhidos.`}
+                {list.length > 0 && outside > 0 && (
+                  <>
+                    {" "}
+                    <button
+                      className="text-brand underline-offset-4 hover:underline"
+                      onClick={() => setEverywhere(true)}
+                    >
+                      Mostrar mais {fmtNumber(outside)} fora dos filtros do topo
+                    </button>
+                  </>
+                )}
               </div>
               <Button size="sm" variant="outline" onClick={exportCsv} disabled={!list.length}>
                 <Download /> Exportar CSV
               </Button>
             </div>
             {!list.length ? (
-              <p className="p-6 text-center text-sm text-muted-foreground">
-                Nenhum chamado encontrado.
-              </p>
+              <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
+                {outside > 0 ? (
+                  <>
+                    <p>
+                      Nenhum chamado dentro do período e dos filtros do topo, mas há{" "}
+                      <b className="num text-foreground">{fmtNumber(outside)}</b> fora deles.
+                    </p>
+                    <Button size="sm" onClick={() => setEverywhere(true)}>
+                      <Search /> Procurar em todos os chamados
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      {searching
+                        ? "Nenhum chamado encontrado, nem fora dos filtros do topo."
+                        : "Nenhum chamado no período e nos filtros do topo."}
+                    </p>
+                    {searching && dataset.source === "glpi-api" && (
+                      <p className="mx-auto max-w-xl text-xs">
+                        O painel não mostra chamados sem técnico, de técnicos fora da lista
+                        {dataset.coverageStart &&
+                          ` nem abertos antes de ${formatDay(dayKey(dataset.coverageStart))}`}
+                        . Eles podem existir no GLPI.
+                      </p>
+                    )}
+                    {number != null && glpiTicketUrl(glpiBaseUrl, number) && (
+                      <a
+                        href={glpiTicketUrl(glpiBaseUrl, number)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-brand hover:underline"
+                      >
+                        Procurar o nº {number} no GLPI <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </>
+                )}
+              </div>
             ) : (
               <div className="max-h-[560px] overflow-auto">
                 <Table>

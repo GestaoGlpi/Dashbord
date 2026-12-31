@@ -343,6 +343,18 @@ function Dashboard({ userId }: { userId: string }) {
     sessionStorage.setItem(TAB_KEY, t);
     setTabState(t);
   }, []);
+  // busca trazida do "Buscar…" do topo; vale só enquanto a Pesquisa está aberta
+  const [ticketSearch, setTicketSearch] = React.useState({ text: "", n: 0 });
+  React.useEffect(() => {
+    if (tab !== "query") setTicketSearch((s) => (s.text ? { ...s, text: "" } : s));
+  }, [tab]);
+  const searchTickets = React.useCallback(
+    (text: string) => {
+      setTicketSearch((s) => ({ text, n: s.n + 1 }));
+      setTab("query");
+    },
+    [setTab],
+  );
   const [panelId, setPanelId] = useSessionState<string>("pontestur.painel", null);
   const [technician, setTechnician] = useSessionState<string>("pontestur.tecnico", null);
   const [settingsSection, setSettingsSection] = useSessionState<SettingsSection>(
@@ -921,7 +933,7 @@ function Dashboard({ userId }: { userId: string }) {
                       <div className="ml-auto flex items-center gap-2">
                         <button
                           onClick={() => setPaletteOpen(true)}
-                          aria-label="Buscar ações"
+                          aria-label="Buscar chamados, telas e ações"
                           className="flex h-8 items-center gap-2 rounded-lg border bg-card px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground md:w-52"
                         >
                           <Search className="h-3.5 w-3.5" />
@@ -1047,7 +1059,9 @@ function Dashboard({ userId }: { userId: string }) {
                         tab === "panels" && !isShared && <ExecutiveSummary variant="sources" />
                       )}
                       {tab === "panels" && <PanelsTab />}
-                      {tab === "query" && !tvMode && <QueryTab />}
+                      {tab === "query" && !tvMode && (
+                        <QueryTab key={ticketSearch.n} initialText={ticketSearch.text} />
+                      )}
                       {tab === "queries" && isAdmin && !tvMode && <QueriesTab />}
                       {tab === "charges" && !tvMode && <ChargesTab />}
                       {tab === "compare" && !tvMode && <CompareTab />}
@@ -1060,7 +1074,12 @@ function Dashboard({ userId }: { userId: string }) {
                 </main>
               </div>
             </div>
-            <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
+            <CommandPalette
+              open={paletteOpen}
+              onOpenChange={setPaletteOpen}
+              commands={commands}
+              onSearchTickets={searchTickets}
+            />
           </ChartActionsProvider>
         </TicketDetailsProvider>
       </ChargeProvider>
