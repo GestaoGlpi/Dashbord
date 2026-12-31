@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { CalendarClock } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { Field } from "@/components/ui/label";
 import { Notice, Spinner } from "@/components/ui/misc";
@@ -56,6 +57,7 @@ export function QueryWidgetView({
           <ScopeNote scope={q.data!.scope} />
           <TimeNote text={q.data!.timeNote} />
           {q.data!.missing && <MissingDataNote />}
+          {q.data!.noPrevious && <NoPreviousNote />}
         </>
       }
       emptyMessage="Nenhum dado para os filtros escolhidos."
@@ -73,6 +75,16 @@ function MissingDataNote() {
       hint="Parte das colunas fica vazia até a origem trazer o histórico dos chamados."
       details="Pela API do GLPI: em Configurações → Dados, clique em Carregar chamados e espere o histórico terminar. Pelo PowerDash: copie a query de novo, troque a do gráfico no PowerDash e carregue os chamados."
     />
+  );
+}
+
+/** Sem período anterior, as variações e os indicadores (Melhorou/Piorou) ficam vazios. */
+export function NoPreviousNote() {
+  return (
+    <p className="mb-1.5 flex items-start gap-1 text-xs text-warning">
+      <CalendarClock className="mt-0.5 h-3 w-3 shrink-0" />
+      Sem período anterior para comparar. Escolha um mês mais recente no topo para ver as variações.
+    </p>
   );
 }
 

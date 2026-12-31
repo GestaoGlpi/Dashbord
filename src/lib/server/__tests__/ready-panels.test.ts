@@ -304,6 +304,15 @@ describe("painéis prontos na tela", () => {
     expect(meses.rows.at(-1)).toMatchObject({ mes: "10/2026", abertos: 1, resolvidos: 1 });
   });
 
+  it("avisa quando não há período anterior, só em quem compara", async () => {
+    for (const id of ["melhorias", "tendencia-nossa-mao", "sla-equipe-tecnico"]) {
+      expect((await run(id, {})).noPrevious, id).toBe(true);
+      expect((await run(id)).noPrevious, id).toBe(false);
+    }
+    for (const id of ["backlog", "ultimos-7-dias", "mapa-de-calor", "top-clientes-abertos"])
+      expect((await run(id, {})).noPrevious, id).toBe(false);
+  });
+
   it("nenhuma quantidade é confundida com número de chamado", async () => {
     const { detectTicketColumns } = await import("../../glpi/json-source");
     for (const q of READY_QUERIES)

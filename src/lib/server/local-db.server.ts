@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  comparesPeriods,
   timeNote,
   checkLocalSql,
   explainLocalError,
@@ -233,6 +234,8 @@ export interface LocalResult {
   elapsedMs: number;
   /** Como os tempos foram contados (null = a consulta não mostra tempos). */
   timeNote: string | null;
+  /** A consulta compara períodos, mas não há período anterior: variações e indicadores vazios. */
+  noPrevious: boolean;
 }
 
 type WorkerReply =
@@ -350,7 +353,7 @@ export async function runLocalQuery(
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
   const same = inFlight.get(key);
   if (same) return same;
-  const job = execute(data, check.sql, mode);
+  const job = execute(data, check.sql, mode, !prev && comparesPeriods(check.sql));
   inFlight.set(key, job);
   try {
     const value = await job;
@@ -366,7 +369,12 @@ export async function runLocalQuery(
   }
 }
 
-async function execute(data: object, sql: string, mode: TimeMode): Promise<LocalResult> {
+async function execute(
+  data: object,
+  sql: string,
+  mode: TimeMode,
+  noPrevious: boolean,
+): Promise<LocalResult> {
   const started = Date.now();
   const reply = await slot(() => runWorker(data));
   if (!reply.ok) throw new Error(explainLocalError(reply.error, sql));
@@ -389,5 +397,6 @@ async function execute(data: object, sql: string, mode: TimeMode): Promise<Local
     totalRows: reply.total,
     elapsedMs: Date.now() - started,
     timeNote: timeNote(sql, mode),
+    noPrevious,
   };
 }

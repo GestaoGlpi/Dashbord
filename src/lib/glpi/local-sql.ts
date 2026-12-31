@@ -175,6 +175,10 @@ export function timeNote(sql: string, mode: TimeMode): string | null {
     : null;
 }
 
+/** A consulta compara o período escolhido com o anterior. */
+export const comparesPeriods = (sql: string) =>
+  /\b(comparar(_tempo|_pct)?|tendencia)\s*\(|\bchamados_anterior(_sem_categoria)?\b/i.test(sql);
+
 /** Quais filtros do topo a consulta acompanha. */
 export type QueryScope = "all" | "no-period" | "none";
 export function queryScope(sql: string): QueryScope {

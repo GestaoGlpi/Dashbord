@@ -27,7 +27,7 @@ import { newId, newQueryWidget, type Panel, type SqlChartType } from "@/lib/glpi
 import { cn } from "@/lib/utils";
 import { useDashboard } from "../shared";
 import { ChartColumnFields, inferColumns, TabularResultView } from "../SqlWidget";
-import { ScopeNote, TimeNote } from "./QueryWidget";
+import { NoPreviousNote, ScopeNote, TimeNote } from "./QueryWidget";
 
 const DRAFT_KEY = "pontestur.consulta";
 
@@ -415,6 +415,7 @@ export function QueriesTab() {
                   <>
                     <ScopeNote scope={queryScope(active)} />
                     <TimeNote text={r.timeNote} />
+                    {r.noPrevious && <NoPreviousNote />}
                   </>
                 }
                 emptyMessage="Nenhum dado para os filtros escolhidos."
