@@ -36,6 +36,15 @@ const apiInput = z.object({
   useGlpiSla: z.boolean(),
   autoMinutes: auto,
   clientField: z.enum(["client", "requester", "company"]).optional(),
+  roster: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(120),
+        team: z.string().trim().min(1).max(80),
+      }),
+    )
+    .max(300)
+    .optional(),
 });
 
 /** Completa as chaves não digitadas com as guardadas, só para o mesmo servidor do GLPI. */
@@ -61,6 +70,7 @@ export const getGlpiApiFn = createServerFn({ method: "GET" }).handler(async () =
       useGlpiSla: c.useGlpiSla,
       autoMinutes: c.autoMinutes,
       clientField: c.clientField ?? ("client" as const),
+      roster: c.roster ?? [],
       hasAppToken: !!c.appToken,
       hasUserToken: !!c.userToken,
     },

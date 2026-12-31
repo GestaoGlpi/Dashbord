@@ -1,6 +1,15 @@
 import type { AutoMinutesValue } from "../glpi/auto-minutes";
 import { withHistory, type ApiExtra, type ApiHistory } from "../glpi/api-history";
-import { F, mapGlpiRow, rowExtra, UNASSIGNED, type ApiClientField } from "../glpi/glpi-mapping";
+import {
+  F,
+  mapGlpiRow,
+  personKey,
+  rosterTeams,
+  rowExtra,
+  UNASSIGNED,
+  type ApiClientField,
+  type RosterEntry,
+} from "../glpi/glpi-mapping";
 import type { Dataset, Ticket } from "../glpi/types";
 import { auditSync, readDoc, readSetting, writeDoc, writeSetting } from "./db.server";
 import { BULK_FROM, loadHistory, type Reply } from "./glpi-history.server";
@@ -16,6 +25,8 @@ export interface GlpiApiSettings {
   autoMinutes: AutoMinutesValue;
   /** O que o painel trata como cliente (padrão: a entidade). */
   clientField?: ApiClientField;
+  /** Só estes técnicos aparecem, cada um na sua equipe. Vazio = todos, pelo grupo do chamado. */
+  roster?: RosterEntry[];
 }
 export interface SyncState {
   lastRunAt: string | null;
@@ -204,6 +215,8 @@ interface HistoryStore {
   source: string;
   /** O que era tratado como cliente: ao mudar, a carga precisa ser completa. */
   clientField?: ApiClientField;
+  /** Lista de técnicos usada na carga: ao mudar, também precisa ser completa. */
+  roster?: string;
   /** Última falha ao ler o histórico completo, para não repetir a cada minuto. */
   failedAt: string | null;
   tickets: Record<string, { extra: ApiExtra; history: ApiHistory | null }>;
@@ -221,13 +234,16 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
   const saved = readDoc<HistoryStore>(HISTORY_DOC)?.data ?? null;
   const known = saved?.source === source ? saved : null;
   const clientField = cfg.clientField ?? "client";
-  // primeira vez, outro GLPI ou outro campo de cliente: a carga precisa ser completa
+  const teams = rosterTeams(cfg.roster);
+  const roster = JSON.stringify(teams ? [...teams] : []);
+  // primeira vez, outro GLPI, outro campo de cliente ou outra lista de técnicos: carga completa
   const incremental =
     mode === "incremental" &&
     current?.source === "glpi-api" &&
     !!current.syncedAt &&
     !!known &&
-    (known.clientField ?? "client") === clientField;
+    (known.clientField ?? "client") === clientField &&
+    (known.roster ?? "[]") === roster;
   apiProgress = { loaded: 0, total: 0 };
   try {
     return await withSession(cfg, async (get, page) => {
@@ -249,6 +265,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
       const store: HistoryStore = {
         source,
         clientField,
+        roster,
         failedAt: known?.failedAt ?? null,
         tickets: {},
       };
@@ -260,17 +277,26 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         }
       let fetched = 0;
       let unassigned = 0;
+      let outside = 0;
       for (let start = 0; ; start += PAGE) {
         qs.set("range", `${start}-${start + PAGE - 1}`);
         const r = await get(`/search/Ticket?${qs}`);
         const rows: Record<string, unknown>[] = Array.isArray(r?.data) ? r.data : [];
         for (const row of rows) {
-          const t = mapGlpiRow(row, { names, emails, useGlpiSla: cfg.useGlpiSla, clientField });
+          const t = mapGlpiRow(row, {
+            names,
+            emails,
+            useGlpiSla: cfg.useGlpiSla,
+            clientField,
+            teams,
+          });
           if (!t) continue;
           fetched++;
           // sem técnico: em geral vai para a lixeira. Entra no painel quando alguém for atribuído
-          if (t.technician === UNASSIGNED) {
-            unassigned++;
+          const nobody = t.technician === UNASSIGNED;
+          if (nobody || (teams && !teams.has(personKey(t.technician)))) {
+            if (nobody) unassigned++;
+            else outside++;
             map.delete(t.id);
             delete store.tickets[t.id];
             continue;
@@ -294,7 +320,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
         const now = Date.now();
         const tickets = Array.from(map.values(), (t) => {
           const h = store.tickets[t.id];
-          return withHistory(t, h?.history ?? undefined, h?.extra, now);
+          return withHistory(t, h?.history ?? undefined, h?.extra, now, teams);
         }).sort((x, y) => x.openedAt.localeCompare(y.openedAt));
         writeDoc(
           "dataset",
@@ -340,6 +366,10 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
       }
       save();
       if (fetched || !incremental) writeDoc(HISTORY_DOC, store, actor.id);
+      const left = [
+        ...(unassigned ? [`${unassigned} sem técnico`] : []),
+        ...(outside ? [`${outside} de técnicos que não estão na lista`] : []),
+      ];
 
       writeSetting(API_STATE, {
         lastRunAt: startedAt.toISOString(),
@@ -348,7 +378,7 @@ export async function syncFromApi(mode: "full" | "incremental", actor: Actor) {
           ? (state.lastFullAttemptAt ?? null)
           : startedAt.toISOString(),
         lastStatus: "ok",
-        lastMessage: `${fetched} chamado(s) lidos${unassigned ? ` (${unassigned} sem técnico, fora do painel)` : ""}; ${map.size} no conjunto.${problem}`,
+        lastMessage: `${fetched} chamado(s) lidos${left.length ? ` (fora do painel: ${left.join(" e ")})` : ""}; ${map.size} no conjunto.${problem}`,
       } satisfies SyncState);
       auditSync(actor.id, actor.label, "glpi_api_sync", new URL(cfg.url).host, {
         mode: incremental ? "incremental" : "full",

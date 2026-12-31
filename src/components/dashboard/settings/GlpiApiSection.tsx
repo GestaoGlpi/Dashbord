@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Notice, Spinner } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
@@ -19,7 +19,7 @@ import {
   syncDatasetFn,
   testGlpiApiFn,
 } from "@/lib/glpi/dataset.functions";
-import type { ApiClientField } from "@/lib/glpi/glpi-mapping";
+import { formatRoster, parseRoster, type ApiClientField } from "@/lib/glpi/glpi-mapping";
 import { fmtNumber } from "@/lib/glpi/metrics";
 import { useDashboard } from "../shared";
 import { AutoMinutes, LastRun, type AutoMinutesValue } from "./AutoMinutes";
@@ -44,6 +44,7 @@ export function GlpiApiSection() {
   const sync = useServerFn(syncDatasetFn);
   const remove = useServerFn(removeGlpiApiFn);
   const [cfg, setCfg] = React.useState(EMPTY);
+  const [roster, setRoster] = React.useState("");
   const [busy, setBusy] = React.useState<null | "test" | "save" | "sync">(null);
   const [confirm, setConfirm] = React.useState(false);
   const q = useQuery({
@@ -60,6 +61,7 @@ export function GlpiApiSection() {
     if (q.data.config) {
       const { url, months, useGlpiSla, autoMinutes, clientField } = q.data.config;
       setCfg({ ...EMPTY, url, months, useGlpiSla, autoMinutes, clientField });
+      setRoster(formatRoster(q.data.config.roster));
     }
   }, [q.data]);
 
@@ -75,7 +77,7 @@ export function GlpiApiSection() {
     }
   };
   const persist = async () => {
-    await save({ data: cfg });
+    await save({ data: { ...cfg, roster: parseRoster(roster) } });
     // as chaves não ficam na tela depois de guardadas
     setCfg((c) => ({ ...c, appToken: "", userToken: "" }));
   };
@@ -156,6 +158,17 @@ export function GlpiApiSection() {
             />
           </Field>
         </div>
+        <Field
+          label="Técnicos e equipes"
+          hint="Um por linha: Nome completo = Equipe. Quem não estiver na lista fica fora do painel. Vazio = todos."
+        >
+          <Textarea
+            rows={6}
+            value={roster}
+            placeholder={"Ana Souza = Sistemas\nBruno Reis = Infraestrutura"}
+            onChange={(e) => setRoster(e.target.value)}
+          />
+        </Field>
         <label className="flex items-center gap-2 text-sm">
           <Switch
             checked={cfg.useGlpiSla}

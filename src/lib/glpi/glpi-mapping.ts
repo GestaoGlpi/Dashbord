@@ -57,6 +57,41 @@ function personName(v: unknown, names: Map<number, string> | undefined): string 
   return s === "0" ? "" : names?.get(Number(s)) || `Usuário ${s}`;
 }
 
+/** Técnico que aparece no painel e a equipe dele, no lugar do grupo do chamado. */
+export interface RosterEntry {
+  name: string;
+  team: string;
+}
+
+/** Compara nomes sem diferenciar acentos, maiúsculas e espaços repetidos. */
+export const personKey = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** Equipe de cada técnico da lista; null = sem lista, todos aparecem. */
+export const rosterTeams = (roster: RosterEntry[] | undefined): Map<string, string> | null =>
+  roster?.length ? new Map(roster.map((r) => [personKey(r.name), r.team])) : null;
+
+/** Lista digitada, uma linha por técnico: "Nome completo = Equipe". */
+export function parseRoster(text: string): RosterEntry[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [name, team, ...rest] = line.split("=").map((x) => x.trim());
+      if (!name || !team || rest.length)
+        throw new Error(`Técnicos e equipes: escreva "Nome = Equipe" na linha "${line}".`);
+      return { name, team };
+    });
+}
+export const formatRoster = (roster: RosterEntry[]) =>
+  roster.map((r) => `${r.name} = ${r.team}`).join("\n");
+
 /** O que o painel trata como cliente na carga pela API. */
 export type ApiClientField = "client" | "requester" | "company";
 
@@ -71,13 +106,14 @@ export function companyOf(email: string): string {
   return PUBLIC_MAIL.test(domain) ? e : domain;
 }
 
+const numbers = (v: unknown) =>
+  (Array.isArray(v) ? v : [v])
+    .flatMap((x) => String(x ?? "").split("$#$"))
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
+
 /** Técnicos atribuídos (números) e se alguma solução foi recusada (status 4). */
 export function rowExtra(row: Record<string, unknown>): ApiExtra {
-  const numbers = (v: unknown) =>
-    (Array.isArray(v) ? v : [v])
-      .flatMap((x) => String(x ?? "").split("$#$"))
-      .map(Number)
-      .filter((n) => Number.isInteger(n) && n > 0);
   return {
     technicians: numbers(row[F.technician]),
     refused: numbers(row[F.solutionStatus]).includes(4),
@@ -92,6 +128,8 @@ export function mapGlpiRow(
     emails?: Map<number, string>;
     useGlpiSla?: boolean;
     clientField?: ApiClientField;
+    /** Equipe de cada técnico (rosterTeams). */
+    teams?: Map<string, string> | null;
   } = {},
 ): Ticket | null {
   const opened = glpiDate(row[F.openedAt]);
@@ -110,6 +148,14 @@ export function mapGlpiRow(
     requester,
     company: companyOf(opts.emails?.get(Number(first(row[F.requester]))) || mail),
   }[opts.clientField ?? "client"];
+  // com mais de um técnico, vale o primeiro que está na lista
+  const assigned = personName(row[F.technician], opts.names);
+  const technician =
+    (opts.teams &&
+      numbers(row[F.technician])
+        .map((n) => personName(n, opts.names))
+        .find((n) => opts.teams!.has(personKey(n)))) ||
+    assigned;
   return {
     id,
     title: first(row[F.name]) || "Chamado",
@@ -121,8 +167,9 @@ export function mapGlpiRow(
       ? Math.max(0, Math.round(((solvedAt!.getTime() - opened.getTime()) / 3_600_000) * 100) / 100)
       : null,
     status: solved ? "Solucionado" : "Em aberto",
-    team: lastSegment(first(row[F.group])) || "Sem equipe",
-    technician: personName(row[F.technician], opts.names) || UNASSIGNED,
+    team:
+      opts.teams?.get(personKey(technician)) || lastSegment(first(row[F.group])) || "Sem equipe",
+    technician: technician || UNASSIGNED,
     category: lastSegment(first(row[F.category])) || "Sem categoria",
     client: client || "Sem cliente",
     requester,

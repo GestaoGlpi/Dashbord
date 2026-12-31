@@ -1,3 +1,4 @@
+import { personKey } from "./glpi-mapping";
 import { SLA_HOURS } from "./metrics";
 import { parseHops, pendingHours, wasReopened, type HistoryEvent } from "./ticket-history";
 import type { HistoryTicket, Ticket } from "./types";
@@ -92,6 +93,8 @@ export function withHistory(
   h: ApiHistory | undefined,
   extra: ApiExtra | undefined,
   now: number,
+  /** Técnicos do painel: passar por alguém de fora da lista não é transferência. */
+  teams: Map<string, string> | null = null,
 ): HistoryTicket {
   if (!h) return t;
   const opened = new Date(t.openedAt).getTime();
@@ -99,6 +102,7 @@ export function withHistory(
   const end = t.solutionHours != null ? opened + t.solutionHours * 3_600_000 : now;
   const due = t.dueAt ? new Date(t.dueAt).getTime() : opened + SLA_HOURS * 3_600_000;
   const pending = pendingHours(h.status, end, due);
+  const people = teams ? h.people.filter((e) => teams.has(personKey(e.value.slice(1)))) : h.people;
   const first = h.replies.find(([, author]) => extra?.technicians.includes(author));
   return {
     ...t,
@@ -108,7 +112,7 @@ export function withHistory(
     pendingWeekdayHours: pending.weekdays,
     firstReplyAt: first ? new Date(first[0]).toISOString() : null,
     replies: h.replies.length,
-    hops: [...parseHops("Equipe", h.teams, end), ...parseHops("Técnico", h.people, end)],
+    hops: [...parseHops("Equipe", h.teams, end), ...parseHops("Técnico", people, end)],
     linked: h.linked,
   };
 }

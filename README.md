@@ -110,6 +110,8 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
   uma versão anterior passam a seguir essa conta na próxima carga pelo PowerDash.
 - **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash; entidade,
   solicitante ou empresa do solicitante (final do e-mail), na carga pela API do GLPI.
+- **Técnicos e equipes** (API do GLPI): lista opcional em Configurações → Dados. Só quem está nela
+  aparece no painel, sempre na equipe definida; os demais chamados e trocas ficam de fora.
 - **Primeiro contato**: solucionado com até uma resposta pública, sem reabertura nem troca de equipe.
 - **Triagem e Outros**: passar por essas equipes é só encaminhamento e não conta como transferência
   (`ROUTING_TEAMS`, em `src/lib/glpi/ticket-history.ts`).

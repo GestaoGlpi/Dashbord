@@ -383,6 +383,25 @@ describe("histórico pela API do GLPI", () => {
     settings();
   });
 
+  it("lista de técnicos: só eles aparecem, na equipe definida, e a mudança refaz a carga", async () => {
+    settings();
+    await sync.syncDataset("glpi-api", "full", actor);
+    const kept = ds().tickets[1].technician;
+    const people = new Set(ds().tickets.map((t) => t.technician));
+    expect(people.size).toBeGreaterThan(1);
+    settings({ roster: [{ name: kept.toUpperCase(), team: "Inovação" }] });
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(new Set(ds().tickets.map((t) => `${t.technician}|${t.team}`))).toEqual(
+      new Set([`${kept}|Inovação`]),
+    );
+    expect(ds().tickets.every((t) => t.id % 2 === 0)).toBe(true);
+    expect(api.readApiState().lastMessage).toContain("de técnicos que não estão na lista");
+    // sem a lista, todos voltam
+    settings();
+    await sync.syncDataset("glpi-api", "incremental", actor);
+    expect(new Set(ds().tickets.map((t) => t.technician))).toEqual(people);
+  });
+
   it("sem técnico fica fora e entra quando alguém é atribuído", async () => {
     rowsOverride = [row(1), { ...row(2), 5: null }];
     await sync.syncDataset("glpi-api", "full", actor);
