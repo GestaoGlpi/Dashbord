@@ -243,10 +243,10 @@ describe("histórico pela API do GLPI", () => {
   const historyCalls = () => calls.filter((c) => /\/(Log|ITILFollowup)\?/.test(c));
   const sample = () => {
     logs = [
-      log(1, 8, "10:00:00", "Triagem (19)"),
+      log(1, 8, "10:00:00", "Suporte (19)"),
       log(1, 5, "10:00:00", "Souza Ana (7)"),
       log(1, 12, "10:30:00", "4"),
-      log(1, 8, "11:00:00", "Triagem (19)", true),
+      log(1, 8, "11:00:00", "Suporte (19)", true),
       log(1, 8, "11:00:00", "TI > Sistemas (24)"),
       log(1, 12, "11:30:00", "2"),
       log(1, 12, "12:00:00", "5"),
@@ -274,7 +274,7 @@ describe("histórico pela API do GLPI", () => {
     expect(find(1).hops).toEqual([
       {
         kind: "Equipe",
-        from: "Triagem",
+        from: "Suporte",
         to: "Sistemas",
         at: "2026-11-03T14:00:00.000Z",
         hours: 1,

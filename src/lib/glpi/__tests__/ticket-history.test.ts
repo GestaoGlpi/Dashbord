@@ -50,6 +50,22 @@ describe("histórico do chamado", () => {
     expect(parseHops("Equipe", troca, end)).toMatchObject([{ from: "A", to: "B", hours: 3 }]);
   });
 
+  it("passar pela Triagem não é transferência", () => {
+    const end = at("2026-11-04T10:00:00");
+    const hops = (text: string) => parseHops("Equipe", parseEvents(text), end);
+    expect(
+      hops("+Triagem (19)|261103100000,-Triagem (19)|261103110000,+Sistemas (24)|261103110000"),
+    ).toEqual([]);
+    // devolvido à Triagem e de volta à mesma equipe
+    const back =
+      "+Sistemas (24)|261103100000,-Sistemas (24)|261103110000,+Triagem (19)|261103110000,-Triagem (19)|261103120000";
+    expect(hops(`${back},+Sistemas (24)|261103120000`)).toEqual([]);
+    // outra equipe assumiu: a troca é entre as duas que atendem
+    expect(hops(`${back},+Infraestrutura (26)|261103120000`)).toMatchObject([
+      { from: "Sistemas", to: "Infraestrutura", hours: 2 },
+    ]);
+  });
+
   it("regras de tempo: fim de semana exato e horas corridas", () => {
     // sexta 18:00 → segunda 09:00
     const a = at("2026-11-06T18:00:00");

@@ -72,6 +72,12 @@ export function pendingHours(
 const SAME_MOMENT = 2_000;
 const label = (v: string) => v.replace(/\s*\(\d+\)\s*$/, "").trim();
 
+/**
+ * Equipes que só encaminham o chamado para quem vai atender. Passar por elas não é transferência:
+ * a troca conta de uma equipe de atendimento para outra.
+ */
+const ROUTING_TEAMS = ["triagem"];
+
 /** Trocas de responsável: conta quando alguém novo assume, com o tempo do anterior. */
 export function parseHops(kind: Hop["kind"], events: HistoryEvent[], end: number): Hop[] {
   const hops: Hop[] = [];
@@ -80,7 +86,7 @@ export function parseHops(kind: Hop["kind"], events: HistoryEvent[], end: number
   for (const e of events) {
     if (e.at > end) break;
     const name = label(e.value.slice(1));
-    if (!name) continue;
+    if (!name || (kind === "Equipe" && ROUTING_TEAMS.includes(name.toLowerCase()))) continue;
     if (e.value[0] === "-") {
       const i = active.lastIndexOf(name);
       if (i >= 0) active.splice(i, 1);
