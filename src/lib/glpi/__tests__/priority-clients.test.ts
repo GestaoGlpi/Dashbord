@@ -38,6 +38,12 @@ describe("clientes prioritários", () => {
     });
   });
 
+  it("cliente retirado não entra na escolha automática e o seguinte assume o lugar", () => {
+    const rule = priorityRule({ ignore: ["hotel á"] }, seven, NOW);
+    expect(rule?.clients).toEqual(["Hotel B", "Hotel C", "Hotel D", "Hotel E", "Hotel F"]);
+    expect(assessTicket(mk("Hotel A"), undefined, NOW, rule).urgent).toBeNull();
+  });
+
   it("poucos clientes: não marca todos os chamados como urgentes", () => {
     const few = [...many("PontesTur", 30), ...many("Hotel A", 2)];
     expect(clientRanking(few, NOW)).toHaveLength(2);

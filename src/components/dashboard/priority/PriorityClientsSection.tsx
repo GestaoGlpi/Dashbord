@@ -30,7 +30,10 @@ export function PriorityClientsSection({ onCreateAlert }: { onCreateAlert: () =>
   const alerts = useWorkspaceDoc<{ items: AlertRule[] }>("alert_rules");
   const [cfg, setCfg] = React.useState(current);
   React.useEffect(() => setCfg(current), [current]);
-  const ranking = React.useMemo(() => clientRanking(allTickets), [allTickets]);
+  const ranking = React.useMemo(
+    () => clientRanking(allTickets, undefined, cfg.ignore),
+    [allTickets, cfg.ignore],
+  );
   const top = ranking.slice(0, PRIORITY_CLIENTS_MAX);
   const slots = Array.from({ length: PRIORITY_CLIENTS_MAX }, (_, i) => cfg.clients[i] ?? "");
   const known = (name: string) => options.clients.some((c) => sameClient(c, name));
@@ -103,6 +106,14 @@ export function PriorityClientsSection({ onCreateAlert }: { onCreateAlert: () =>
                         <span className="num text-muted-foreground">
                           {fmtNumber(r.count)} chamados
                         </span>
+                        <button
+                          type="button"
+                          className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                          aria-label={`Tirar ${r.name} dos prioritários`}
+                          onClick={() => setCfg({ ...cfg, ignore: [...cfg.ignore, r.name] })}
+                        >
+                          Tirar
+                        </button>
                       </li>
                     ))}
                   </ol>
@@ -149,6 +160,26 @@ export function PriorityClientsSection({ onCreateAlert }: { onCreateAlert: () =>
                   </Field>
                 ))}
               </div>
+            )}
+            {cfg.mode === "auto" && cfg.ignore.length > 0 && (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                Nunca entram na lista:
+                {cfg.ignore.map((name) => (
+                  <span key={name} className="inline-flex items-center gap-1.5 text-foreground">
+                    {name}
+                    <button
+                      type="button"
+                      className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                      aria-label={`Voltar a considerar ${name}`}
+                      onClick={() =>
+                        setCfg({ ...cfg, ignore: cfg.ignore.filter((x) => x !== name) })
+                      }
+                    >
+                      Voltar
+                    </button>
+                  </span>
+                ))}
+              </p>
             )}
             <Field
               label="Resolver em até (horas)"

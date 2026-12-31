@@ -14,6 +14,8 @@ export interface PriorityClientsConfig {
   /** auto: os 5 com mais chamados; manual: os escolhidos em `clients`. */
   mode: "auto" | "manual";
   clients: string[];
+  /** Fora da escolha automática (ex.: a própria empresa, nos chamados internos). */
+  ignore: string[];
   /** Prazo para solucionar, em horas corridas desde a abertura. */
   resolveHours: number;
 }
@@ -22,6 +24,7 @@ export const DEFAULT_PRIORITY_CLIENTS: PriorityClientsConfig = {
   active: true,
   mode: "auto",
   clients: [],
+  ignore: [],
   resolveHours: 4,
 };
 
@@ -50,12 +53,17 @@ const norm = (s: string) =>
 const NOT_A_CLIENT = new Set(["", "sem cliente", "root entity", "entidade raiz"]);
 
 /** Clientes com mais chamados abertos nos últimos 90 dias. */
-export function clientRanking(tickets: Ticket[], now: number = Date.now()): ClientVolume[] {
+export function clientRanking(
+  tickets: Ticket[],
+  now: number = Date.now(),
+  ignore: string[] = [],
+): ClientVolume[] {
+  const out = new Set(ignore.map(norm));
   const since = now - RANKING_DAYS * DAY;
   const m = new Map<string, ClientVolume>();
   for (const t of tickets) {
     const key = norm(t.client ?? "");
-    if (NOT_A_CLIENT.has(key) || new Date(t.openedAt).getTime() < since) continue;
+    if (NOT_A_CLIENT.has(key) || out.has(key) || new Date(t.openedAt).getTime() < since) continue;
     const r = m.get(key);
     if (r) r.count++;
     else m.set(key, { name: t.client.trim(), count: 1 });
@@ -82,7 +90,7 @@ export function priorityRule(
   let clients: string[];
   if (cfg.mode === "manual") clients = cfg.clients.map((c) => c.trim()).filter(Boolean);
   else {
-    const ranking = clientRanking(tickets, now);
+    const ranking = clientRanking(tickets, now, cfg.ignore);
     clients = canRank(ranking) ? ranking.map((r) => r.name) : [];
   }
   clients = clients.slice(0, PRIORITY_CLIENTS_MAX);
