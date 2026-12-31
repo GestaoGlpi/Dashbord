@@ -19,10 +19,14 @@ describe("situação da origem na barra lateral", () => {
     syncedAt,
     tickets: [],
   });
-  it("conectado só com sincronização recente e sem falha", () => {
-    expect(sourceStatus(ds("glpi-sql", "2026-12-22T11:00:00Z"), null, now).tone).toBe("ok");
-    expect(sourceStatus(ds("glpi-sql", "2026-12-20T11:00:00Z"), null, now).tone).toBe("warn");
-    expect(sourceStatus(ds("glpi-sql", "2026-12-22T11:00:00Z"), "falhou", now).tone).toBe("warn");
+  it("tudo certo só com carga recente e sem falha", () => {
+    const fail = { message: "falhou", offline: false };
+    expect(sourceStatus(ds("glpi-sql", "2026-12-22T11:50:00Z"), null, now).tone).toBe("ok");
+    expect(sourceStatus(ds("glpi-sql", "2026-12-22T11:00:00Z"), null, now).tone).toBe("warn");
+    expect(sourceStatus(ds("glpi-sql", "2026-12-22T11:50:00Z"), fail, now)).toMatchObject({
+      tone: "warn",
+      title: expect.stringContaining("falhou"),
+    });
     expect(sourceStatus(ds("none"), null, now).label).toBe("Sem chamados");
     expect(sourceStatus(ds("csv"), null, now).label).toContain("CSV");
   });

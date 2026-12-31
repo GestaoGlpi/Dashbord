@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { refreshDatasetFn } from "@/lib/glpi/dataset.functions";
 import { readDocument } from "@/lib/workspace";
+import { toRefreshError, type RefreshError } from "@/lib/glpi/freshness";
 import type { Dataset } from "@/lib/glpi/types";
 import { docQueryKey } from "./use-workspace";
 import { plural } from "@/lib/utils";
@@ -55,7 +56,7 @@ export interface RefreshState {
   /** Última atualização concluída com sucesso. */
   lastUpdatedAt: number | null;
   /** Falha da última tentativa (os dados anteriores continuam na tela). */
-  lastError: string | null;
+  lastError: RefreshError | null;
   /** Próxima atualização automática (null = desligada ou pausada). */
   nextAt: number | null;
   /** Aba em segundo plano: o temporizador fica parado. */
@@ -83,7 +84,7 @@ export function useDashboardRefresh(opts: {
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
-  const [lastError, setLastError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<RefreshError | null>(null);
   const [nextAt, setNextAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(
     () => typeof document !== "undefined" && document.visibilityState === "hidden",
@@ -139,12 +140,11 @@ export function useDashboardRefresh(opts: {
         setLastUpdatedAt(Date.now());
         setLastError(null);
         if (!silent) toast.success(message);
-      } catch (e: any) {
-        const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-        const msg = offline ? "Sem conexão com a internet." : (e?.message ?? String(e));
-        setLastError(msg);
+      } catch (e) {
+        const error = toRefreshError(e);
+        setLastError(error);
         // automática: só o aviso discreto no cabeçalho; manual: avisa também
-        if (!silent) toast.error(`Falha na atualização: ${msg}`);
+        if (!silent) toast.error(`Falha na atualização: ${error.message}`);
       } finally {
         lock.current = false;
         setRefreshing(false);

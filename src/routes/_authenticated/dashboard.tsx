@@ -57,7 +57,9 @@ import { AppSidebar } from "@/components/dashboard/layout/AppSidebar";
 import { FilterBar } from "@/components/dashboard/layout/FilterBar";
 import { HeaderMenu } from "@/components/dashboard/layout/HeaderMenu";
 import { lazyTab, whenIdle } from "@/components/dashboard/layout/lazy-tab";
+import { DataAgeBanner } from "@/components/dashboard/layout/DataAgeBanner";
 import { TvHeader } from "@/components/dashboard/layout/TvHeader";
+import { toRefreshError } from "@/lib/glpi/freshness";
 import { Button } from "@/components/ui/button";
 import { Skeleton, Spinner } from "@/components/ui/misc";
 import { useAccess } from "@/hooks/use-access";
@@ -321,7 +323,7 @@ function Dashboard({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const { user, isAdmin } = useAccess();
   const { theme, toggle } = useTheme();
-  const { dataset, isShared, isLoading } = useDataset();
+  const { dataset, isShared, isLoading, loadError } = useDataset();
   const refreshDoc = useWorkspaceDoc<RefreshConfig>("refresh_config");
   const refreshCfg = { ...DEFAULT_REFRESH, ...(refreshDoc.data?.data ?? {}) };
   // Modo TV: vem do endereço (?tv=1) ou desta aba do navegador, e resiste a recarregar a página
@@ -394,6 +396,7 @@ function Dashboard({ userId }: { userId: string }) {
     intervalSec: tvMode ? 0 : autoRefreshSec,
   });
   const { refresh, refreshing } = refreshState;
+  const dataError = refreshState.lastError ?? (loadError ? toRefreshError(loadError) : null);
 
   // com a primeira tela pronta, busca o código das demais: trocar de tela é imediato
   React.useEffect(() => {
@@ -843,7 +846,7 @@ function Dashboard({ userId }: { userId: string }) {
       collapsed={collapsed && !mobileNav}
       onToggleCollapsed={() => setCollapsed((c) => !c)}
       dataset={dataset}
-      refreshError={refreshState.lastError}
+      refreshError={dataError}
       user={user}
       isAdmin={isAdmin}
       onLogout={() => void logout()}
@@ -895,8 +898,7 @@ function Dashboard({ userId }: { userId: string }) {
                     intervalSec={autoRefreshSec}
                     refreshing={refreshing}
                     refresh={refresh}
-                    lastUpdatedAt={refreshState.lastUpdatedAt}
-                    lastError={refreshState.lastError}
+                    lastError={dataError}
                     dataset={dataset}
                     onExit={exitTv}
                   />
@@ -929,7 +931,8 @@ function Dashboard({ userId }: { userId: string }) {
                           </kbd>
                         </button>
                         <AutoRefreshControl
-                          state={refreshState}
+                          dataset={dataset}
+                          state={{ ...refreshState, lastError: dataError }}
                           intervalSec={autoRefreshSec}
                           onIntervalChange={setAutoRefreshSec}
                         />
@@ -955,6 +958,7 @@ function Dashboard({ userId }: { userId: string }) {
                         />
                       </div>
                     </div>
+                    <DataAgeBanner dataset={dataset} error={dataError} />
                     {FILTER_TABS.includes(tab) && (
                       <div className="px-4 pb-3 lg:px-6">
                         <FilterBar
@@ -1014,7 +1018,13 @@ function Dashboard({ userId }: { userId: string }) {
                     <LoadingScreen />
                   ) : (
                     <React.Suspense fallback={<LoadingScreen />}>
-                      {!isShared && !tvMode && tab !== "overview" && (
+                      {loadError && !tvMode && (
+                        <p className="no-print text-[13px] text-warning">
+                          Não foi possível ler os chamados. Clique em Sincronizar para tentar de
+                          novo.
+                        </p>
+                      )}
+                      {!isShared && !loadError && !tvMode && tab !== "overview" && (
                         <p className="no-print flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
                           Nenhum chamado carregado: indicadores e cobranças ficam vazios.
                           {isAdmin && tab !== "settings" ? (

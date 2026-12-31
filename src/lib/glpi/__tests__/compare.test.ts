@@ -27,15 +27,19 @@ const mk = (id: number, day: string, p: Partial<Ticket> = {}): Ticket => ({
 describe("atalhos", () => {
   it("semana começa na segunda", () => {
     const p = presetPeriods("week", REF); // 17/12/2026 é quinta-feira
-    expect(p.a).toEqual({ start: "2026-12-14", end: "2026-12-20" });
-    expect(p.b).toEqual({ start: "2026-12-07", end: "2026-12-13" });
+    expect(p.a).toEqual({ start: "2026-12-14", end: "2026-12-17" });
+    expect(p.b).toEqual({ start: "2026-12-07", end: "2026-12-10" });
   });
-  it("mês completo e ano anterior", () => {
+  it("mês em andamento: os mesmos dias; no último dia, meses inteiros", () => {
     expect(presetPeriods("month", REF)).toEqual({
+      a: { start: "2026-12-01", end: "2026-12-17" },
+      b: { start: "2026-11-01", end: "2026-11-17" },
+    });
+    expect(presetPeriods("yoy", REF).b).toEqual({ start: "2025-12-01", end: "2025-12-17" });
+    expect(presetPeriods("month", "2026-12-31T12:00:00")).toEqual({
       a: { start: "2026-12-01", end: "2026-12-31" },
       b: { start: "2026-11-01", end: "2026-11-30" },
     });
-    expect(presetPeriods("yoy", REF).b).toEqual({ start: "2025-12-01", end: "2025-12-31" });
   });
   it("últimos 30 dias", () => {
     expect(presetPeriods("last30", REF)).toEqual({

@@ -156,7 +156,8 @@ export function PeriodPicker({
             </div>
           )}
           <p className="mt-3 text-xs text-muted-foreground">
-            Comparações usam o mesmo número de meses (ou dias) imediatamente anterior.
+            Comparações usam o mesmo número de meses (ou dias) imediatamente anterior. Com o mês em
+            andamento, só até o mesmo dia.
           </p>
         </Popover.Content>
       </Popover.Portal>

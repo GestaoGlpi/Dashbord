@@ -1,5 +1,13 @@
 import * as React from "react";
-import { Check, ChevronDown, PauseCircle, RefreshCw, Timer, WifiOff } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  PauseCircle,
+  RefreshCw,
+  Timer,
+  TriangleAlert,
+  WifiOff,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,14 +22,10 @@ import {
   autoRefreshLabel,
   type RefreshState,
 } from "@/hooks/use-dashboard-refresh";
+import { useNow } from "@/hooks/use-now";
+import { dataStatus } from "@/lib/glpi/freshness";
+import type { Dataset } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
-
-const fmtTime = (ms: number) =>
-  new Date(ms).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
 
 const fmtCountdown = (sec: number) =>
   sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : `${sec}s`;
@@ -39,29 +43,37 @@ function useSecondsUntil(target: number | null) {
 
 /**
  * Cabeçalho: "Sincronizar", escolha do intervalo automático e situação
- * ("Atualizado às 16:45:12 · próxima em 0:42", carregando, pausado ou sem conexão).
+ * ("Dados do GLPI de 16:45 · próxima em 0:42", carregando, pausado, atrasado ou com falha).
  */
 export function AutoRefreshControl({
+  dataset,
   state,
   intervalSec,
   onIntervalChange,
 }: {
+  dataset: Pick<Dataset, "source" | "syncedAt">;
   state: RefreshState;
   intervalSec: number;
   onIntervalChange: (sec: number) => void;
 }) {
-  const { refresh, refreshing, lastUpdatedAt, lastError, nextAt, paused } = state;
+  const { refresh, refreshing, lastError, nextAt, paused } = state;
   const left = useSecondsUntil(nextAt);
+  const now = useNow();
+  const data = dataStatus(dataset, lastError, Math.max(now, Date.now()));
+  const next =
+    left == null ? null : `${lastError ? "nova tentativa" : "próxima"} em ${fmtCountdown(left)}`;
 
   let status: React.ReactNode;
   if (refreshing) status = <span className="text-muted-foreground">Atualizando…</span>;
-  else if (lastError)
+  else if (data.tone === "warn")
     status = (
-      <span className="inline-flex items-center gap-1 text-warning" title={lastError}>
-        <WifiOff className="h-3 w-3" /> Sem conexão
-        {left != null
-          ? ` · nova tentativa em ${fmtCountdown(left)}`
-          : " · dados anteriores mantidos"}
+      <span className="inline-flex items-center gap-1 text-warning" title={lastError?.message}>
+        {lastError?.offline ? (
+          <WifiOff className="h-3 w-3" />
+        ) : (
+          <TriangleAlert className="h-3 w-3" />
+        )}{" "}
+        {data.text}
       </span>
     );
   else if (intervalSec && paused)
@@ -73,8 +85,8 @@ export function AutoRefreshControl({
   else
     status = (
       <span className="text-muted-foreground">
-        {lastUpdatedAt ? `Atualizado às ${fmtTime(lastUpdatedAt)}` : "Carregando…"}
-        {left != null && ` · próxima em ${fmtCountdown(left)}`}
+        {data.text}
+        {next && ` · ${next}`}
       </span>
     );
 
@@ -83,7 +95,7 @@ export function AutoRefreshControl({
       <div className="num hidden max-w-[260px] truncate text-right text-xs lg:block">{status}</div>
       {/* leitores de tela: só a mudança de situação, sem a contagem */}
       <span className="sr-only" role="status">
-        {lastError ? "Falha na atualização; dados anteriores mantidos." : ""}
+        {data.tone === "warn" ? data.text : ""}
       </span>
       <div className="flex items-center overflow-hidden rounded-lg border bg-card">
         <Button
@@ -106,7 +118,7 @@ export function AutoRefreshControl({
               className={cn(
                 "h-[30px] gap-1 rounded-none border-l px-2",
                 intervalSec > 0 && "text-brand",
-                lastError && "text-warning",
+                data.tone === "warn" && "text-warning",
               )}
               title={`Atualização automática: ${autoRefreshLabel(intervalSec)}`}
             >
@@ -131,6 +143,7 @@ export function AutoRefreshControl({
             <DropdownMenuSeparator />
             <div className="px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
               {status}
+              {data.tone === "warn" && next && <div className="mt-1">{next}</div>}
               <div className="mt-1">
                 Pausa com a aba em segundo plano. Filtros e rolagem são mantidos.
               </div>

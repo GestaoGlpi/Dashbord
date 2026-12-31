@@ -49,5 +49,12 @@ export function useDataset() {
       tickets: [],
     };
   }, [q.data]);
-  return { dataset, isShared: !!q.data?.data, isLoading: q.isLoading, refetch: q.refetch };
+  return {
+    dataset,
+    isShared: !!q.data?.data,
+    isLoading: q.isLoading,
+    /** A primeira leitura falhou: não há o que mostrar, mas pode haver chamados no servidor. */
+    loadError: q.data === undefined ? q.error : null,
+    refetch: q.refetch,
+  };
 }

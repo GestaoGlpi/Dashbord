@@ -183,22 +183,83 @@ export function filterTickets(tickets: Ticket[], f: DashboardFilters): Ticket[] 
   });
 }
 
+/** Dia de hoje em Brasília (AAAA-MM-DD), em qualquer fuso do servidor. */
+export const todayBrt = () => new Date(Date.now() - 3 * HOUR_MS).toISOString().slice(0, 10);
+
+/** Último dia do mês (AAAA-MM → AAAA-MM-DD). */
+export function monthEnd(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+}
+
+/** Mesmo dia em outro mês, limitado ao último dia dele (31/03 → 28/02). */
+export function sameDayIn(month: string, day: string): string {
+  const last = monthEnd(month);
+  const same = `${month}-${day.slice(8, 10)}`;
+  return same < last ? same : last;
+}
+
+/**
+ * Período imediatamente anterior (AAAA-MM-DD): mesmos meses de calendário ou o mesmo número de dias.
+ * Com o período ainda em andamento em `today`, vai só até o mesmo ponto: 12 dias de janeiro são
+ * comparados com os 12 primeiros de dezembro, e não com o mês inteiro.
+ */
+export function previousRange(start: string, end: string, today?: string): DateRange {
+  const s = start.slice(0, 10);
+  const e = end.slice(0, 10);
+  const now = today && s <= today && today < e ? today : e;
+  const [first, last] = [s.slice(0, 7), e.slice(0, 7)];
+  if (s.endsWith("-01") && e === monthEnd(last)) {
+    const [sy, sm] = first.split("-").map(Number);
+    const [ey, em] = last.split("-").map(Number);
+    const months = (ey - sy) * 12 + (em - sm) + 1;
+    const until = shiftMonth(now.slice(0, 7), -months);
+    return {
+      start: `${shiftMonth(first, -months)}-01`,
+      end: now === e ? monthEnd(until) : sameDayIn(until, now),
+    };
+  }
+  const n = daysInRange({ start: s, end: now });
+  return { start: addDays(s, -n), end: addDays(s, -1) };
+}
+
+/** O período escolhido ainda não terminou em `today`. */
+export function periodInProgress(
+  f: Pick<DashboardFilters, "months" | "range">,
+  today: string,
+): boolean {
+  if (f.range) return f.range.start <= today && today < f.range.end;
+  const month = today.slice(0, 7);
+  return f.months.includes(month) && today < monthEnd(month);
+}
+
 /**
  * Período anterior equivalente:
  * - meses: a mesma quantidade de meses imediatamente anteriores ao primeiro selecionado;
- * - intervalo: o mesmo número de dias imediatamente anterior.
+ * - intervalo: os mesmos meses de calendário ou o mesmo número de dias (previousRange).
+ * Com o período em andamento em `today`, só até o mesmo dia.
  */
-export function previousPeriodFilters(f: DashboardFilters): DashboardFilters | null {
-  if (f.range) {
-    const n = daysInRange(f.range);
-    return { ...f, range: { start: addDays(f.range.start, -n), end: addDays(f.range.start, -1) } };
-  }
+export function previousPeriodFilters(
+  f: DashboardFilters,
+  today?: string,
+): DashboardFilters | null {
+  if (f.range) return { ...f, range: previousRange(f.range.start, f.range.end, today) };
   if (!f.months.length) return null;
   const sorted = [...f.months].sort();
   const n = sorted.length;
   const months = Array.from({ length: n }, (_, i) => shiftMonth(sorted[0], -(n - i)));
+  if (today && periodInProgress(f, today))
+    return {
+      ...f,
+      months: [],
+      range: { start: `${months[0]}-01`, end: sameDayIn(months[n - 1], today) },
+    };
   return { ...f, months };
 }
+
+/** Aviso ao lado das variações de um período em andamento. */
+export const partialNote = (prev: DateRange) =>
+  `Período em andamento: comparado só com ${formatDay(prev.start)} a ${formatDay(prev.end)}.`;
 
 export function describePeriod(f: DashboardFilters): string {
   if (f.range) return `${formatDay(f.range.start)} a ${formatDay(f.range.end)}`;

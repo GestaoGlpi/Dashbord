@@ -86,6 +86,7 @@ A aba **Consultas** (administradores) roda SQL de leitura sobre uma cópia local
   As duas têm a versão `_sem_categoria`, que ignora só o filtro de categoria.
 - Meses alternados (ex.: setembro e novembro): as tabelas acima trazem só os meses escolhidos, e o
   período anterior é a mesma quantidade de meses antes do primeiro (julho e agosto).
+- Período em andamento: o anterior vai só até o mesmo dia. Em 12/01, janeiro é comparado com 01 a 12/12.
 - `chamados_sem_periodo`: filtros do topo, menos o período. `chamados`: todos.
 - `transferencias`: trocas de equipe e técnico. `cobrancas`: cobranças registradas.
 - Colunas extras da query do PowerDash também aparecem.
@@ -174,7 +175,8 @@ geral e das Cobranças, com prazo próprio (4 horas corridas, ajustável).
 - **Sincronizar** (cabeçalho): manual ou automático — desligado, 30s, 1, 5 (padrão) ou 15 min, por
   navegador. Pausa com a aba em segundo
   plano e, em caso de falha, mantém os últimos dados
-  (com o aviso "Dados anteriores") e tenta de novo no próximo ciclo.
+  e tenta de novo no próximo ciclo. A hora mostrada é a da carga do GLPI ("Dados do GLPI de 14:05");
+  passados 15 minutos sem carga nova, o aviso fica amarelo, também na TV e no celular.
 
 ## Consultas do PowerDash que seguem os filtros do painel
 
@@ -195,7 +197,8 @@ dias do período e divide pela quantidade para obter a média (ex.: `soma_seg_re
 
 No gráfico, marque **Tabela comparativa → Agrupar e comparar com o período anterior**. Para um
 quadrado do resumo, use **Contar linhas** com **Período anterior automático**. Mês inteiro é
-comparado com o mês anterior; outros intervalos, com o mesmo número de dias anteriores.
+comparado com o mês anterior (o mês em andamento, só até o mesmo dia); outros intervalos, com o mesmo
+número de dias anteriores.
 
 ## Demonstração com dados fictícios
 

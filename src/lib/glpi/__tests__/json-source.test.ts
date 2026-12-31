@@ -9,7 +9,6 @@ import {
   computeKpiFromTable,
   COUNT_ROWS,
   periodColumnOf,
-  previousRange,
   detectTicketColumns,
   maskUrl,
   normalizeJsonPayload,
@@ -17,6 +16,7 @@ import {
   toNumber,
   validateJsonUrl,
 } from "../json-source";
+import { previousRange } from "../metrics";
 
 // Mesmo formato do PowerDash (valores fictícios)
 const powerdash = {

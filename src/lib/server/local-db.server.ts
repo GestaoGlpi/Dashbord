@@ -12,8 +12,12 @@ import {
   LOCAL_TIMEOUT_MS,
 } from "../glpi/local-sql";
 import { extraColumns, LOCAL_COLUMNS, localTime, type LocalCell } from "../glpi/local-table";
-import { previousRange } from "../glpi/json-source";
-import { previousPeriodFilters } from "../glpi/metrics";
+import {
+  partialNote,
+  periodInProgress,
+  previousPeriodFilters,
+  previousRange,
+} from "../glpi/metrics";
 import {
   bindParams,
   paramsFromFilters,
@@ -236,6 +240,8 @@ export interface LocalResult {
   timeNote: string | null;
   /** A consulta compara períodos, mas não há período anterior: variações e indicadores vazios. */
   noPrevious: boolean;
+  /** Período em andamento: com quais dias ele foi comparado (null = período completo). */
+  partialNote: string | null;
 }
 
 type WorkerReply =
@@ -312,13 +318,18 @@ const CACHE_MS = 60_000;
 const inFlight = new Map<string, Promise<LocalResult>>();
 
 /** Início e fim do período anterior, com as mesmas regras dos indicadores da tela. */
-function previousPeriod(ini: string, fim: string, months: string[] | null): [string, string] {
+function previousPeriod(
+  ini: string,
+  fim: string,
+  months: string[] | null,
+  today: string,
+): [string, string] {
   if (months) {
-    const before = previousPeriodFilters({ ...EMPTY_FILTERS, months })!;
+    const before = previousPeriodFilters({ ...EMPTY_FILTERS, months }, today)!;
     const p = paramsFromFilters(before, []);
     return [p.inicio!, p.fim!];
   }
-  const p = previousRange(ini, fim);
+  const p = previousRange(ini, fim, today);
   return [`${p.start} 00:00:00`, `${p.end} 23:59:59`];
 }
 
@@ -329,15 +340,22 @@ export async function runLocalQuery(
   const check = checkLocalSql(input);
   if (!check.ok) throw new Error(check.error);
   const mode = readTimeMode();
-  const { first } = ensureLocalDb();
+  const { first, syncedAt } = ensureLocalDb();
   const copy = built!;
   const bound = bindParams(check.sql, params);
   const ini = params.inicio ?? "1900-01-01 00:00:00";
   const fim = params.fim ?? "2999-12-31 23:59:59";
   const all = ini.startsWith("1900") && fim.startsWith("2999");
   const months = params.meses?.length ? Array.from(new Set(params.meses)).sort() : null;
+  // o mês em andamento vai até a última carga: depois dela não há chamados
+  const today = localTime(syncedAt ?? new Date().toISOString())!.slice(0, 10);
   // sem chamados antes do período ("Todo o período" ou o início dos dados) não há com o que comparar
-  const prev = all || !first || first >= ini ? null : previousPeriod(ini, fim, months);
+  const prev = all || !first || first >= ini ? null : previousPeriod(ini, fim, months, today);
+  const range = months ? null : { start: ini.slice(0, 10), end: fim.slice(0, 10) };
+  const partial =
+    prev && comparesPeriods(check.sql) && periodInProgress({ months: months ?? [], range }, today)
+      ? partialNote({ start: prev[0].slice(0, 10), end: prev[1].slice(0, 10) })
+      : null;
   const data = {
     file: file(),
     sql: bound.sql,
@@ -353,7 +371,10 @@ export async function runLocalQuery(
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
   const same = inFlight.get(key);
   if (same) return same;
-  const job = execute(data, check.sql, mode, !prev && comparesPeriods(check.sql));
+  const job = execute(data, check.sql, mode, {
+    noPrevious: !prev && comparesPeriods(check.sql),
+    partialNote: partial,
+  });
   inFlight.set(key, job);
   try {
     const value = await job;
@@ -373,7 +394,7 @@ async function execute(
   data: object,
   sql: string,
   mode: TimeMode,
-  noPrevious: boolean,
+  notes: Pick<LocalResult, "noPrevious" | "partialNote">,
 ): Promise<LocalResult> {
   const started = Date.now();
   const reply = await slot(() => runWorker(data));
@@ -397,6 +418,6 @@ async function execute(
     totalRows: reply.total,
     elapsedMs: Date.now() - started,
     timeNote: timeNote(sql, mode),
-    noPrevious,
+    ...notes,
   };
 }

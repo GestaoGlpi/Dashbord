@@ -5,7 +5,9 @@ import {
   computeKpis,
   filterTickets,
   isLate,
+  periodInProgress,
   previousPeriodFilters,
+  previousRange,
 } from "../metrics";
 import { ALL, EMPTY_FILTERS, type Ticket } from "../types";
 
@@ -101,6 +103,41 @@ describe("períodos", () => {
       start: "2026-11-21",
       end: "2026-11-30",
     });
+  });
+  it("período em andamento: compara só até o mesmo dia", () => {
+    const months = (list: string[], today: string) =>
+      previousPeriodFilters({ ...EMPTY_FILTERS, months: list }, today)!;
+    expect(months(["2027-01"], "2027-01-12").range).toEqual({
+      start: "2026-12-01",
+      end: "2026-12-12",
+    });
+    expect(months(["2026-12", "2027-01"], "2027-01-12").range).toEqual({
+      start: "2026-10-01",
+      end: "2026-11-12",
+    });
+    // mês mais curto
+    expect(months(["2027-03"], "2027-03-30").range!.end).toBe("2027-02-28");
+    // último dia do mês, mês já encerrado e sem data: meses inteiros
+    for (const today of ["2027-01-31", "2027-02-03", undefined])
+      expect(previousPeriodFilters({ ...EMPTY_FILTERS, months: ["2027-01"] }, today)).toMatchObject(
+        {
+          months: ["2026-12"],
+          range: null,
+        },
+      );
+    // intervalo de datas: mês inteiro e dias soltos
+    expect(previousRange("2027-01-01", "2027-01-31", "2027-01-12")).toEqual({
+      start: "2026-12-01",
+      end: "2026-12-12",
+    });
+    expect(previousRange("2027-01-05", "2027-01-20", "2027-01-12")).toEqual({
+      start: "2026-12-28",
+      end: "2027-01-04",
+    });
+    const f = (list: string[]) => ({ months: list, range: null });
+    expect(periodInProgress(f(["2027-01"]), "2027-01-12")).toBe(true);
+    expect(periodInProgress(f(["2027-01"]), "2027-01-31")).toBe(false);
+    expect(periodInProgress(f(["2026-12"]), "2027-01-12")).toBe(false);
   });
 });
 

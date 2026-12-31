@@ -1,3 +1,4 @@
+import { previousRange, todayBrt } from "./metrics";
 import { priorityLabel, typeLabel } from "./ticket-fields";
 /**
  * Fontes JSON externas (ex.: plugin PowerDash do GLPI:
@@ -584,26 +585,6 @@ export const COUNT_ROWS = "__count__";
 /** Valor especial: variação calculada no período anterior de mesmo tamanho (pela coluna de data). */
 export const AUTO_PREVIOUS = "__auto__";
 
-/** Período imediatamente anterior: mesmos meses de calendário ou o mesmo número de dias (AAAA-MM-DD). */
-export function previousRange(start: string, end: string): { start: string; end: string } {
-  // meses inteiros (ex.: 01/11 a 30/11): compara com os meses de calendário anteriores
-  const [sy, sm, sd] = start.slice(0, 10).split("-").map(Number);
-  const [ey, em, ed] = end.slice(0, 10).split("-").map(Number);
-  if (sd === 1 && ed === new Date(Date.UTC(ey, em, 0)).getUTCDate()) {
-    const months = (ey - sy) * 12 + (em - sm) + 1;
-    const ps = new Date(Date.UTC(sy, sm - 1 - months, 1));
-    const pe = new Date(Date.UTC(sy, sm - 1, 0));
-    return { start: ps.toISOString().slice(0, 10), end: pe.toISOString().slice(0, 10) };
-  }
-  const d = (x: string) => new Date(`${x.slice(0, 10)}T12:00:00Z`);
-  const days = Math.round((d(end).getTime() - d(start).getTime()) / 86_400_000) + 1;
-  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
-  return {
-    start: iso(d(start).getTime() - days * 86_400_000),
-    end: iso(d(start).getTime() - 86_400_000),
-  };
-}
-
 /** Coluna de data/período encontrada na tabela (ou null). */
 export function periodColumnOf(table: {
   columns: string[];
@@ -623,6 +604,7 @@ export function computeKpiFromTable(
   table: { columns: string[]; rows: Record<string, JsonCell>[] },
   item: { valueColumn: string; previousColumn?: string | null; mode?: KpiMode },
   f: TableFilter,
+  today = todayBrt(),
 ): {
   value: number | null;
   previous: number | null;
@@ -641,7 +623,7 @@ export function computeKpiFromTable(
   let previous: number | null = null;
   if (item.previousColumn === AUTO_PREVIOUS) {
     if (periodActive && periodApplied && f.start && f.end) {
-      const p = previousRange(f.start, f.end);
+      const p = previousRange(f.start, f.end, today);
       previous = kpiValue(
         filterTable(table, { ...f, start: p.start, end: p.end }).table.rows,
         item.valueColumn,
@@ -731,6 +713,7 @@ export function compareTable(
   table: { columns: string[]; rows: Record<string, JsonCell>[] },
   spec: CompareSpec,
   f: TableFilter,
+  today = todayBrt(),
 ): { columns: string[]; rows: Record<string, JsonCell>[]; applied: string[]; ignored: string[] } {
   const period = periodColumnOf(table);
   const numeric = numericColumns(table);
@@ -755,7 +738,7 @@ export function compareTable(
   const comparing =
     periodActive && !!f.start && !!f.end && cur.applied.some((a) => a.startsWith("período"));
   const prevRows = comparing
-    ? filterTable(table, { ...f, ...previousRange(f.start!, f.end!) }).table.rows
+    ? filterTable(table, { ...f, ...previousRange(f.start!, f.end!, today) }).table.rows
     : [];
 
   type Acc = { ids: Set<string>; n: number; sums: number[]; counts: number[] };

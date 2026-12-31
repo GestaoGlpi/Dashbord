@@ -197,6 +197,27 @@ describe("Central de consultas: cópia local", () => {
     expect(await ids("chamados_anterior", p)).toEqual([3, 4]);
   });
 
+  it("mês em andamento: o anterior vai só até o dia da última carga, com aviso", async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    // última carga em 10/12
+    save([t(1, "2026-11-10", "Ana"), t(2, "2026-11-11", "Ana"), t(3, "2026-12-05", "Ana")]);
+    const run = (months: string[], sql = "SELECT id FROM chamados_anterior ORDER BY id") =>
+      runLocalQuery(sql, paramsFromFilters({ ...EMPTY_FILTERS, months }, []));
+    const dec = await run(["2026-12"]);
+    expect(dec.rows.map((r) => r.id)).toEqual([1]);
+    expect(dec.partialNote).toContain("comparado só com 01/11/2026 a 10/11/2026");
+    expect((await run(["2026-12"], "SELECT id FROM chamados_filtrados")).partialNote).toBeNull();
+    const range = await runLocalQuery("SELECT id FROM chamados_anterior", {
+      inicio: "2026-12-01 00:00:00",
+      fim: "2026-12-31 23:59:59",
+    });
+    expect(range.rows.map((r) => r.id)).toEqual([1]);
+    save([t(1, "2026-10-20", "Ana"), t(2, "2026-11-11", "Ana")]);
+    const nov = await run(["2026-11"]);
+    expect(nov.rows.map((r) => r.id)).toEqual([1]);
+    expect(nov.partialNote).toBeNull();
+  });
+
   it("na nossa mão: sem fim de semana, a espera também vai sem ele", async () => {
     await new Promise((r) => setTimeout(r, 5));
     // sexta 06/11 10:00 → terça 10/11 10:00, pendente de sexta 16:00 a segunda 10:00

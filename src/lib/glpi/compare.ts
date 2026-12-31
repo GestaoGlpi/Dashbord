@@ -1,5 +1,16 @@
 import { plural } from "@/lib/utils";
-import { addDays, computeKpis, dayKey, inRange, parseDay, type Kpis } from "./metrics";
+import {
+  addDays,
+  computeKpis,
+  dayKey,
+  inRange,
+  monthEnd,
+  parseDay,
+  previousRange,
+  sameDayIn,
+  shiftMonth,
+  type Kpis,
+} from "./metrics";
 import { groupKey, metricValue, type GroupBy, type MetricId, type WidgetWidth } from "./widgets";
 import type { DateRange, Ticket } from "./types";
 
@@ -18,44 +29,47 @@ export interface ComparePeriods {
   b: DateRange;
 }
 
-function monthRange(year: number, month0: number): DateRange {
-  const start = new Date(year, month0, 1);
-  const end = new Date(year, month0 + 1, 0);
-  return { start: dayKey(start), end: dayKey(end) };
-}
-
-/** Períodos dos atalhos, a partir da data de referência do conjunto de dados. */
+/**
+ * Períodos dos atalhos, a partir da data de referência do conjunto de dados. A semana ou o mês em
+ * andamento vai até hoje, contra os mesmos dias da referência.
+ */
 export function presetPeriods(
   preset: Exclude<ComparePreset, "custom">,
   referenceDate: string,
 ): ComparePeriods {
   const ref = new Date(referenceDate);
   const today = dayKey(ref);
+  const month = today.slice(0, 7);
+  const monthStart = `${month}-01`;
   switch (preset) {
     case "week": {
-      // semana iniciando na segunda-feira, intervalo completo
-      const dow = (ref.getDay() + 6) % 7;
-      const start = addDays(today, -dow);
+      // semana iniciando na segunda-feira
+      const start = addDays(today, -((ref.getDay() + 6) % 7));
       return {
-        a: { start, end: addDays(start, 6) },
-        b: { start: addDays(start, -7), end: addDays(start, -1) },
+        a: { start, end: today },
+        b: { start: addDays(start, -7), end: addDays(today, -7) },
       };
     }
     case "month":
       return {
-        a: monthRange(ref.getFullYear(), ref.getMonth()),
-        b: monthRange(ref.getFullYear(), ref.getMonth() - 1),
+        a: { start: monthStart, end: today },
+        b: previousRange(monthStart, monthEnd(month), today),
       };
     case "last30":
       return {
         a: { start: addDays(today, -29), end: today },
         b: { start: addDays(today, -59), end: addDays(today, -30) },
       };
-    case "yoy":
+    case "yoy": {
+      const before = shiftMonth(month, -12);
       return {
-        a: monthRange(ref.getFullYear(), ref.getMonth()),
-        b: monthRange(ref.getFullYear() - 1, ref.getMonth()),
+        a: { start: monthStart, end: today },
+        b: {
+          start: `${before}-01`,
+          end: today === monthEnd(month) ? monthEnd(before) : sameDayIn(before, today),
+        },
       };
+    }
   }
 }
 

@@ -11,7 +11,7 @@ import { READY_QUERIES } from "@/lib/glpi/ready-panels";
 import { runLocalQueryFn, runQueryWidgetFn } from "@/lib/glpi/local-query.functions";
 import type { QueryWidget } from "@/lib/glpi/widgets";
 import { DataIssue } from "../DataIssue";
-import { useDashboard } from "../shared";
+import { PartialNote, useDashboard } from "../shared";
 import {
   ChartColumnFields,
   ErrorBody,
@@ -58,6 +58,7 @@ export function QueryWidgetView({
           <TimeNote text={q.data!.timeNote} />
           {q.data!.missing && <MissingDataNote />}
           {q.data!.noPrevious && <NoPreviousNote />}
+          <PartialNote text={q.data!.partialNote} />
         </>
       }
       emptyMessage="Nenhum dado para os filtros escolhidos."

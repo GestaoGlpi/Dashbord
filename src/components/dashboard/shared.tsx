@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CalendarClock, Minus } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Sparkline } from "@/components/ui/sparkline";
 import type { PriorityRule } from "@/lib/glpi/priority-clients";
@@ -141,6 +141,17 @@ export function ClockNote({ className }: { className?: string }) {
   return (
     <p className={cn("text-xs text-muted-foreground", className)}>
       Tempos em horas corridas. Nos painéis prontos, a conta usada aparece abaixo de cada tabela.
+    </p>
+  );
+}
+
+/** Período em andamento: com quais dias ele foi comparado. */
+export function PartialNote({ text, className }: { text: string | null; className?: string }) {
+  if (!text) return null;
+  return (
+    <p className={cn("mb-1.5 flex items-start gap-1 text-xs text-muted-foreground", className)}>
+      <CalendarClock className="mt-0.5 h-3 w-3 shrink-0" />
+      {text}
     </p>
   );
 }

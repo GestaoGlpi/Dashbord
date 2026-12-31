@@ -25,7 +25,7 @@ import { fmtNumber } from "@/lib/glpi/metrics";
 import { READY_PANELS, readyQuery, READY_QUERIES } from "@/lib/glpi/ready-panels";
 import { newId, newQueryWidget, type Panel, type SqlChartType } from "@/lib/glpi/widgets";
 import { cn } from "@/lib/utils";
-import { useDashboard } from "../shared";
+import { PartialNote, useDashboard } from "../shared";
 import { ChartColumnFields, inferColumns, TabularResultView } from "../SqlWidget";
 import { NoPreviousNote, ScopeNote, TimeNote } from "./QueryWidget";
 
@@ -416,6 +416,7 @@ export function QueriesTab() {
                     <ScopeNote scope={queryScope(active)} />
                     <TimeNote text={r.timeNote} />
                     {r.noPrevious && <NoPreviousNote />}
+                    <PartialNote text={r.partialNote} />
                   </>
                 }
                 emptyMessage="Nenhum dado para os filtros escolhidos."

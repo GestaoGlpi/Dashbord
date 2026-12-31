@@ -58,6 +58,7 @@ import {
 import {
   computeKpis,
   formatDay,
+  isSolved,
   fmtHours,
   fmtMinutes,
   fmtNumber,
@@ -122,6 +123,8 @@ export function CompareTab() {
   const b = React.useMemo(() => ticketsIn(scoped, periods.b), [scoped, periods.b]);
   const kpis = compareKpis(computeKpis(a, ref), computeKpis(b, ref));
   const hl = highlights(a, b, "team", ref);
+  const openIn = (list: typeof a) => list.filter((t) => !isSolved(t)).length;
+  const [openA, openB] = [openIn(a), openIn(b)];
 
   const persist = async (next: ComparisonChart[]) => {
     try {
@@ -138,7 +141,7 @@ export function CompareTab() {
     <div className="space-y-4">
       <SectionTitle
         title="Comparar períodos"
-        description="A · Atual contra B · Referência, por data de abertura."
+        description="A · Atual contra B · Referência, por data de abertura. Semana e mês em andamento usam os mesmos dias."
         actions={
           isAdmin && !tvMode ? (
             <Button
@@ -221,6 +224,14 @@ export function CompareTab() {
               <b>B · Referência:</b> {rangeLabel(periods.b)} ({b.length})
             </span>
           </div>
+          {/* tempos e SLA contam só os resolvidos: com muitos em aberto, A parece melhor do que é */}
+          {openA > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Ainda em aberto: <span className="num">{fmtNumber(openA)}</span> em A e{" "}
+              <span className="num">{fmtNumber(openB)}</span> em B. Tempos e SLA contam só os
+              resolvidos e podem mudar.
+            </p>
+          )}
         </CardContent>
       </Card>
 

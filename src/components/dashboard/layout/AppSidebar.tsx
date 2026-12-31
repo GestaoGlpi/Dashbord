@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
-import { formatElapsed } from "@/lib/glpi/charges";
+import { useNow } from "@/hooks/use-now";
+import { dataStatus, type DataStatus, type RefreshError } from "@/lib/glpi/freshness";
 import { fmtDateTime, fmtNumber } from "@/lib/glpi/metrics";
 import type { Dataset } from "@/lib/glpi/types";
 import { cn } from "@/lib/utils";
@@ -23,42 +24,43 @@ function initials(name: string) {
     .join("");
 }
 
-type StatusTone = "ok" | "warn" | "off";
-
 /** Situação da origem dos chamados em uma linha (detalhes no título). */
 export function sourceStatus(
   dataset: Pick<Dataset, "source" | "syncedAt" | "tickets">,
-  refreshError: string | null,
+  refreshError: RefreshError | null,
   now = Date.now(),
-): { tone: StatusTone; label: string; title: string } {
+): { tone: DataStatus["tone"]; label: string; title: string } {
   const count = `${fmtNumber(dataset.tickets.length)} chamados`;
   const sync = dataset.syncedAt ? ` · sincronizado em ${fmtDateTime(dataset.syncedAt)}` : "";
+  const status = dataStatus(dataset, refreshError, now);
   if (dataset.source === "none")
     return {
-      tone: "off",
-      label: "Sem chamados",
-      title: "Nenhum chamado carregado (as fontes JSON não dependem disto)",
+      tone: status.tone,
+      label: status.text,
+      title:
+        refreshError?.message ?? "Nenhum chamado carregado (as fontes JSON não dependem disto)",
     };
-  if (refreshError)
-    return { tone: "warn", label: `Sem conexão · ${count}`, title: `${refreshError}${sync}` };
-  if (dataset.source === "csv")
-    return { tone: "off", label: `CSV · ${count}`, title: `Importação CSV${sync}` };
-  const hours = dataset.syncedAt ? (now - new Date(dataset.syncedAt).getTime()) / 3_600_000 : null;
-  const origin = dataset.source === "glpi-sql" ? "Banco do GLPI" : "API do GLPI";
-  if (hours != null && hours > 24)
-    return {
-      tone: "warn",
-      label: `GLPI · há ${formatElapsed(hours)}`,
-      title: `${origin} · ${count}${sync}`,
-    };
+  const origin = {
+    csv: "Importação CSV",
+    json: "Fonte JSON",
+    "glpi-sql": "Banco do GLPI",
+    "glpi-api": "API do GLPI",
+  }[dataset.source];
   return {
-    tone: "ok",
-    label: `GLPI conectado · ${fmtNumber(dataset.tickets.length)}`,
-    title: `${origin} · ${count}${sync}`,
+    tone: status.tone,
+    // a barra é estreita: o texto completo fica no cabeçalho
+    label: !status.at
+      ? status.text
+      : refreshError
+        ? `${refreshError.offline ? "Sem conexão" : "Falha"} · dados de ${status.at}`
+        : dataset.source === "csv"
+          ? status.text
+          : `Dados de ${status.at}${status.tone === "ok" ? ` · ${fmtNumber(dataset.tickets.length)}` : ""}`,
+    title: `${refreshError ? `${refreshError.message} · ` : ""}${origin} · ${count}${sync}`,
   };
 }
 
-const DOT: Record<StatusTone, string> = {
+const DOT: Record<DataStatus["tone"], string> = {
   ok: "bg-[var(--sidebar-accent)]",
   warn: "bg-amber-400",
   off: "bg-white/30",
@@ -82,12 +84,13 @@ export function AppSidebar<T extends string>({
   collapsed: boolean;
   onToggleCollapsed: () => void;
   dataset: Dataset;
-  refreshError: string | null;
+  refreshError: RefreshError | null;
   user: { label: string };
   isAdmin: boolean;
   onLogout: () => void;
 }) {
-  const status = sourceStatus(dataset, refreshError);
+  const now = useNow();
+  const status = sourceStatus(dataset, refreshError, Math.max(now, Date.now()));
   const iconBtn =
     "rounded-md p-1.5 text-sidebar-muted transition-colors hover:bg-white/10 hover:text-white";
   return (

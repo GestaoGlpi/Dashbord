@@ -12,6 +12,7 @@ import {
 import {
   availableMonths,
   computeKpis,
+  dayKey,
   filterTickets,
   fmtHours,
   fmtMinutes,
@@ -20,6 +21,8 @@ import {
   isLate,
   isSolved,
   monthKey,
+  partialNote,
+  periodInProgress,
   previousPeriodFilters,
   type Kpis,
 } from "@/lib/glpi/metrics";
@@ -29,7 +32,7 @@ import { getKpiSourceValuesFn } from "@/lib/glpi/kpi-sources.functions";
 import { keepLastValidKpis, type KpiSourceValue, type SummaryKpiKey } from "@/lib/glpi/json-source";
 import { useChargeCandidates } from "./charges/use-charge-candidates";
 import { DataIssue } from "./DataIssue";
-import { deltaFrom, KpiCard, useDashboard, slaTone, type KpiDelta } from "./shared";
+import { deltaFrom, KpiCard, PartialNote, useDashboard, slaTone, type KpiDelta } from "./shared";
 import { useTicketDetails } from "./TicketDetails";
 
 /** KPIs executivos; cada cartão abre o detalhamento dos chamados que o originam. */
@@ -171,10 +174,16 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
     variant === "sources" ? !!sources[sk] : expanded || MAIN.includes(sk);
   const open = useTicketDetails();
   const k = React.useMemo(() => computeKpis(tickets, referenceDate), [tickets, referenceDate]);
-  const prev = React.useMemo(() => {
-    const prevF = previousPeriodFilters(filters);
-    return prevF ? computeKpis(filterTickets(allTickets, prevF), referenceDate) : null;
-  }, [allTickets, filters, referenceDate]);
+  const today = dayKey(referenceDate);
+  const prevF = React.useMemo(() => previousPeriodFilters(filters, today), [filters, today]);
+  const prev = React.useMemo(
+    () => (prevF ? computeKpis(filterTickets(allTickets, prevF), referenceDate) : null),
+    [allTickets, prevF, referenceDate],
+  );
+  const partial =
+    variant === "main" && prevF?.range && periodInProgress(filters, today)
+      ? `${partialNote(prevF.range)} Tempos e SLA contam só os resolvidos e podem mudar.`
+      : null;
   const solved = React.useMemo(() => tickets.filter(isSolved), [tickets]);
 
   // Tendência mensal (últimos 12 meses, mesmos filtros, sem o período)
@@ -210,6 +219,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
   if (tvMode) {
     return (
       <div className="animate-fade-in grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <PartialNote text={partial} className="col-span-full order-last" />
         <Kpi
           sk="total"
           higherIsBetter={false}
@@ -393,6 +403,7 @@ function ExecutiveSummaryCards({ variant }: { variant: "main" | "sources" }) {
           />
         )}
       </div>
+      <PartialNote text={partial} />
       {variant === "main" && (
         <button
           onClick={toggle}
