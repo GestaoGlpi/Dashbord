@@ -76,7 +76,7 @@ const label = (v: string) => v.replace(/\s*\(\d+\)\s*$/, "").trim();
  * Equipes que só encaminham o chamado para quem vai atender. Passar por elas não é transferência:
  * a troca conta de uma equipe de atendimento para outra.
  */
-const ROUTING_TEAMS = ["triagem"];
+const ROUTING_TEAMS = ["triagem", "outros"];
 
 /** Trocas de responsável: conta quando alguém novo assume, com o tempo do anterior. */
 export function parseHops(kind: Hop["kind"], events: HistoryEvent[], end: number): Hop[] {

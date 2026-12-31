@@ -227,7 +227,8 @@ export const READY_QUERIES: ReadyQuery[] = [
   {
     id: "pronto:transferencias-resumo",
     name: "Taxa de transferências",
-    description: "Chamados que passaram por mais de uma equipe ou técnico. A Triagem não conta.",
+    description:
+      "Chamados que passaram por mais de uma equipe ou técnico. Triagem e Outros não contam.",
     needs: "history",
     view: SHORT,
     sql: compare({

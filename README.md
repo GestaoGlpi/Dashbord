@@ -110,7 +110,7 @@ aparecem também na aba Consultas, de onde dá para salvar uma cópia e alterar.
   uma versão anterior passam a seguir essa conta na próxima carga pelo PowerDash.
 - **Cliente**: entidade (padrão), localização ou requerente, na carga pelo PowerDash.
 - **Primeiro contato**: solucionado com até uma resposta pública, sem reabertura nem troca de equipe.
-- **Triagem**: passar por essa equipe é só encaminhamento e não conta como transferência
+- **Triagem e Outros**: passar por essas equipes é só encaminhamento e não conta como transferência
   (`ROUTING_TEAMS`, em `src/lib/glpi/ticket-history.ts`).
 - **Regra visível**: cada gráfico com tempos diz, no rodapé, como eles foram contados. Visão geral,
   Pesquisa, Comparar e a página do técnico usam horas corridas.
