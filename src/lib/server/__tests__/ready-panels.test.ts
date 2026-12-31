@@ -236,6 +236,35 @@ describe("painéis prontos", () => {
     ]);
   });
 
+  it("rankings de clientes não contam os sem cliente identificado", async () => {
+    const day = (ago: number) =>
+      new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10) + " 10:00:00";
+    const open = { ...base, abertura: day(3) };
+    const done = { ...open, solucao: day(2), status: 5 };
+    load([
+      { ...open, numero: 901, cliente: "" },
+      { ...open, numero: 902, cliente: "" },
+      { ...open, numero: 903 },
+      { ...done, numero: 904, cliente: "" },
+      { ...done, numero: 905, cliente: "" },
+      { ...done, numero: 906 },
+    ]);
+    for (const name of [
+      "top-clientes-abertos",
+      "top-clientes-categorias",
+      "top-clientes-solucionados",
+    ]) {
+      const r = await run(name, {});
+      expect(
+        r.rows.map((x) => [x.posicao, x.cliente]),
+        name,
+      ).toEqual([[1, "Hotel Sol"]]);
+    }
+    // no restante do painel continuam contando
+    expect((await run("backlog", {})).rows[0]).toMatchObject({ em_aberto: 3 });
+    load(rows);
+  });
+
   it("primeiro contato, backlog e mapa de calor", async () => {
     const fcr = await run("primeiro-contato");
     expect(fcr.rows.find((x) => x.categoria === "Cadastro")).toMatchObject({

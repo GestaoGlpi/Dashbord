@@ -93,6 +93,8 @@ const SHORT = { chart: "table", width: "full", height: 260 } as const;
 const HALF = { chart: "table", width: "md", height: 420 } as const;
 /** Mesmo recorte das queries de técnicos em uso: solucionados, sem os vinculados (duplicados). */
 const ATTENDED = "situacao = 'Solucionado' AND vinculado = 0";
+/** Rankings de clientes: chamados sem cliente identificado não ocupam uma posição. */
+const KNOWN_CLIENT = "cliente <> 'Sem cliente'";
 
 export const READY_QUERIES: ReadyQuery[] = [
   // ----- Equipes e técnicos
@@ -385,7 +387,7 @@ export const READY_QUERIES: ReadyQuery[] = [
   {
     id: "pronto:top-clientes-abertos",
     name: "Top 20 clientes: chamados abertos",
-    description: "Situação agora, por tempo em aberto.",
+    description: "Situação agora, por tempo em aberto. Só clientes identificados.",
     view: TABLE,
     sql: `SELECT ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, cliente) AS posicao,
        cliente,
@@ -395,7 +397,7 @@ export const READY_QUERIES: ReadyQuery[] = [
        SUM(dias_em_aberto > 10 AND dias_em_aberto <= 15) AS mais_de_10_dias,
        SUM(dias_em_aberto > 15) AS mais_de_15_dias
   FROM chamados_sem_periodo
- WHERE situacao = 'Em aberto'
+ WHERE situacao = 'Em aberto' AND ${KNOWN_CLIENT}
  GROUP BY cliente
  ORDER BY posicao
  LIMIT 20`,
@@ -403,12 +405,14 @@ export const READY_QUERIES: ReadyQuery[] = [
   {
     id: "pronto:top-clientes-categorias",
     name: "Top 3 categorias dos Top 20 clientes",
-    description: "Os clientes com mais chamados no período e as categorias que mais pesam.",
+    description:
+      "Os clientes com mais chamados no período e as categorias que mais pesam. Só clientes identificados.",
     view: TABLE,
     sql: `WITH clientes AS (
   SELECT cliente, COUNT(*) AS chamados,
          ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, cliente) AS posicao
     FROM chamados_filtrados
+   WHERE ${KNOWN_CLIENT}
    GROUP BY cliente
 ), categorias AS (
   SELECT cliente, categoria || ' (' || COUNT(*) || ')' AS texto,
@@ -429,7 +433,8 @@ SELECT c.posicao, c.cliente, c.chamados,
   {
     id: "pronto:top-clientes-solucionados",
     name: "Chamados solucionados dos Top 20 clientes (últimos 30 dias)",
-    description: "Sempre os últimos 30 dias, por tempo de resolução em dias corridos.",
+    description:
+      "Sempre os últimos 30 dias, por tempo de resolução em dias corridos. Só clientes identificados.",
     view: TABLE,
     sql: `SELECT ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, cliente) AS posicao,
        cliente,
@@ -439,7 +444,7 @@ SELECT c.posicao, c.cliente, c.chamados,
        SUM(horas_solucao > 10 * 24 AND horas_solucao <= 15 * 24) AS de_11_a_15_dias,
        SUM(horas_solucao > 15 * 24) AS mais_de_15_dias
   FROM chamados_sem_periodo
- WHERE dia_solucao > date(curdate(), '-30 days')
+ WHERE dia_solucao > date(curdate(), '-30 days') AND ${KNOWN_CLIENT}
  GROUP BY cliente
  ORDER BY posicao
  LIMIT 20`,
