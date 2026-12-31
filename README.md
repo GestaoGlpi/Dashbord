@@ -256,6 +256,8 @@ Modelo completo em `.env.example`.
 - **Chamadas de outros sites** às funções do servidor são recusadas.
 - **Entrada:** até 8 tentativas por conta e endereço e 30 por conta a cada 15 minutos.
 - **Fontes JSON:** o endereço com o token não é enviado a quem só visualiza.
+- **CSV do menu do topo:** baixa a lista da tela aberta (Pesquisa, Cobranças, Usuários e Atividades),
+  com os filtros dela. O de Atividades leva só a página exibida.
 - **CSV:** textos iniciados por `=`, `+`, `-` ou `@` saem com `'` na frente, para o Excel não os ler
   como fórmula.
 - **Antes de abrir o painel na rede:** defina `CRON_SECRET` com um valor próprio e use HTTPS.

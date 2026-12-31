@@ -43,6 +43,7 @@ import {
   DashboardProvider,
   uniqueSorted,
   type CrossFilter,
+  type ScreenCsv,
   type SettingsSection,
   type TabId,
   type DashboardContextValue,
@@ -72,7 +73,7 @@ import {
 import { useTheme } from "@/hooks/use-theme";
 import { useDataset, useWorkspaceDoc } from "@/hooks/use-workspace";
 import { signOut } from "@/lib/access";
-import { downloadBlob, downloadCsv } from "@/lib/glpi/csv";
+import { downloadBlob } from "@/lib/glpi/csv";
 import { buildExecutiveWorkbook, XLSX_MIME } from "@/lib/glpi/executive-export";
 import {
   availableMonths,
@@ -85,7 +86,6 @@ import {
   parseDay,
 } from "@/lib/glpi/metrics";
 import { priorityRank } from "@/lib/glpi/ticket-fields";
-import { EXPORT_HEADER, exportRows } from "@/lib/glpi/operations";
 import { UNASSIGNED } from "@/lib/glpi/glpi-mapping";
 import { ALL, EMPTY_FILTERS, type DashboardFilters } from "@/lib/glpi/types";
 import { GROUP_BY_LABELS, groupKey } from "@/lib/glpi/widgets";
@@ -393,6 +393,7 @@ function Dashboard({ userId }: { userId: string }) {
   );
   const [crossFilters, setCrossFilters] = React.useState<CrossFilter[]>([]);
   const [exporting, setExporting] = React.useState(false);
+  const [screenCsv, setScreenCsv] = React.useState<ScreenCsv | null>(null);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(
     () => typeof localStorage !== "undefined" && localStorage.getItem(SIDEBAR_KEY) === "1",
@@ -629,19 +630,12 @@ function Dashboard({ userId }: { userId: string }) {
     void recordActivity("export_pdf", periodLabel);
     setTimeout(() => window.print(), 50);
   };
-  const csvDisabled = [
-    "overview",
-    "panels",
-    "query",
-    "queries",
-    "compare",
-    "technician",
-    "settings",
-  ].includes(tab);
-  const exportCsvGeneral = () => {
-    downloadCsv("chamados.csv", EXPORT_HEADER, exportRows(tickets, dataset.referenceDate));
-    void recordActivity("export_csv", tab, { rows: tickets.length });
-  };
+  const csvHint =
+    tab === "panels"
+      ? "em cada gráfico"
+      : tab === "queries"
+        ? "em cada consulta"
+        : "sem lista nesta tela";
   const logout = async () => {
     await signOut();
     await navigate({ to: "/auth" });
@@ -788,6 +782,7 @@ function Dashboard({ userId }: { userId: string }) {
         params,
         crossFilters,
         registerFilterValues,
+        registerCsv: setScreenCsv,
         goTo,
         settingsSection: settingsSection ?? "dados",
         panelId,
@@ -963,8 +958,8 @@ function Dashboard({ userId }: { userId: string }) {
                           exporting={exporting}
                           onExportExcel={() => void exportExcel()}
                           onExportPdf={exportPdf}
-                          onExportCsv={exportCsvGeneral}
-                          csvDisabled={csvDisabled}
+                          csv={screenCsv}
+                          csvHint={csvHint}
                           theme={theme}
                           onToggleTheme={toggle}
                         />

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BellRing, Megaphone, Search, Siren, AlertTriangle } from "lucide-react";
+import { BellRing, Download, Megaphone, Search, Siren, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,10 @@ import { Select } from "@/components/ui/select";
 import { useChargeConfig, useChargeRecords } from "@/hooks/use-charges";
 import { chargeStatus, type ChargeCandidate } from "@/lib/glpi/charges";
 import { cn, plural } from "@/lib/utils";
-import { uniqueSorted, useDashboard } from "../shared";
+import { downloadCsv } from "@/lib/glpi/csv";
+import { CHARGE_EXPORT_HEADER, chargeExportRows } from "@/lib/glpi/charge-export";
+import { recordActivity } from "@/lib/workspace";
+import { uniqueSorted, useDashboard, useScreenCsv } from "../shared";
 import { useCharge } from "./ChargeDialog";
 import { ChargeRow } from "./ChargeRow";
 import { TechnicianLink } from "../technician/TechnicianLink";
@@ -67,6 +70,14 @@ export function ChargesTab() {
   const critical = candidates.filter((c) => c.assessment.level === "critical").length;
   const attention = candidates.length - critical;
   const recentCount = candidates.filter(isRecent).length;
+
+  // na mesma ordem da tela: por grupo, do mais urgente ao menos
+  const exportCsv = () => {
+    const items = groups.flatMap(([, list]) => list);
+    downloadCsv("cobrancas.csv", CHARGE_EXPORT_HEADER, chargeExportRows(items, byTicket));
+    void recordActivity("export_csv", "Cobranças", { rows: items.length });
+  };
+  useScreenCsv("das cobranças", filtered.length, exportCsv);
 
   if (dataset.source === "none" || !allTickets.length)
     return (
@@ -138,6 +149,9 @@ export function ChargesTab() {
             className="pl-8"
           />
         </div>
+        <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}>
+          <Download /> Exportar CSV
+        </Button>
       </div>
 
       {!groups.length ? (

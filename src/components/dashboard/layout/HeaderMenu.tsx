@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown";
 import { Spinner } from "@/components/ui/misc";
+import type { ScreenCsv } from "../shared";
 
 /** Ações secundárias do cabeçalho: exportações e tema. */
 export function HeaderMenu({
@@ -16,8 +17,8 @@ export function HeaderMenu({
   exporting,
   onExportExcel,
   onExportPdf,
-  onExportCsv,
-  csvDisabled,
+  csv,
+  csvHint,
   theme,
   onToggleTheme,
 }: {
@@ -25,8 +26,10 @@ export function HeaderMenu({
   exporting: boolean;
   onExportExcel: () => void;
   onExportPdf: () => void;
-  onExportCsv: () => void;
-  csvDisabled: boolean;
+  /** Lista da tela atual; null quando ela não tem uma lista própria. */
+  csv: ScreenCsv | null;
+  /** Onde está o CSV quando a tela não tem uma lista própria. */
+  csvHint: string;
   theme: string;
   onToggleTheme: () => void;
 }) {
@@ -45,16 +48,22 @@ export function HeaderMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel>Exportar · {periodLabel}</DropdownMenuLabel>
+        <DropdownMenuLabel>Exportar</DropdownMenuLabel>
         <DropdownMenuItem onSelect={onExportExcel}>
-          <FileSpreadsheet /> Excel executivo
+          <FileSpreadsheet />
+          <span>
+            Excel executivo
+            <span className="block text-[11px] text-muted-foreground">{periodLabel}</span>
+          </span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onExportPdf}>
           <Printer /> PDF
         </DropdownMenuItem>
-        <DropdownMenuItem disabled={csvDisabled} onSelect={onExportCsv}>
-          <FileDown /> CSV
-          {csvDisabled && <span className="ml-auto text-[11px]">na própria aba</span>}
+        <DropdownMenuItem disabled={!csv || csv.empty} onSelect={() => csv?.run()}>
+          <FileDown /> CSV {csv?.label}
+          {(!csv || csv.empty) && (
+            <span className="ml-auto text-[11px]">{csv ? "lista vazia" : csvHint}</span>
+          )}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onToggleTheme}>

@@ -31,8 +31,9 @@ import {
   type UserSummary,
 } from "@/lib/access";
 import { fmtDateTime } from "@/lib/glpi/metrics";
-import { ACTIVITY_LABELS, listActivity } from "@/lib/workspace";
-import { SectionTitle, useDashboard } from "./shared";
+import { ACTIVITY_LABELS, listActivity, recordActivity } from "@/lib/workspace";
+import { downloadCsv } from "@/lib/glpi/csv";
+import { SectionTitle, useDashboard, useScreenCsv } from "./shared";
 import { plural } from "@/lib/utils";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -48,6 +49,23 @@ export function UsersTab() {
   const [editingName, setEditingName] = React.useState<{ id: string; name: string } | null>(null);
   const [removing, setRemoving] = React.useState<UserSummary | null>(null);
   const reload = () => qc.invalidateQueries({ queryKey: ["users"] });
+
+  const users = q.data ?? [];
+  useScreenCsv("dos usuários", users.length, () => {
+    downloadCsv(
+      "usuarios.csv",
+      ["Nome", "E-mail", "Perfil", "E-mail confirmado", "Domínio permitido", "Criado em"],
+      users.map((u) => [
+        u.name,
+        u.email,
+        ROLE_LABEL[u.role ?? "none"],
+        u.emailVerified ? "Sim" : "Não",
+        u.allowedDomain ? "Sim" : "Não",
+        fmtDateTime(u.createdAt),
+      ]),
+    );
+    void recordActivity("export_csv", "Usuários", { rows: users.length });
+  });
 
   const changeRole = async (u: UserSummary, role: Role | "none") => {
     try {
@@ -253,6 +271,21 @@ export function ActivityTab() {
         .toLowerCase()
         .includes(s),
   );
+  useScreenCsv("das atividades", items.length, () => {
+    downloadCsv(
+      pages > 1 ? `atividades-pagina-${page}.csv` : "atividades.csv",
+      ["Quando", "Quem", "Ação", "Item afetado", "Detalhes"],
+      items.map((e) => [
+        fmtDateTime(e.createdAt),
+        e.actorLabel ?? "",
+        ACTIVITY_LABELS[e.action] ?? e.action,
+        e.target ?? "",
+        Object.keys(e.details ?? {}).length ? JSON.stringify(e.details) : "",
+      ]),
+    );
+    if (pages > 1) toast.info(`O arquivo tem só a página ${page} de ${pages}, como na tela.`);
+    void recordActivity("export_csv", "Atividades", { rows: items.length });
+  });
 
   return (
     <div className="space-y-4">

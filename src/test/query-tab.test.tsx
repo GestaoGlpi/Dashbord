@@ -26,6 +26,7 @@ const ticket = (id: number, title: string): Ticket => ({
 });
 const all = [ticket(39168, "Impressão da nota"), ticket(40001, "Acesso ao sistema")];
 
+const registerCsv = vi.fn();
 const show = (initialText = "") =>
   render(
     <DashboardProvider
@@ -38,6 +39,7 @@ const show = (initialText = "") =>
           referenceDate: "2026-12-31T12:00:00.000Z",
           glpiBaseUrl: "https://glpi.exemplo.com",
           knownTechnicians: new Map(),
+          registerCsv,
           isAdmin: false,
         } as unknown as DashboardContextValue
       }
@@ -74,6 +76,17 @@ describe("Pesquisa de chamados", () => {
       "href",
       expect.stringContaining("99999"),
     );
+  });
+
+  it("o CSV do menu acompanha a lista da tela e some ao sair", () => {
+    const { unmount } = show();
+    expect(registerCsv).toHaveBeenLastCalledWith(
+      expect.objectContaining({ label: "da pesquisa", empty: false }),
+    );
+    type("99999");
+    expect(registerCsv).toHaveBeenLastCalledWith(expect.objectContaining({ empty: true }));
+    unmount();
+    expect(registerCsv).toHaveBeenLastCalledWith(null);
   });
 
   it("o Buscar do topo leva o texto para a Pesquisa", async () => {

@@ -45,7 +45,7 @@ import { TechnicianLink } from "./technician/TechnicianLink";
 import { SortableTH } from "@/components/ui/sortable";
 import { sortRows, type SortState } from "@/lib/glpi/table-view";
 import type { Ticket } from "@/lib/glpi/types";
-import { KpiCard, SectionTitle, slaTone, useDashboard } from "./shared";
+import { KpiCard, SectionTitle, slaTone, useDashboard, useScreenCsv } from "./shared";
 import { plural } from "@/lib/utils";
 
 /** Colunas do resultado e o valor usado para ordenar. */
@@ -208,6 +208,7 @@ export function QueryTab({ initialText = "" }: { initialText?: string }) {
     downloadCsv("pesquisa-chamados.csv", EXPORT_HEADER, exportRows(sorted, referenceDate));
     void recordActivity("export_csv", "Pesquisa", { rows: list.length });
   };
+  useScreenCsv("da pesquisa", list.length, exportCsv);
 
   return (
     <div className="space-y-4">

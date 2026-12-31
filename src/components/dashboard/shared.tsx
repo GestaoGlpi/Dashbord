@@ -44,6 +44,15 @@ export type TabId =
 /** Partes da tela de Configurações. */
 export type SettingsSection = "dados" | "painel" | "avisos" | "sistema";
 
+/** Lista da tela atual, oferecida no "CSV" do menu do topo. */
+export interface ScreenCsv {
+  /** Ex.: "das cobranças". */
+  label: string;
+  /** Sem linhas para baixar. */
+  empty: boolean;
+  run: () => void;
+}
+
 export interface DashboardContextValue {
   user: CurrentUser;
   isAdmin: boolean;
@@ -79,6 +88,7 @@ export interface DashboardContextValue {
   clearCrossFilters: () => void;
   /** Uma fonte JSON informa equipes, técnicos etc. que os filtros do topo podem oferecer. */
   registerFilterValues: (v: FilterValues) => void;
+  registerCsv: (csv: ScreenCsv | null) => void;
   goTo: (tab: TabId, opts?: { settings?: SettingsSection }) => void;
   settingsSection: SettingsSection;
   /** Painel aberto em Meus Painéis. */
@@ -99,6 +109,20 @@ export function useDashboard(): DashboardContextValue {
   const ctx = React.useContext(DashboardContext);
   if (!ctx) throw new Error("useDashboard fora do DashboardProvider");
   return ctx;
+}
+
+/** Faz o "CSV" do menu do topo baixar a lista desta tela, como ela está. */
+export function useScreenCsv(label: string, rows: number, run: () => void) {
+  const { registerCsv } = useDashboard();
+  const latest = React.useRef(run);
+  React.useEffect(() => {
+    latest.current = run;
+  });
+  const empty = rows === 0;
+  React.useEffect(() => {
+    registerCsv({ label, empty, run: () => latest.current() });
+    return () => registerCsv(null);
+  }, [registerCsv, label, empty]);
 }
 
 export function uniqueSorted(values: (string | null | undefined)[]): string[] {
